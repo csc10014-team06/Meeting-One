@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MeetingOne transcript (format_version 1.0.0)",
+  "type": "object",
+  "required": ["format_version", "meeting_id", "meeting_date", "audio", "speakers", "segments"],
+  "properties": {
+    "format_version": { "const": "1.0.0" },
+    "meeting_id": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+    "meeting_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "timezone": { "type": "string" },
+    "audio": {
+      "type": "object",
+      "required": ["file_name", "duration_ms", "language"],
+      "properties": {
+        "file_name": { "type": ["string", "null"] },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "language": { "type": "string" }
+      }
+    },
+    "speakers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["speaker_id", "display_name"],
+        "properties": { "speaker_id": { "type": "string" }, "display_name": { "type": ["string", "null"] } }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["segment_id", "speaker_id", "start_ms", "end_ms", "text"],
+        "properties": {
+          "segment_id": { "type": "string", "pattern": "^seg_\\d{4,}$" },
+          "speaker_id": { "type": "string" },
+          "start_ms": { "type": "integer", "minimum": 0 },
+          "end_ms": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "format_version": "1.0.0",
+  "meeting_id": "meetingone_demo_001",
+  "source": "transcript",
+  "tasks": [
+    {
+      "task_id": "task_0001",
+      "title": "So sánh hai API speech-to-text trên ba file tiếng Việt, báo cáo lỗi diarization và thời gian xử lý",
+      "assignee": {
+        "speaker_id": "spk_02",
+        "display_name": "N.Nhật"
+      },
+      "deadline": "2026-10-26",
+      "deadline_text": "trước ngày 26/10",
+      "evidence": [
+        {
+          "segment_id": "seg_0002",
+          "quote": "Mình sẽ kiểm thử trên ba file tiếng Việt và gửi bảng kết quả trước ngày 26/10."
+        },
+        {
+          "segment_id": "seg_0003",
+          "quote": "Nhật nhớ ghi rõ lỗi nhận diện người nói và thời gian xử lý của từng API nhé."
+        }
+      ],
+      "confidence": 0.97
+    },
+    {
+      "task_id": "task_0002",
+      "title": "Viết hai kịch bản họp mẫu, mỗi kịch bản khoảng 30 phút",
+      "assignee": {
+        "speaker_id": "spk_03",
+        "display_name": "Vy"
+      },
+      "deadline": "2026-10-25",
+      "deadline_text": "trước ngày 25/10",
+      "evidence": [
+        {
+          "segment_id": "seg_0004",
+          "quote": "Mình nhận viết hai kịch bản họp mẫu, mỗi kịch bản khoảng ba mươi phút. Mình sẽ gửi trước ngày 25/10."
+        }
+      ],
+      "confidence": 0.99
+    },
+    {
+      "task_id": "task_0003",
+      "title": "Hoàn thành UI demo tải file ghi âm và xem transcript",
+      "assignee": {
+        "speaker_id": "spk_04",
+        "display_name": "Diệu"
+      },
+      "deadline": "2026-10-25",
+      "deadline_text": "trước ngày 25/10",
+      "evidence": [
+        {
+          "segment_id": "seg_0005",
+          "quote": "Mình sẽ hoàn thành giao diện demo tải file lên và xem transcript trước ngày 25/10."
+        }
+      ],
+      "confidence": 0.99
+    },
+    {
+      "task_id": "task_0004",
+      "title": "Chuẩn hóa định dạng transcript và task dùng chung cho backend và LLM",
+      "assignee": {
+        "speaker_id": "spk_01",
+        "display_name": "Truyền"
+      },
+      "deadline": "2026-10-26",
+      "deadline_text": "ngày 26/10",
+      "evidence": [
+        {
+          "segment_id": "seg_0006",
+          "quote": "Mình sẽ chuẩn hóa định dạng transcript và task để backend và LLM dùng chung. Hạn của mình là ngày 26/10."
+        }
+      ],
+      "confidence": 0.99
+    },
+    {
+      "task_id": "task_0005",
+      "title": "Tạo repository chung, cấu hình API key trong file .env và tránh commit khóa lên Git",
+      "assignee": {
+        "speaker_id": "spk_05",
+        "display_name": "Long"
+      },
+      "deadline": "2026-10-24",
+      "deadline_text": "hôm nay",
+      "evidence": [
+        {
+          "segment_id": "seg_0007",
+          "quote": "Mình tạo repo chung và đưa API key vào file .env riêng, không commit lên Git. Mình sẽ làm trong hôm nay."
+        }
+      ],
+      "confidence": 0.95
+    },
+    {
+      "task_id": "task_0006",
+      "title": "Dựng khung backend và cơ sở dữ liệu trên localhost",
+      "assignee": {
+        "speaker_id": "spk_06",
+        "display_name": "M.Nhật"
+      },
+      "deadline": null,
+      "deadline_text": null,
+      "evidence": [
+        {
+          "segment_id": "seg_0008",
+          "quote": "Mình dựng khung backend và cơ sở dữ liệu chạy trên localhost, sau khi có cấu trúc JSON thì kết nối API."
+        }
+      ],
+      "confidence": 0.96
+    },
+    {
+      "task_id": "task_0007",
+      "title": "Dựng khung frontend và thống nhất giao diện với Diệu",
+      "assignee": {
+        "speaker_id": "spk_07",
+        "display_name": "Hân"
+      },
+      "deadline": null,
+      "deadline_text": null,
+      "evidence": [
+        {
+          "segment_id": "seg_0009",
+          "quote": "Mình nhận phần khung frontend, sẽ trao đổi với Diệu để thống nhất giao diện."
+        }
+      ],
+      "confidence": 0.97
+    }
+  ]
+}
