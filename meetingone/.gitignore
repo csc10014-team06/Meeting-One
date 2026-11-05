@@ -1,0 +1,43 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# private audio (real voices of the team)
+data/audio/*
+!data/audio/README.md
+*.wav
+*.mp3
+*.m4a
+*.webm
+*.flac
+*.ogg
+
+# databases and uploads
+*.sqlite
+*.sqlite3
+*.db
+uploads/
+inbox/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# node
+node_modules/
+dist/
+build/
+.next/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

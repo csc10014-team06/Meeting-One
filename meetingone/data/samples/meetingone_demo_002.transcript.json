@@ -1,0 +1,144 @@
+{
+  "format_version": "1.0.0",
+  "meeting_id": "meetingone_demo_002",
+  "meeting_date": "2026-10-28",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "audio": {
+    "file_name": "meetingone_demo_002.wav",
+    "duration_ms": 189400,
+    "language": "vi-VN"
+  },
+  "speakers": [
+    {
+      "speaker_id": "spk_01",
+      "display_name": "Truyền"
+    },
+    {
+      "speaker_id": "spk_02",
+      "display_name": "M.Nhật"
+    },
+    {
+      "speaker_id": "spk_03",
+      "display_name": "Diệu"
+    },
+    {
+      "speaker_id": "spk_04",
+      "display_name": "N.Nhật"
+    },
+    {
+      "speaker_id": "spk_05",
+      "display_name": "Long"
+    },
+    {
+      "speaker_id": "spk_06",
+      "display_name": "Vy"
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_0001",
+      "speaker_id": "spk_01",
+      "start_ms": 0,
+      "end_ms": 11600,
+      "text": "Hôm nay họp chốt sprint tải file ghi âm và chuyển giọng nói thành văn bản. Mục tiêu là có demo nội bộ ngày 3 tháng 11."
+    },
+    {
+      "segment_id": "seg_0002",
+      "speaker_id": "spk_02",
+      "start_ms": 11900,
+      "end_ms": 25300,
+      "text": "Mình nhận viết API POST /meetings/upload, cho phép WAV và MP3 tối đa 25 MB, trả về meeting_id. Mình sẽ hoàn thành trước ngày 30 tháng 10."
+    },
+    {
+      "segment_id": "seg_0003",
+      "speaker_id": "spk_01",
+      "start_ms": 25600,
+      "end_ms": 37600,
+      "text": "Nhật backend nhớ thêm mã lỗi khi định dạng không hỗ trợ hoặc dung lượng vượt giới hạn. Phần này nằm trong task upload nhé."
+    },
+    {
+      "segment_id": "seg_0004",
+      "speaker_id": "spk_03",
+      "start_ms": 38200,
+      "end_ms": 49200,
+      "text": "Mình làm màn hình tải file lên, hiển thị phần trăm tiến độ và thông báo lỗi. Hạn giao diện là ngày 31 tháng 10."
+    },
+    {
+      "segment_id": "seg_0005",
+      "speaker_id": "spk_04",
+      "start_ms": 49500,
+      "end_ms": 64900,
+      "text": "Mình thử hai API speech-to-text trên ba file tiếng Việt có tiếng ồn, so sánh độ đúng, thời gian xử lý và nhận diện người nói. Mình gửi kết quả ngày 30 tháng 10."
+    },
+    {
+      "segment_id": "seg_0006",
+      "speaker_id": "spk_05",
+      "start_ms": 65200,
+      "end_ms": 77900,
+      "text": "Mình sẽ cấu hình biến môi trường cho API key và thêm file .env.example không chứa khóa thật. Mình làm xong trong ngày 29 tháng 10."
+    },
+    {
+      "segment_id": "seg_0007",
+      "speaker_id": "spk_01",
+      "start_ms": 78500,
+      "end_ms": 89400,
+      "text": "Long nhớ kiểm tra .gitignore để không đẩy file .env lên repository. Cũng tính trong đầu việc cấu hình bảo mật."
+    },
+    {
+      "segment_id": "seg_0008",
+      "speaker_id": "spk_06",
+      "start_ms": 89700,
+      "end_ms": 103300,
+      "text": "Mình viết bộ kiểm thử gồm file hợp lệ, file sai định dạng, file quá dung lượng và lỗi mạng. Mình chạy kiểm thử tích hợp vào ngày 2 tháng 11."
+    },
+    {
+      "segment_id": "seg_0009",
+      "speaker_id": "spk_02",
+      "start_ms": 103600,
+      "end_ms": 115800,
+      "text": "Vy cần endpoint trả về trạng thái xử lý; mình bổ sung GET /meetings/{id}/status trong gói API upload trước ngày 30 tháng 10."
+    },
+    {
+      "segment_id": "seg_0010",
+      "speaker_id": "spk_03",
+      "start_ms": 116400,
+      "end_ms": 129000,
+      "text": "Khi API chưa xong, mình sẽ dùng dữ liệu giả để xây giao diện. Sau khi backend bàn giao thì mình nối API thật vào ngày 1 tháng 11."
+    },
+    {
+      "segment_id": "seg_0011",
+      "speaker_id": "spk_01",
+      "start_ms": 129300,
+      "end_ms": 142700,
+      "text": "Vậy chốt nhé: backend và báo cáo speech-to-text hạn 30 tháng 10, giao diện 31 tháng 10, nối API ngày 1 tháng 11, kiểm thử ngày 2 tháng 11."
+    },
+    {
+      "segment_id": "seg_0012",
+      "speaker_id": "spk_06",
+      "start_ms": 143000,
+      "end_ms": 155100,
+      "text": "Nếu phát hiện lỗi chặn demo, mình sẽ tạo issue và gắn người phụ trách. Issue chưa phân công không được coi là task đã giao."
+    },
+    {
+      "segment_id": "seg_0013",
+      "speaker_id": "spk_01",
+      "start_ms": 155700,
+      "end_ms": 167100,
+      "text": "Phần biểu đồ phân tích thời lượng nói mới là ý tưởng, sprint này chưa triển khai, đừng đưa vào danh sách công việc."
+    },
+    {
+      "segment_id": "seg_0014",
+      "speaker_id": "spk_05",
+      "start_ms": 167400,
+      "end_ms": 178000,
+      "text": "Mình sẽ đẩy cấu hình .env.example lên repo và ghi hướng dẫn chạy trong README luôn, trước ngày 29 tháng 10."
+    },
+    {
+      "segment_id": "seg_0015",
+      "speaker_id": "spk_01",
+      "start_ms": 178300,
+      "end_ms": 188100,
+      "text": "Mọi người thống nhất. Ngày 3 tháng 11 mình kiểm tra demo, các bạn cập nhật tiến độ trước cuộc họp."
+    }
+  ]
+}

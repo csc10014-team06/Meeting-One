@@ -1,0 +1,113 @@
+{
+  "format_version": "1.0.0",
+  "meeting_id": "meetingone_demo_001",
+  "meeting_date": "2026-10-24",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "audio": {
+    "file_name": "meetingone_demo_001.wav",
+    "duration_ms": 108000,
+    "language": "vi-VN"
+  },
+  "speakers": [
+    {
+      "speaker_id": "spk_01",
+      "display_name": "Truyền"
+    },
+    {
+      "speaker_id": "spk_02",
+      "display_name": "N.Nhật"
+    },
+    {
+      "speaker_id": "spk_03",
+      "display_name": "Vy"
+    },
+    {
+      "speaker_id": "spk_04",
+      "display_name": "Diệu"
+    },
+    {
+      "speaker_id": "spk_05",
+      "display_name": "Long"
+    },
+    {
+      "speaker_id": "spk_06",
+      "display_name": "M.Nhật"
+    },
+    {
+      "speaker_id": "spk_07",
+      "display_name": "Hân"
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_0001",
+      "speaker_id": "spk_01",
+      "start_ms": 0,
+      "end_ms": 11400,
+      "text": "Hôm nay mình chốt hướng làm MeetingOne: đầu vào là file ghi âm, đầu ra gồm transcript, biên bản họp và danh sách công việc."
+    },
+    {
+      "segment_id": "seg_0002",
+      "speaker_id": "spk_02",
+      "start_ms": 11800,
+      "end_ms": 23200,
+      "text": "Phần speech-to-text mình đang so sánh hai API. Mình sẽ kiểm thử trên ba file tiếng Việt và gửi bảng kết quả trước ngày 26/10."
+    },
+    {
+      "segment_id": "seg_0003",
+      "speaker_id": "spk_01",
+      "start_ms": 23400,
+      "end_ms": 30700,
+      "text": "Nhật nhớ ghi rõ lỗi nhận diện người nói và thời gian xử lý của từng API nhé."
+    },
+    {
+      "segment_id": "seg_0004",
+      "speaker_id": "spk_03",
+      "start_ms": 31000,
+      "end_ms": 42800,
+      "text": "Mình nhận viết hai kịch bản họp mẫu, mỗi kịch bản khoảng ba mươi phút. Mình sẽ gửi trước ngày 25/10."
+    },
+    {
+      "segment_id": "seg_0005",
+      "speaker_id": "spk_04",
+      "start_ms": 43200,
+      "end_ms": 54200,
+      "text": "Mình sẽ hoàn thành giao diện demo tải file lên và xem transcript trước ngày 25/10."
+    },
+    {
+      "segment_id": "seg_0006",
+      "speaker_id": "spk_01",
+      "start_ms": 54600,
+      "end_ms": 66800,
+      "text": "Mình sẽ chuẩn hóa định dạng transcript và task để backend và LLM dùng chung. Hạn của mình là ngày 26/10."
+    },
+    {
+      "segment_id": "seg_0007",
+      "speaker_id": "spk_05",
+      "start_ms": 67200,
+      "end_ms": 77900,
+      "text": "Mình tạo repo chung và đưa API key vào file .env riêng, không commit lên Git. Mình sẽ làm trong hôm nay."
+    },
+    {
+      "segment_id": "seg_0008",
+      "speaker_id": "spk_06",
+      "start_ms": 78200,
+      "end_ms": 89500,
+      "text": "Mình dựng khung backend và cơ sở dữ liệu chạy trên localhost, sau khi có cấu trúc JSON thì kết nối API."
+    },
+    {
+      "segment_id": "seg_0009",
+      "speaker_id": "spk_07",
+      "start_ms": 89800,
+      "end_ms": 98600,
+      "text": "Mình nhận phần khung frontend, sẽ trao đổi với Diệu để thống nhất giao diện."
+    },
+    {
+      "segment_id": "seg_0010",
+      "speaker_id": "spk_01",
+      "start_ms": 99000,
+      "end_ms": 105200,
+      "text": "Chốt nhé, lần họp sau chúng ta thử sinh biên bản họp và danh sách công việc từ transcript mẫu."
+    }
+  ]
+}

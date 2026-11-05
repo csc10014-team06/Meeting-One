@@ -1,0 +1,83 @@
+{
+  "summary": "Cuộc họp thảo luận về kế hoạch chuẩn bị và chạy thử tính năng LLM trích xuất công việc từ transcript vào ngày 06/11/2026. Các thành viên đã thống nhất các nguyên tắc xử lý của hệ thống (trả về null nếu thiếu deadline, không suy đoán công việc chưa chốt), đồng thời phân công nhiệm vụ cụ thể cho từng bộ phận bao gồm chuẩn bị dữ liệu chuẩn, đánh giá prompt/API LLM, xây dựng backend API, thiết kế giao diện chỉnh sửa task, viết tài liệu và chuẩn bị kịch bản kiểm thử.",
+  "tasks": [
+    {
+      "task": "Soạn bộ task chuẩn cho từng transcript kèm source segment_id",
+      "assignee": "Hân",
+      "deadline": "2026-11-01",
+      "source_segment_ids": [
+        "seg_0004"
+      ]
+    },
+    {
+      "task": "Chọn API LLM, chạy thử trên 2 transcript tiếng Việt, đưa quy tắc lọc đề xuất vào prompt và gửi báo cáo đánh giá đối chiếu task",
+      "assignee": "N.Nhật",
+      "deadline": "2026-11-02",
+      "source_segment_ids": [
+        "seg_0003",
+        "seg_0008",
+        "seg_0014",
+        "seg_0017"
+      ]
+    },
+    {
+      "task": "Xây dựng endpoint POST /meetings/{id}/extract-tasks nhận transcript JSON và trả về danh sách task",
+      "assignee": "Long",
+      "deadline": "2026-11-03",
+      "source_segment_ids": [
+        "seg_0006",
+        "seg_0007",
+        "seg_0017"
+      ]
+    },
+    {
+      "task": "Chuẩn bị 5 tình huống test tính năng trích xuất công việc",
+      "assignee": "Vy",
+      "deadline": "2026-11-03",
+      "source_segment_ids": [
+        "seg_0009",
+        "seg_0017"
+      ]
+    },
+    {
+      "task": "Thiết kế màn hình giao diện xem và chỉnh sửa task vừa trích xuất",
+      "assignee": "Diệu",
+      "deadline": "2026-11-05",
+      "source_segment_ids": [
+        "seg_0005",
+        "seg_0011",
+        "seg_0012",
+        "seg_0017"
+      ]
+    },
+    {
+      "task": "Viết tài liệu hướng dẫn tester dựa trên mockup",
+      "assignee": "Hân",
+      "deadline": "2026-11-05",
+      "source_segment_ids": [
+        "seg_0010",
+        "seg_0012",
+        "seg_0017"
+      ]
+    },
+    {
+      "task": "Điều phối buổi chạy thử nghiệm tính năng với người dùng",
+      "assignee": "Vy",
+      "deadline": "2026-11-06",
+      "source_segment_ids": [
+        "seg_0001",
+        "seg_0015",
+        "seg_0017"
+      ]
+    },
+    {
+      "task": "Ghi nhận và tổng hợp phản hồi của người dùng trong và sau buổi chạy thử",
+      "assignee": "Hân",
+      "deadline": "2026-11-06",
+      "source_segment_ids": [
+        "seg_0015",
+        "seg_0016"
+      ]
+    }
+  ]
+}

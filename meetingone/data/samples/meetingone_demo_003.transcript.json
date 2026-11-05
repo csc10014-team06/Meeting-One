@@ -1,0 +1,158 @@
+{
+  "format_version": "1.0.0",
+  "meeting_id": "meetingone_demo_003",
+  "meeting_date": "2026-10-29",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "audio": {
+    "file_name": "meetingone_demo_003.wav",
+    "duration_ms": 201400,
+    "language": "vi-VN"
+  },
+  "speakers": [
+    {
+      "speaker_id": "spk_01",
+      "display_name": "Vy"
+    },
+    {
+      "speaker_id": "spk_02",
+      "display_name": "Truyền"
+    },
+    {
+      "speaker_id": "spk_03",
+      "display_name": "N.Nhật"
+    },
+    {
+      "speaker_id": "spk_04",
+      "display_name": "Hân"
+    },
+    {
+      "speaker_id": "spk_05",
+      "display_name": "Diệu"
+    },
+    {
+      "speaker_id": "spk_06",
+      "display_name": "Long"
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_0001",
+      "speaker_id": "spk_01",
+      "start_ms": 0,
+      "end_ms": 10700,
+      "text": "Buổi họp hôm nay chuẩn bị chạy thử tính năng LLM tổng hợp công việc cho nhóm người dùng vào ngày 6 tháng 11."
+    },
+    {
+      "segment_id": "seg_0002",
+      "speaker_id": "spk_02",
+      "start_ms": 11000,
+      "end_ms": 23300,
+      "text": "Mục tiêu là từ transcript phải rút ra đúng người phụ trách và hạn chót. Những việc chưa chốt thì không được tự gán người làm."
+    },
+    {
+      "segment_id": "seg_0003",
+      "speaker_id": "spk_03",
+      "start_ms": 23600,
+      "end_ms": 37600,
+      "text": "Mình nhận chọn API LLM và chạy thử trên hai transcript tiếng Việt, đối chiếu kết quả với danh sách task chuẩn. Mình gửi báo cáo ngày 2 tháng 11."
+    },
+    {
+      "segment_id": "seg_0004",
+      "speaker_id": "spk_04",
+      "start_ms": 38200,
+      "end_ms": 49000,
+      "text": "Mình soạn bộ task chuẩn cho từng transcript, ghi cả source segment_id để so sánh. Hạn gửi là ngày 1 tháng 11."
+    },
+    {
+      "segment_id": "seg_0005",
+      "speaker_id": "spk_05",
+      "start_ms": 49300,
+      "end_ms": 62700,
+      "text": "Mình thiết kế màn hình xem task vừa trích xuất, cho phép sửa người nhận và deadline trước khi lưu. Ban đầu mình tính xong ngày 4 tháng 11."
+    },
+    {
+      "segment_id": "seg_0006",
+      "speaker_id": "spk_06",
+      "start_ms": 63000,
+      "end_ms": 75700,
+      "text": "Mình làm endpoint POST /meetings/{id}/extract-tasks, nhận transcript JSON và trả về mảng task. Mình sẽ hoàn thành ngày 3 tháng 11."
+    },
+    {
+      "segment_id": "seg_0007",
+      "speaker_id": "spk_02",
+      "start_ms": 76300,
+      "end_ms": 88400,
+      "text": "Long lưu ý khi task thiếu deadline thì trả null, tuyệt đối không tự đoán ngày. Quy tắc đó cần thể hiện trong API và prompt."
+    },
+    {
+      "segment_id": "seg_0008",
+      "speaker_id": "spk_03",
+      "start_ms": 88700,
+      "end_ms": 100000,
+      "text": "Mình sẽ ghi vào prompt nguyên tắc bỏ qua câu đề xuất như hay là làm thêm chatbot khi cả nhóm chưa chốt triển khai."
+    },
+    {
+      "segment_id": "seg_0009",
+      "speaker_id": "spk_01",
+      "start_ms": 100300,
+      "end_ms": 114700,
+      "text": "Mình chuẩn bị năm tình huống test: task rõ, đổi deadline, hai người cùng nói, task không có hạn và ý tưởng chưa chốt. Mình làm xong ngày 3 tháng 11."
+    },
+    {
+      "segment_id": "seg_0010",
+      "speaker_id": "spk_04",
+      "start_ms": 115300,
+      "end_ms": 125500,
+      "text": "Riêng tài liệu hướng dẫn tester, mình sẽ viết dựa trên bản mockup của Diệu và gửi vào ngày 5 tháng 11."
+    },
+    {
+      "segment_id": "seg_0011",
+      "speaker_id": "spk_05",
+      "start_ms": 125800,
+      "end_ms": 136300,
+      "text": "Phần chỉnh sửa task cần thêm thời gian nên mình xin dời deadline giao diện từ ngày 4 sang ngày 5 tháng 11."
+    },
+    {
+      "segment_id": "seg_0012",
+      "speaker_id": "spk_02",
+      "start_ms": 136600,
+      "end_ms": 148300,
+      "text": "Đồng ý, hạn cuối của giao diện là ngày 5 tháng 11. Hân vẫn giữ hạn tài liệu ngày 5, không cần đợi giao diện hoàn chỉnh."
+    },
+    {
+      "segment_id": "seg_0013",
+      "speaker_id": "spk_06",
+      "start_ms": 148900,
+      "end_ms": 158300,
+      "text": "Tính năng gửi email nhắc việc chưa chốt vì chưa có quyền truy cập mail; sprint này không làm."
+    },
+    {
+      "segment_id": "seg_0014",
+      "speaker_id": "spk_03",
+      "start_ms": 158600,
+      "end_ms": 168600,
+      "text": "Mình cũng thống kê số task đúng, task bị gán sai người và task bỏ sót trong báo cáo ngày 2 tháng 11."
+    },
+    {
+      "segment_id": "seg_0015",
+      "speaker_id": "spk_01",
+      "start_ms": 168900,
+      "end_ms": 180000,
+      "text": "Buổi chạy thử ngày 6 tháng 11, mình phụ trách điều phối; Hân ghi nhận phản hồi của người dùng trong buổi đó nhé."
+    },
+    {
+      "segment_id": "seg_0016",
+      "speaker_id": "spk_04",
+      "start_ms": 180600,
+      "end_ms": 188400,
+      "text": "Ừ, mình nhận ghi phản hồi và tổng hợp lại sau buổi chạy thử ngày 6 tháng 11."
+    },
+    {
+      "segment_id": "seg_0017",
+      "speaker_id": "spk_02",
+      "start_ms": 188700,
+      "end_ms": 200100,
+      "text": "Chốt: báo cáo LLM ngày 2, backend và tình huống test ngày 3, UI cùng hướng dẫn ngày 5, rồi chạy thử ngày 6 tháng 11."
+    }
+  ]
+}

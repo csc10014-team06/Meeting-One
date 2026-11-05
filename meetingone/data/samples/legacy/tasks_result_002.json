@@ -1,0 +1,64 @@
+{
+  "summary": "Cuộc họp chốt kế hoạch sprint cho tính năng tải file ghi âm và chuyển giọng nói thành văn bản nhằm chuẩn bị demo nội bộ vào ngày 03/11/2026. Các thành viên đã phân chia và thống nhất công việc gồm: M.Nhật phát triển các API upload và trạng thái; Diệu xây dựng giao diện và tích hợp API; N.Nhật thử nghiệm, đánh giá các API speech-to-text; Long xử lý cấu hình biến môi trường và tài liệu; Vy phụ trách viết kịch bản và chạy kiểm thử tích hợp.",
+  "tasks": [
+    {
+      "task": "Viết API POST /meetings/upload (hỗ trợ file WAV, MP3 tối đa 25 MB, trả về meeting_id và xử lý mã lỗi định dạng/dung lượng)",
+      "assignee": "M.Nhật",
+      "deadline": "Trước ngày 30 tháng 10",
+      "source_segment_ids": [
+        "seg_0002",
+        "seg_0003"
+      ]
+    },
+    {
+      "task": "Bổ sung endpoint GET /meetings/{id}/status trả về trạng thái xử lý trong gói API upload",
+      "assignee": "M.Nhật",
+      "deadline": "Trước ngày 30 tháng 10",
+      "source_segment_ids": [
+        "seg_0009"
+      ]
+    },
+    {
+      "task": "Làm màn hình tải file lên, hiển thị phần trăm tiến độ và thông báo lỗi",
+      "assignee": "Diệu",
+      "deadline": "Ngày 31 tháng 10",
+      "source_segment_ids": [
+        "seg_0004"
+      ]
+    },
+    {
+      "task": "Nối API thật vào giao diện sau khi backend bàn giao",
+      "assignee": "Diệu",
+      "deadline": "Ngày 1 tháng 11",
+      "source_segment_ids": [
+        "seg_0010"
+      ]
+    },
+    {
+      "task": "Thử nghiệm hai API speech-to-text trên ba file tiếng Việt có tiếng ồn, so sánh độ đúng, thời gian xử lý, nhận diện người nói và gửi kết quả",
+      "assignee": "N.Nhật",
+      "deadline": "Ngày 30 tháng 10",
+      "source_segment_ids": [
+        "seg_0005"
+      ]
+    },
+    {
+      "task": "Cấu hình biến môi trường cho API key, thêm file .env.example lên repo, kiểm tra .gitignore và cập nhật hướng dẫn trong README",
+      "assignee": "Long",
+      "deadline": "Trước ngày 29 tháng 10",
+      "source_segment_ids": [
+        "seg_0006",
+        "seg_0007",
+        "seg_0014"
+      ]
+    },
+    {
+      "task": "Viết bộ kiểm thử (file hợp lệ, sai định dạng, quá dung lượng, lỗi mạng) và chạy kiểm thử tích hợp",
+      "assignee": "Vy",
+      "deadline": "Ngày 2 tháng 11",
+      "source_segment_ids": [
+        "seg_0008"
+      ]
+    }
+  ]
+}

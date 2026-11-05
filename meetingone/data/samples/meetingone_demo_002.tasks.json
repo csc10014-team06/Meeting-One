@@ -1,0 +1,139 @@
+{
+  "format_version": "1.0.0",
+  "meeting_id": "meetingone_demo_002",
+  "source": "transcript",
+  "summary": "Cuộc họp chốt kế hoạch sprint cho tính năng tải file ghi âm và chuyển giọng nói thành văn bản nhằm chuẩn bị demo nội bộ vào ngày 03/11/2026. Các thành viên đã phân chia và thống nhất công việc gồm: M.Nhật phát triển các API upload và trạng thái; Diệu xây dựng giao diện và tích hợp API; N.Nhật thử nghiệm, đánh giá các API speech-to-text; Long xử lý cấu hình biến môi trường và tài liệu; Vy phụ trách viết kịch bản và chạy kiểm thử tích hợp.",
+  "tasks": [
+    {
+      "task_id": "task_0001",
+      "title": "Viết API POST /meetings/upload (hỗ trợ file WAV, MP3 tối đa 25 MB, trả về meeting_id và xử lý mã lỗi định dạng/dung lượng)",
+      "assignee": {
+        "speaker_id": "spk_02",
+        "display_name": "M.Nhật"
+      },
+      "deadline": "2026-10-30",
+      "deadline_text": "Trước ngày 30 tháng 10",
+      "evidence": [
+        {
+          "segment_id": "seg_0002",
+          "quote": "Mình nhận viết API POST /meetings/upload, cho phép WAV và MP3 tối đa 25 MB, trả về meeting_id. Mình sẽ hoàn thành trước ngày 30 tháng 10."
+        },
+        {
+          "segment_id": "seg_0003",
+          "quote": "Nhật backend nhớ thêm mã lỗi khi định dạng không hỗ trợ hoặc dung lượng vượt giới hạn."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0002",
+      "title": "Bổ sung endpoint GET /meetings/{id}/status trả về trạng thái xử lý trong gói API upload",
+      "assignee": {
+        "speaker_id": "spk_02",
+        "display_name": "M.Nhật"
+      },
+      "deadline": "2026-10-30",
+      "deadline_text": "Trước ngày 30 tháng 10",
+      "evidence": [
+        {
+          "segment_id": "seg_0009",
+          "quote": "mình bổ sung GET /meetings/{id}/status trong gói API upload trước ngày 30 tháng 10."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0003",
+      "title": "Làm màn hình tải file lên, hiển thị phần trăm tiến độ và thông báo lỗi",
+      "assignee": {
+        "speaker_id": "spk_03",
+        "display_name": "Diệu"
+      },
+      "deadline": "2026-10-31",
+      "deadline_text": "Ngày 31 tháng 10",
+      "evidence": [
+        {
+          "segment_id": "seg_0004",
+          "quote": "Mình làm màn hình tải file lên, hiển thị phần trăm tiến độ và thông báo lỗi. Hạn giao diện là ngày 31 tháng 10."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0004",
+      "title": "Nối API thật vào giao diện sau khi backend bàn giao",
+      "assignee": {
+        "speaker_id": "spk_03",
+        "display_name": "Diệu"
+      },
+      "deadline": "2026-11-01",
+      "deadline_text": "Ngày 1 tháng 11",
+      "evidence": [
+        {
+          "segment_id": "seg_0010",
+          "quote": "Sau khi backend bàn giao thì mình nối API thật vào ngày 1 tháng 11."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0005",
+      "title": "Thử nghiệm hai API speech-to-text trên ba file tiếng Việt có tiếng ồn, so sánh độ đúng, thời gian xử lý, nhận diện người nói và gửi kết quả",
+      "assignee": {
+        "speaker_id": "spk_04",
+        "display_name": "N.Nhật"
+      },
+      "deadline": "2026-10-30",
+      "deadline_text": "Ngày 30 tháng 10",
+      "evidence": [
+        {
+          "segment_id": "seg_0005",
+          "quote": "Mình thử hai API speech-to-text trên ba file tiếng Việt có tiếng ồn, so sánh độ đúng, thời gian xử lý và nhận diện người nói. Mình gửi kết quả ngày 30 tháng 10."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0006",
+      "title": "Cấu hình biến môi trường cho API key, thêm file .env.example lên repo, kiểm tra .gitignore và cập nhật hướng dẫn trong README",
+      "assignee": {
+        "speaker_id": "spk_05",
+        "display_name": "Long"
+      },
+      "deadline": "2026-10-29",
+      "deadline_text": "Trước ngày 29 tháng 10",
+      "evidence": [
+        {
+          "segment_id": "seg_0006",
+          "quote": "Mình sẽ cấu hình biến môi trường cho API key và thêm file .env.example không chứa khóa thật. Mình làm xong trong ngày 29 tháng 10."
+        },
+        {
+          "segment_id": "seg_0007",
+          "quote": "Long nhớ kiểm tra .gitignore để không đẩy file .env lên repository."
+        },
+        {
+          "segment_id": "seg_0014",
+          "quote": "Mình sẽ đẩy cấu hình .env.example lên repo và ghi hướng dẫn chạy trong README luôn, trước ngày 29 tháng 10."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0007",
+      "title": "Viết bộ kiểm thử (file hợp lệ, sai định dạng, quá dung lượng, lỗi mạng) và chạy kiểm thử tích hợp",
+      "assignee": {
+        "speaker_id": "spk_06",
+        "display_name": "Vy"
+      },
+      "deadline": "2026-11-02",
+      "deadline_text": "Ngày 2 tháng 11",
+      "evidence": [
+        {
+          "segment_id": "seg_0008",
+          "quote": "Mình viết bộ kiểm thử gồm file hợp lệ, file sai định dạng, file quá dung lượng và lỗi mạng. Mình chạy kiểm thử tích hợp vào ngày 2 tháng 11."
+        }
+      ],
+      "confidence": null
+    }
+  ]
+}
