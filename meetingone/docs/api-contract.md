@@ -1,0 +1,125 @@
+# MeetingOne API contract (draft v0.1)
+
+Machine-readable version: [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1). Base URL: `http://localhost:8000/api/v1` (localhost MVP).
+
+**Source of truth:** [`schemas/transcript.schema.json`](schemas/transcript.schema.json) and [`schemas/tasks.schema.json`](schemas/tasks.schema.json).
+Transcript and task bodies are exactly those formats. Anything marked **PROPOSED** is not in the schemas and needs team confirmation.
+
+Conventions: JSON (UTF-8); times in **milliseconds** (`start_ms`, `end_ms`, `duration_ms`); dates `YYYY-MM-DD`;
+timestamps `date-time` (ISO 8601); audio is expected to be **Vietnamese** (`audio.language` = `"vi-VN"`).
+AI only creates **drafts**; `confidence` is display-only. Segment IDs (`seg_0001`) are stable.
+
+## Endpoints
+
+| Method | Path | Returns | Owner |
+|---|---|---|---|
+| POST | `/meetings` | Upload audio (multipart), starts processing. `202` + Meeting | M.Nhật (API) / N.Nhật (ASR+diarization) |
+| GET | `/meetings` | Paginated list of meetings | M.Nhật |
+| GET | `/meetings/{id}` | Meeting | M.Nhật |
+| GET | `/meetings/{id}/status` | Status + progress | M.Nhật |
+| GET | `/meetings/{id}/transcript` | `transcript.schema.json` | N.Nhật (content), M.Nhật (timestamp merge, serving) |
+| GET | `/meetings/{id}/summary` | Summary text (PROPOSED wrapper) | Truyền |
+| GET | `/meetings/{id}/tasks` | `tasks.schema.json` document (+ `status` per task) | Truyền (extraction), M.Nhật (storage) |
+| GET / PATCH | `/meetings/{id}/tasks/{task_id}` | One task / edit, approve, reject | M.Nhật |
+| GET | `/meetings/{id}/speakers` | `speakers[]` from the transcript | N.Nhật / M.Nhật |
+| PUT | `/meetings/{id}/speakers/{speaker_id}` | Name a speaker (maps "Speaker 1" to a member) | Truyền (identification logic) + M.Nhật |
+
+Ownership follows `CLAUDE.md`: **N.Nhật** = transcription/diarization (`ai/speech`); **Truyền** = speaker identification + LLM summary/tasks (`ai/llm`);
+**M.Nhật** = HTTP API, database, timestamp merge. Long supports the backend.
+
+## Upload
+`POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`).
+Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
+
+## Status
+`status` is one of `queued → transcribing → diarizing → summarizing → done`, or `failed` (at any step).
+`summarizing` covers LLM summary + task extraction. `progress` is 0-100 overall (100 only when `done`); `stage_progress` is 0-100 inside the stage or `null`.
+When `failed`, `error` holds an error body (`asr_failed`, `diarization_failed`, `llm_failed`, ...). Poll every 2-3 s.
+Transcript is available from `summarizing`; summary and tasks only when `done`; before that: `409 not_ready`.
+
+## Tasks
+Task fields are those of the schema (`task_id`, `title`, `assignee{speaker_id,display_name}`, `deadline`, `deadline_text`, `evidence[{segment_id,quote}]`, `confidence`)
+plus **PROPOSED** `status` (`draft | approved | rejected`, new tasks start as `draft`) and `updated_at`.
+`PATCH` accepts any of `title`, `assignee`, `deadline`, `deadline_text`, `status`; `evidence`/`confidence` are read-only.
+Unknown deadline = `null` (keep `deadline_text`); unknown assignee = `{speaker_id: null, display_name: null}` until P02 is decided. The list is not paginated; filter with `?status=` and `?assignee_speaker_id=`.
+
+## Speaker naming
+`PUT /meetings/{id}/speakers/{speaker_id}` body `{"display_name": "N.Nhật"}` (`null` clears). The server updates `speakers[]` in the transcript and
+`assignee.display_name` of all tasks with that `speaker_id`; `speaker_id` never changes. Use `N.Nhật` / `M.Nhật`, never just "Nhật".
+
+## Pagination
+List endpoints use `?limit=` (1-100, default 20) and `?offset=` (default 0). Response: `{ "items": [...], "total": 42, "limit": 20, "offset": 0 }`.
+
+## Errors
+Every non-2xx response: `{ "error": { "code": "...", "message": "human readable", "details": {} } }`.
+Codes: `invalid_request` (400/422), `unsupported_media_type` (415), `file_too_large` (413), `not_found` (404), `not_ready` (409),
+`processing_failed`/`asr_failed`/`diarization_failed`/`llm_failed` (inside a failed status), `internal_error` (500).
+
+## Example responses (mock data for the frontend)
+Based on `data/samples/meetingone_demo_001.*`.
+
+`POST /meetings` → `202`
+```json
+{ "meeting_id": "meetingone_demo_001", "title": "Họp tuần 1", "meeting_date": "2026-10-24", "status": "queued", "progress": 0,
+  "created_at": "2026-10-24T09:00:00+07:00", "updated_at": "2026-10-24T09:00:00+07:00" }
+```
+`GET /meetings?limit=20&offset=0` → `200`
+```json
+{ "items": [ { "meeting_id": "meetingone_demo_001", "title": "Họp tuần 1", "meeting_date": "2026-10-24", "status": "done", "progress": 100,
+    "audio": { "file_name": "meetingone_demo_001.wav", "duration_ms": 108000, "language": "vi-VN" },
+    "created_at": "2026-10-24T09:00:00+07:00", "updated_at": "2026-10-24T09:03:10+07:00" } ],
+  "total": 1, "limit": 20, "offset": 0 }
+```
+`GET /meetings/{id}/status` → `200` (in progress) and failed variant
+```json
+{ "meeting_id": "meetingone_demo_001", "status": "diarizing", "progress": 55, "stage_progress": 40, "error": null, "updated_at": "2026-10-24T09:01:30+07:00" }
+```
+```json
+{ "meeting_id": "meetingone_demo_001", "status": "failed", "progress": 30, "stage_progress": null,
+  "error": { "code": "asr_failed", "message": "Speech API returned an error", "details": {} }, "updated_at": "2026-10-24T09:01:00+07:00" }
+```
+`GET /meetings/{id}/transcript` → `200`
+```json
+{ "format_version": "1.0.0", "meeting_id": "meetingone_demo_001", "meeting_date": "2026-10-24", "timezone": "Asia/Ho_Chi_Minh",
+  "audio": { "file_name": "meetingone_demo_001.wav", "duration_ms": 108000, "language": "vi-VN" },
+  "speakers": [ { "speaker_id": "spk_01", "display_name": "Truyền" }, { "speaker_id": "spk_02", "display_name": null } ],
+  "segments": [
+    { "segment_id": "seg_0001", "speaker_id": "spk_01", "start_ms": 0, "end_ms": 11400,
+      "text": "Hôm nay mình chốt hướng làm MeetingOne: đầu vào là file ghi âm, đầu ra gồm transcript, biên bản họp và danh sách công việc." },
+    { "segment_id": "seg_0002", "speaker_id": "spk_02", "start_ms": 11800, "end_ms": 23200,
+      "text": "Phần speech-to-text mình đang so sánh hai API. Mình sẽ kiểm thử trên ba file tiếng Việt và gửi bảng kết quả trước ngày 26/10." } ] }
+```
+`GET /meetings/{id}/summary` → `200`
+```json
+{ "meeting_id": "meetingone_demo_001", "summary": "Cuộc họp chốt hướng làm MeetingOne ... (biên bản, text)" }
+```
+`GET /meetings/{id}/tasks` → `200`
+```json
+{ "format_version": "1.0.0", "meeting_id": "meetingone_demo_001", "source": "transcript",
+  "tasks": [ { "task_id": "task_0001",
+    "title": "So sánh hai API speech-to-text trên ba file tiếng Việt, báo cáo lỗi diarization và thời gian xử lý",
+    "assignee": { "speaker_id": "spk_02", "display_name": "N.Nhật" },
+    "deadline": "2026-10-26", "deadline_text": "trước ngày 26/10",
+    "evidence": [ { "segment_id": "seg_0002", "quote": "Mình sẽ kiểm thử trên ba file tiếng Việt và gửi bảng kết quả trước ngày 26/10." } ],
+    "confidence": 0.97, "status": "draft", "updated_at": "2026-10-24T09:03:10+07:00" } ] }
+```
+`PATCH /meetings/{id}/tasks/task_0001` body `{ "deadline": "2026-10-27", "status": "approved" }` → `200` with the full updated task (same shape as above).
+
+`PUT /meetings/{id}/speakers/spk_02` body `{ "display_name": "N.Nhật" }` → `200` `{ "speaker_id": "spk_02", "display_name": "N.Nhật" }`
+
+Error → `409`
+```json
+{ "error": { "code": "not_ready", "message": "Tasks are available when status is done", "details": { "status": "diarizing" } } }
+```
+
+## Open questions / gaps in the schemas
+1. **No summary schema.** Summary is only an optional string in the tasks JSON (decisions P04); `/summary` is a PROPOSED wrapper. Plain string or structured (decisions, attendees)?
+2. **No task review `status`** in `tasks.schema.json`, although the rule is "all tasks start as Draft". Proposed `status` + `updated_at` (schema allows extra properties, so it does not conflict).
+3. **Unknown assignee** encoding is open (P02). Schema permits `speaker_id: null` / `display_name: null`; this contract assumes that until decided.
+4. **No meeting/status/pagination/error schemas** exist; all are PROPOSED in `openapi.yaml`.
+5. **No team-member entity.** Speaker naming takes a free `display_name`; do we need `GET /members` / `member_id` for a picker?
+6. `transcript.schema.json` has no processing metadata (ASR provider, confidence per segment); `language` is a free string (`vi-VN` assumed). Edited transcript text (PATCH segments) is not specified; rule 4 forbids changing `segment_id`.
+7. Schemas are JSON Schema draft-07, OpenAPI 3.1 uses 2020-12; fine for the used keywords but validators may warn.
+8. Brief says Vy builds the frontend; `CLAUDE.md` lists Hân (frontend), Diệu (UI/UX), Vy (QA/data). Confirm who consumes the mock data.
+9. Upload limit: `CLAUDE.md` says 200 MB and wav/mp3/m4a/webm; the old LLM test output mentions 25 MB and WAV/MP3 only. This contract follows `CLAUDE.md`.
+10. The task said `schemas/`; the folder is actually `docs/schemas/`, so `$ref`s are relative to `docs/`.
