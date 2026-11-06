@@ -1,0 +1,295 @@
+openapi: 3.1.0
+info:
+  title: MeetingOne API
+  version: 0.1.0-draft
+  description: |
+    Draft API contract (localhost MVP). Human-readable version: `api-contract.md`.
+    Transcript and tasks bodies reference the agreed JSON Schemas in `schemas/` (source of truth).
+    Items marked **PROPOSED** are not covered by those schemas and need team confirmation.
+    Times are milliseconds. Audio is expected to be Vietnamese (`audio.language` = `vi-VN`).
+servers:
+  - url: http://localhost:8000/api/v1
+tags:
+  - name: Meetings
+  - name: Transcript
+  - name: Summary
+  - name: Tasks
+  - name: Speakers
+paths:
+  /meetings:
+    post:
+      tags: [Meetings]
+      summary: Upload a meeting recording (starts processing)
+      description: Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint.
+      operationId: createMeeting
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream, description: "Audio file (wav/mp3/m4a/webm, max 200 MB)" }
+                title: { type: string }
+                meeting_date: { type: string, format: date, description: "Defaults to upload date" }
+                language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    get:
+      tags: [Meetings]
+      summary: List meetings (newest first)
+      operationId: listMeetings
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/MeetingStatus" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Page"
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Meeting" } }
+  /meetings/{meeting_id}:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Meetings]
+      summary: Get one meeting
+      operationId: getMeeting
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/status:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Meetings]
+      summary: Processing status and progress (poll every 2-3 s)
+      operationId: getMeetingStatus
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingStatusInfo" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/transcript:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Transcript]
+      summary: Get transcript (segments with speaker, start_ms, end_ms, text)
+      description: 409 `not_ready` until status is `summarizing` or `done` (transcript exists after diarization).
+      operationId: getTranscript
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "schemas/transcript.schema.json" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/summary:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Summary]
+      summary: Get meeting summary (biên bản)
+      description: |
+        PROPOSED wrapper. Today the summary is the optional `summary` string inside the tasks JSON
+        (`schemas/tasks.schema.json#/properties/summary`, decisions P04). Its text is returned unchanged.
+      operationId: getSummary
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Summary" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/tasks:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Tasks]
+      summary: List tasks of a meeting
+      description: |
+        Body is the tasks document of `schemas/tasks.schema.json` (`format_version`, `meeting_id`, `source`,
+        `tasks`, optional `summary`). Each task additionally carries the PROPOSED review fields `status` and `updated_at`.
+        Not paginated (a meeting has few tasks); filter with `status`.
+      operationId: listTasks
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/TaskReviewStatus" }
+        - name: assignee_speaker_id
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TasksDocument" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/tasks/{task_id}:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+      - { name: task_id, in: path, required: true, schema: { type: string, examples: [task_0001] } }
+    get:
+      tags: [Tasks]
+      summary: Get one task
+      operationId: getTask
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Tasks]
+      summary: Edit / approve / reject a task (human review)
+      description: Partial update (JSON merge patch). `evidence` and `confidence` are read-only. Returns the full task.
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/TaskUpdate" } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/speakers:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Speakers]
+      summary: List speakers of a meeting
+      operationId: listSpeakers
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [speakers]
+                properties:
+                  speakers: { $ref: "schemas/transcript.schema.json#/properties/speakers" }
+        "404": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/speakers/{speaker_id}:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+      - { name: speaker_id, in: path, required: true, schema: { type: string, examples: [spk_01] } }
+    put:
+      tags: [Speakers]
+      summary: Name a speaker (map "Speaker 1" to a team member)
+      description: |
+        Sets `display_name` (null clears it). The server propagates the name to `speakers[]` in the transcript
+        and to `assignee.display_name` of every task with this `speaker_id`. `speaker_id` never changes.
+      operationId: nameSpeaker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name]
+              properties:
+                display_name: { type: [string, "null"], examples: ["N.Nhật"] }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "schemas/transcript.schema.json#/properties/speakers/items" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  parameters:
+    MeetingId:
+      name: meeting_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[A-Za-z0-9_.-]+$", examples: [meetingone_demo_001] }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json: { schema: { $ref: "#/components/schemas/Error" } }
+  schemas:
+    MeetingStatus:
+      type: string
+      enum: [queued, transcribing, diarizing, summarizing, done, failed]
+    TaskReviewStatus:
+      description: PROPOSED. Every AI-created task starts as `draft` (team rule).
+      type: string
+      enum: [draft, approved, rejected]
+    Meeting:
+      description: PROPOSED. Not in `schemas/`. `audio` reuses the transcript schema's audio object.
+      type: object
+      required: [meeting_id, status, created_at]
+      properties:
+        meeting_id: { type: string }
+        title: { type: [string, "null"] }
+        meeting_date: { type: string, format: date }
+        status: { $ref: "#/components/schemas/MeetingStatus" }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        audio:
+          allOf: [{ $ref: "schemas/transcript.schema.json#/properties/audio" }]
+          description: "duration_ms/language may be unknown until transcribing starts"
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MeetingStatusInfo:
+      type: object
+      required: [meeting_id, status, progress]
+      properties:
+        meeting_id: { type: string }
+        status: { $ref: "#/components/schemas/MeetingStatus" }
+        progress: { type: integer, minimum: 0, maximum: 100, description: "Overall percent; 100 only when done" }
+        stage_progress: { type: [integer, "null"], minimum: 0, maximum: 100, description: "Percent inside the current stage, if known" }
+        error: { oneOf: [{ $ref: "#/components/schemas/ErrorBody" }, { type: "null" }], description: "Set only when status is failed" }
+        updated_at: { type: string, format: date-time }
+    Summary:
+      type: object
+      required: [meeting_id, summary]
+      properties:
+        meeting_id: { type: string }
+        summary: { $ref: "schemas/tasks.schema.json#/properties/summary" }
+    Task:
+      description: A task as in `schemas/tasks.schema.json` plus PROPOSED review fields.
+      allOf:
+        - $ref: "schemas/tasks.schema.json#/properties/tasks/items"
+        - type: object
+          required: [status]
+          properties:
+            status: { $ref: "#/components/schemas/TaskReviewStatus" }
+            updated_at: { type: string, format: date-time }
+    TasksDocument:
+      allOf:
+        - $ref: "schemas/tasks.schema.json"
+        - type: object
+          properties:
+            tasks: { type: array, items: { $ref: "#/components/schemas/Task" } }
+    TaskUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1 }
+        assignee: { $ref: "schemas/tasks.schema.json#/properties/tasks/items/properties/assignee" }
+        deadline: { $ref: "schemas/tasks.schema.json#/properties/tasks/items/properties/deadline" }
+        deadline_text: { $ref: "schemas/tasks.schema.json#/properties/tasks/items/properties/deadline_text" }
+        status: { $ref: "#/components/schemas/TaskReviewStatus" }
+    Page:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: {} }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error]
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/ErrorBody" }
