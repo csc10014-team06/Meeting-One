@@ -68,6 +68,9 @@ def main(argv=None) -> int:
     ap.add_argument("--diarization", choices=["model", "asr", "ecapa"], default="model",
                     help="model (default): dedicated nvidia/Nemotron-3-Diarization call, merged with the ASR words by time. "
                          "asr: speaker labels of the transcription model's diarize=true. ecapa: our own ECAPA clustering")
+    ap.add_argument("--text-source", choices=["asr", "diarization"], default="asr",
+                    help="asr: text from the Transcribe model. diarization: text/words returned by the diarization "
+                         "model itself (no ASR call; same timestamps as its speaker turns)")
     ap.add_argument("--diar-model", default=None, help="diarization model (default nvidia/Nemotron-3-Diarization)")
     ap.add_argument("--no-api-diarize", action="store_true", help="do not use API speaker labels (request without diarize=true, and ignore them in --reuse-raw files): ECAPA clustering")
     ap.add_argument("--chunk-level", default="segment", help="native API chunk_level (segment or word)")
@@ -107,38 +110,9 @@ def main(argv=None) -> int:
     dur = int(len(wav) / audio.SR * 1000)
     tick("convert_audio")
 
-    meta_path = out / f"{mid}.raw.meta.json"
-    if a.reuse_raw and meta_path.exists():  # use the chunk plan of the run that produced the raw files
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        a.chunk_s, a.overlap_s = meta["chunk_s"], meta["overlap_s"]
-    chunks = audio.plan_chunks(dur, a.chunk_s, a.overlap_s)
-    if a.reuse_raw:
-        n_raw = len(list(out.glob(f"{mid}.raw.chunk*.json")))
-        if n_raw != len(chunks):
-            sys.exit(f"--reuse-raw: found {n_raw} raw files but the chunk plan has {len(chunks)} chunks; "
-                     f"pass the --chunk-s used for that run (older runs used 600)")
-        per = [(c, deepinfra.parse_response(json.loads((out / f"{mid}.raw.chunk{c.index:02d}.json").read_text(encoding="utf-8")))) for c in chunks]
-        asr, sent = deepinfra.stitch(per), sum(c.end_ms - c.start_ms for c in chunks)
-    else:
-        for old in out.glob(f"{mid}.raw.chunk*.json"):  # do not mix raw files of an earlier run
-            old.unlink()
-        asr, sent = deepinfra.transcribe(wav, chunks, key, out, mid, model=a.model, language=a.language, api=a.api,
-                                         diarize=a.diarization == "asr", chunk_level=a.chunk_level)
-        meta_path.write_text(json.dumps({"chunk_s": a.chunk_s, "overlap_s": a.overlap_s, "api": a.api,
-                                         "diarize": a.diarization == "asr", "model": a.model}, indent=2), encoding="utf-8")
-    if not asr:
-        sys.exit("ASR returned no segments")
     if a.no_api_diarize:
         a.diarization = "ecapa"
-    if a.diarization != "asr":  # ignore ASR speaker labels (also those in reused raw files)
-        for seg in asr:
-            seg.speaker = None
-    raw_files = sorted(out.glob(f"{mid}.raw.chunk*.json"))
-    words = deepinfra.stitch_words([(c, deepinfra.parse_words(json.loads(f.read_text(encoding="utf-8"))))
-                                    for c, f in zip(chunks, raw_files)])
-    tick("asr")
-
-    diar_turns = None
+    diar_turns, dresp = None, None
     if a.diarization == "model" and a.mode == "cluster":
         diar_raw = out / f"{mid}.raw.diarization.json"
         if a.reuse_raw and diar_raw.exists():
@@ -152,6 +126,47 @@ def main(argv=None) -> int:
         if not diar_turns:
             sys.exit("diarization returned no turns")
         tick("diarization_api")
+
+    if a.text_source == "asr":
+        meta_path = out / f"{mid}.raw.meta.json"
+        if a.reuse_raw and meta_path.exists():  # use the chunk plan of the run that produced the raw files
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            a.chunk_s, a.overlap_s = meta["chunk_s"], meta["overlap_s"]
+        chunks = audio.plan_chunks(dur, a.chunk_s, a.overlap_s)
+        if a.reuse_raw:
+            n_raw = len(list(out.glob(f"{mid}.raw.chunk*.json")))
+            if n_raw != len(chunks):
+                sys.exit(f"--reuse-raw: found {n_raw} raw files but the chunk plan has {len(chunks)} chunks; "
+                         f"pass the --chunk-s used for that run (older runs used 600)")
+            per = [(c, deepinfra.parse_response(json.loads((out / f"{mid}.raw.chunk{c.index:02d}.json").read_text(encoding="utf-8")))) for c in chunks]
+            asr, sent = deepinfra.stitch(per), sum(c.end_ms - c.start_ms for c in chunks)
+        else:
+            for old in out.glob(f"{mid}.raw.chunk*.json"):  # do not mix raw files of an earlier run
+                old.unlink()
+            asr, sent = deepinfra.transcribe(wav, chunks, key, out, mid, model=a.model, language=a.language, api=a.api,
+                                             diarize=a.diarization == "asr", chunk_level=a.chunk_level)
+            meta_path.write_text(json.dumps({"chunk_s": a.chunk_s, "overlap_s": a.overlap_s, "api": a.api,
+                                             "diarize": a.diarization == "asr", "model": a.model}, indent=2), encoding="utf-8")
+        if not asr:
+            sys.exit("ASR returned no segments")
+        if a.diarization != "asr":  # ignore ASR speaker labels (also those in reused raw files)
+            for seg in asr:
+                seg.speaker = None
+        raw_files = sorted(out.glob(f"{mid}.raw.chunk*.json"))
+        words = deepinfra.stitch_words([(c, deepinfra.parse_words(json.loads(f.read_text(encoding="utf-8"))))
+                                        for c, f in zip(chunks, raw_files)])
+    else:  # text + words straight from the diarization model's response (same clock as its speaker turns)
+        if dresp is None:
+            sys.exit("--text-source diarization needs --diarization model")
+        chunks = audio.plan_chunks(dur, dur / 1000 + 1, 0)  # one request (the diarization call)
+        asr, sent = deepinfra.parse_response(dresp), dur
+        for seg in asr:
+            seg.speaker = None
+        words = deepinfra.parse_words(dresp)
+        if not asr:
+            sys.exit("the diarization response has no text segments")
+    tick("asr")
+
 
     from .embeddings import EcapaEmbedder
     emb = EcapaEmbedder()
@@ -243,7 +258,7 @@ def main(argv=None) -> int:
              for n, m in enumerate(merged, 1) if m.overlap_note]
     params = {"diarization": method, "threshold": a.threshold, "cluster_threshold": a.cluster_threshold,
               "num_speakers": a.num_speakers, "chunks": len(chunks), "chunk_s": a.chunk_s, "overlap_s": a.overlap_s,
-              "model": a.model, "api": a.api, "merge_level": merge_level, "n_words": len(words), "api_diarize": not a.no_api_diarize, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
+              "model": a.model, "api": a.api, "merge_level": merge_level, "text_source": a.text_source, "n_words": len(words), "api_diarize": not a.no_api_diarize, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
               "min_cluster_s": a.min_cluster_s, "window_threshold": a.window_threshold, "window_margin": a.window_margin,
               "n_windows": len(wins), "small_cluster_merges": merges}
     rep = report.build(doc, sim, names, ids, assignments, T, sent, price, notes, params)
