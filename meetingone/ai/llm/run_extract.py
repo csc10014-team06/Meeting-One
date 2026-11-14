@@ -46,6 +46,8 @@ def main(argv=None) -> int:
                     help="YYYY-MM-DD the meeting took place (default: the transcript's meeting_date). Relative dates "
                          "such as 'thứ Năm' or 'mai' are resolved from it")
     ap.add_argument("--model", default=None, help="default: LLM_MODEL from .env, else gemini-3.8-flash")
+    ap.add_argument("--thinking", default=None,
+                    help="Gemini 3 thinking level, e.g. low or high (default: the model's default, high). low = faster")
     ap.add_argument("--timeout", type=int, default=300, help="seconds to wait for one Gemini answer")
     ap.add_argument("--reuse-raw", action="store_true", help="re-use the saved raw answer in --out (no API call)")
     a = ap.parse_args(argv)
@@ -69,12 +71,13 @@ def main(argv=None) -> int:
     else:
         if not key:
             sys.exit("LLM_API_KEY (or GEMINI_API_KEY) is not set; put it in .env, never in Git")
-        answer, raw = gemini.generate_json(prompt.SYSTEM, user, prompt.RESPONSE_SCHEMA, key, model, timeout=a.timeout)
+        answer, raw = gemini.generate_json(prompt.SYSTEM, user, prompt.RESPONSE_SCHEMA, key, model, timeout=a.timeout,
+                                           thinking=a.thinking)
         raw_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
     doc, issues = extract.build_tasks(answer, tr)
     extract.validate(doc, tr)  # fails loudly
     (out / f"{mid}.tasks.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
-    params = {"model": model, "meeting_date": tr["meeting_date"], "transcript": str(a.transcript),
+    params = {"model": model, "thinking": a.thinking, "meeting_date": tr["meeting_date"], "transcript": str(a.transcript),
               "n_segments": len(tr["segments"])}
     (out / f"{mid}.extract_report.md").write_text(
         report_md(doc, issues, raw.get("usageMetadata") or {}, params, time.time() - t0), encoding="utf-8")

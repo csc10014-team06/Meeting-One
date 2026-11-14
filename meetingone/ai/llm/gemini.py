@@ -27,7 +27,8 @@ def _log(msg: str) -> None:
 
 
 def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "gemini-3.8-flash",
-                  temperature: float | None = None, retries: int = 4, timeout: int = 300) -> tuple[dict, dict]:
+                  temperature: float | None = None, retries: int = 4, timeout: int = 300,
+                  thinking: str | None = None) -> tuple[dict, dict]:
     """Returns (parsed JSON answer, raw API response). Retries 429/5xx (free tier has low rate limits)."""
     import requests
 
@@ -38,10 +39,13 @@ def generate_json(system: str, user: str, schema: dict, api_key: str, model: str
     }
     if temperature is not None:  # Gemini 3 models are tuned for the default temperature: only set it when asked
         body["generationConfig"]["temperature"] = temperature
+    if thinking:  # Gemini 3: thinkingLevel (e.g. "low", "high"); lower = faster, less reasoning
+        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": thinking}
     last = ""
     for n in range(retries):
         t0 = time.time()
-        _log(f"calling {model} (attempt {n + 1}/{retries}, prompt {len(system) + len(user)} chars, timeout {timeout} s)...")
+        _log(f"calling {model} (attempt {n + 1}/{retries}, prompt {len(system) + len(user)} chars, "
+             f"thinking {thinking or 'default'}, timeout {timeout} s)...")
         try:
             r = requests.post(URL.format(model=model), headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
                               json=body, timeout=timeout)

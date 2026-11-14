@@ -147,6 +147,9 @@ def test_generate_json_retries_429_with_retry_delay(monkeypatch):
     assert body["generationConfig"]["responseMimeType"] == "application/json"
     assert body["generationConfig"]["responseSchema"] is prompt.RESPONSE_SCHEMA
     assert "temperature" not in body["generationConfig"]  # Gemini 3: keep the default temperature
+    assert "thinkingConfig" not in body["generationConfig"]
+    gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", thinking="low")
+    assert calls[-1][2]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
 
 
 def test_parse_answer_errors():
@@ -159,7 +162,7 @@ def test_parse_answer_errors():
 # ---- CLI end to end ----
 def test_run_extract_end_to_end_and_reuse(tmp_path, monkeypatch):
     t = tr()
-    monkeypatch.setattr(gemini, "generate_json", lambda system, user, schema, key, model, timeout: (answer_for(t), ok_body(answer_for(t))))
+    monkeypatch.setattr(gemini, "generate_json", lambda system, user, schema, key, model, timeout, thinking: (answer_for(t), ok_body(answer_for(t))))
     monkeypatch.setenv("LLM_API_KEY", "dummy")
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
@@ -221,7 +224,7 @@ def test_generate_json_timeout_is_retried_and_reported(monkeypatch, capsys):
         return R(200, ok_body({"summary": "s", "tasks": []}))
 
     monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post, exceptions=types.SimpleNamespace(Timeout=TimeoutError)))
-    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", timeout=60)
+    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", timeout=60, thinking="low")
     assert ans["summary"] == "s" and calls == [60, 60]
     err = capsys.readouterr().err
-    assert "attempt 1/4" in err and "no answer within 60 s" in err and "answer in" in err
+    assert "attempt 1/4" in err and "thinking low" in err and "no answer within 60 s" in err and "answer in" in err
