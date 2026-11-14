@@ -165,6 +165,9 @@ def main(argv=None) -> int:
         words = deepinfra.parse_words(dresp)
         if not asr:
             sys.exit("the diarization response has no text segments")
+    # always chronological, whatever order the API used (the diarization response groups text by speaker)
+    asr = sorted(asr, key=lambda x: (x.start_ms, x.end_ms))
+    words = sorted(words, key=lambda x: (x.start_ms, x.end_ms))
     tick("asr")
 
 
@@ -248,6 +251,7 @@ def main(argv=None) -> int:
     else:
         merged = merge.merge(asr, turns)
         merge_level = "segment"
+    merged.sort(key=lambda m: (m.start_ms, m.end_ms))
     doc, ids = transcript.build(merged, cname, meeting_id=mid, meeting_date=a.meeting_date,
                                 file_name=src.name, duration_ms=dur)
     transcript.validate(doc)  # fails loudly

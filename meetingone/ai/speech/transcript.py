@@ -14,6 +14,7 @@ def build(merged: list[Merged], cluster_names: dict[int, str | None], *, meeting
           timezone: str = "Asia/Ho_Chi_Minh") -> tuple[dict, dict[int, str]]:
     """speaker_id = spk_01.. in order of first appearance (ids are per-meeting, like the sample files).
     Returns (document, cluster -> speaker_id)."""
+    merged = sorted(merged, key=lambda m: (m.start_ms, m.end_ms))  # seg_0001... always in time order
     ids: dict[int, str] = {}
     for m in merged:
         if m.cluster not in ids:
@@ -41,6 +42,10 @@ def validate(doc: dict, schema_path: Path = SCHEMA_PATH) -> None:
     missing = {s["speaker_id"] for s in doc["segments"]} - declared
     if missing:
         raise ValueError(f"segments use undeclared speaker_id: {sorted(missing)}")
+    prev = -1
     for s in doc["segments"]:
         if s["end_ms"] < s["start_ms"]:
             raise ValueError(f"{s['segment_id']}: end_ms < start_ms")
+        if s["start_ms"] < prev:
+            raise ValueError(f"{s['segment_id']}: segments are not in time order")
+        prev = s["start_ms"]
