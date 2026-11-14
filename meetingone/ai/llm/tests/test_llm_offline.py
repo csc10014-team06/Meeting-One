@@ -162,7 +162,7 @@ def test_parse_answer_errors():
 # ---- CLI end to end ----
 def test_run_extract_end_to_end_and_reuse(tmp_path, monkeypatch):
     t = tr()
-    monkeypatch.setattr(gemini, "generate_json", lambda system, user, schema, key, model, timeout, thinking: (answer_for(t), ok_body(answer_for(t))))
+    monkeypatch.setattr(gemini, "generate_json", lambda system, user, schema, key, model, timeout, thinking, retries: (answer_for(t), ok_body(answer_for(t))))
     monkeypatch.setenv("LLM_API_KEY", "dummy")
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
@@ -228,3 +228,36 @@ def test_generate_json_timeout_is_retried_and_reported(monkeypatch, capsys):
     assert ans["summary"] == "s" and calls == [60, 60]
     err = capsys.readouterr().err
     assert "attempt 1/4" in err and "thinking low" in err and "no answer within 60 s" in err and "answer in" in err
+
+
+def test_503_backs_off_longer(monkeypatch):
+    sleeps, n = [], []
+
+    def post(url, headers, json, timeout):
+        n.append(1)
+        return R(503, {"error": {"code": 503, "message": "high demand"}}) if len(n) < 3 else R(200, ok_body({"summary": "s", "tasks": []}))
+
+    monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post, exceptions=types.SimpleNamespace(Timeout=TimeoutError)))
+    monkeypatch.setattr(gemini.time, "sleep", sleeps.append)
+    gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY")
+    assert sleeps == [15, 30]
+
+
+def test_fallback_model_used_when_main_model_overloaded(tmp_path, monkeypatch):
+    t = tr()
+    tried = []
+
+    def fake(system, user, schema, key, model, timeout, thinking, retries):
+        tried.append(model)
+        if model == "main-model":
+            raise gemini.GeminiError("HTTP 503: high demand")
+        return answer_for(t), ok_body(answer_for(t))
+
+    monkeypatch.setattr(gemini, "generate_json", fake)
+    monkeypatch.setenv("LLM_API_KEY", "dummy")
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    assert run_extract.main(["--transcript", str(TRANSCRIPT), "--out", str(out), "--model", "main-model",
+                             "--fallback-model", "backup-model"]) == 0
+    assert tried == ["main-model", "backup-model"]
+    assert '"model": "backup-model"' in (out / "meetingone_demo_001.extract_report.md").read_text(encoding="utf-8")

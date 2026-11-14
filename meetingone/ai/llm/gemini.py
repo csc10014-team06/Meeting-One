@@ -65,7 +65,9 @@ def generate_json(system: str, user: str, schema: dict, api_key: str, model: str
             err = {}
         last = f"HTTP {r.status_code}: {r.text[:600]}"
         if r.status_code in (429, 500, 502, 503, 504) and n + 1 < retries:
-            wait = _retry_delay(err, 2 ** (n + 2))
+            # 503 "high demand" is an overload on Google's side: back off much longer (15, 30, 60, 120 s, ... max 300)
+            default = min(300, 15 * 2 ** n) if r.status_code == 503 else 2 ** (n + 2)
+            wait = _retry_delay(err, default)
             msg = ((err.get("error") or {}).get("message") or "")[:200]
             _log(f"HTTP {r.status_code} after {time.time() - t0:.0f} s, waiting {wait:.0f} s before retrying. {msg}")
             time.sleep(wait)

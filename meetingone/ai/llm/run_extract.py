@@ -48,6 +48,10 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default=None, help="default: LLM_MODEL from .env, else gemini-3.8-flash")
     ap.add_argument("--thinking", default=None,
                     help="Gemini 3 thinking level, e.g. low or high (default: the model's default, high). low = faster")
+    ap.add_argument("--retries", type=int, default=6, help="attempts per model on 429/5xx/timeouts (default 6)")
+    ap.add_argument("--fallback-model", action="append", default=[],
+                    help="model to try if the main model still fails (overloaded); can be given several times. "
+                         "Use exact ids from Google AI Studio")
     ap.add_argument("--timeout", type=int, default=300, help="seconds to wait for one Gemini answer")
     ap.add_argument("--reuse-raw", action="store_true", help="re-use the saved raw answer in --out (no API call)")
     a = ap.parse_args(argv)
@@ -71,8 +75,17 @@ def main(argv=None) -> int:
     else:
         if not key:
             sys.exit("LLM_API_KEY (or GEMINI_API_KEY) is not set; put it in .env, never in Git")
-        answer, raw = gemini.generate_json(prompt.SYSTEM, user, prompt.RESPONSE_SCHEMA, key, model, timeout=a.timeout,
-                                           thinking=a.thinking)
+        models = [model] + a.fallback_model
+        for k, m in enumerate(models):
+            try:
+                answer, raw = gemini.generate_json(prompt.SYSTEM, user, prompt.RESPONSE_SCHEMA, key, m,
+                                                   timeout=a.timeout, thinking=a.thinking, retries=a.retries)
+                model = m
+                break
+            except gemini.GeminiError as e:
+                if k == len(models) - 1:
+                    raise
+                print(f"{m} failed: {str(e)[:200]}\n-> trying fallback model {models[k + 1]}", file=sys.stderr)
         raw_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
     doc, issues = extract.build_tasks(answer, tr)
     extract.validate(doc, tr)  # fails loudly
