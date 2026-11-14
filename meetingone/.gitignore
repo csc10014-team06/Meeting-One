@@ -41,3 +41,11 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# ai/speech test harness: voice samples are biometric data, outputs contain real voices/text (decision D06)
+voice_samples/
+samples_private/
+ai/speech/out*/
+ai/speech/pretrained_models/
+**/*.raw.chunk*.json
+**/*.16k.wav

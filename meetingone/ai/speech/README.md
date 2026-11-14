@@ -1,1 +1,60 @@
 # ai/speech
+
+ASR + diarization experiments (owner: N.Nhật). This folder now also holds a **test harness** for the whole speech part:
+transcription -> diarization -> speaker labelling -> `transcript.json` in the agreed format
+(`docs/schemas/transcript.schema.json`, format_version 1.0.0; fields are not renamed).
+
+> **Voice-profile labelling is a TEST.** `CLAUDE.md` lists voice registration / identifying people by voice as *out of MVP scope*.
+> The harness only measures whether it could work. Voice samples are **biometric data**: never commit them (see below).
+
+## Pipeline
+1. **Convert** the recording to a 16 kHz mono WAV working copy (same ffmpeg settings as `scripts/convert-audio.sh`) inside `--out`. The original is never modified.
+2. **ASR**: DeepInfra OpenAI-compatible endpoint, model `nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B`, `response_format=verbose_json` with segment + word timestamps (falls back to plain `verbose_json` if the model rejects the granularity parameter). Files longer than ~10 min are cut into chunks of `--chunk-s` (default 600 s) sent with `--overlap-s` (5 s) extra audio on each side; each chunk "owns" the segments whose midpoint lies in its own part, so overlaps are not duplicated; times are re-offset to absolute ms. The **raw response of every chunk is saved** as `<id>.raw.chunkNN.json`.
+3. **Diarization (explicit approach)**: the ASR segments act as the VAD. If the API returns a `speaker` per segment, those labels are used. Otherwise each segment is cut into 2 s windows (1 s hop), embedded with ECAPA, and clustered (average-linkage agglomerative, cosine distance, `--cluster-threshold`, or `--num-speakers` to force k) -> anonymous speakers -> speaker turns.
+4. **Labelling**: ECAPA centroid per member (from `--samples`) and per diarized speaker; cosine-similarity matrix; **Hungarian** 1:1 assignment (`scipy.optimize.linear_sum_assignment`); similarity below `--threshold` (default 0.35, tune it) -> **unknown**: `display_name: null` (never guess, P02). More clusters than members (7 people coming out as 8 speakers) -> the extra clusters stay unknown; fewer clusters -> some members unused.
+5. **Merge**: each ASR segment gets the speaker with the largest time overlap. Segments where a second speaker covers >= 25 % are listed as *overlap cases* in the report. Times are integer **milliseconds**; ids `seg_0001`...; `speaker_id` = `spk_01`... in order of first appearance (per meeting, like the sample files).
+6. **Output** is validated with `jsonschema` (plus: every segment speaker is declared, `end_ms >= start_ms`); the run **fails loudly** if invalid.
+
+## Setup
+```bash
+cd meetingone
+python -m venv .venv && source .venv/bin/activate
+pip install -r ai/speech/requirements.txt      # needs ffmpeg on PATH; torch/speechbrain are big downloads
+cp .env.example .env                            # then set DEEPINFRA_API_KEY=... (only in .env, never in Git)
+```
+The ECAPA model (`speechbrain/spkrec-ecapa-voxceleb`) is downloaded from Hugging Face on first run into `pretrained_models/` (git-ignored).
+
+## Run
+```bash
+python -m ai.speech.run_test --audio PATH/meeting.m4a --samples PATH/voice_samples --out ai/speech/out/run1 \
+    [--meeting-id meetingone_demo_004] [--meeting-date 2026-11-14] [--threshold 0.35] [--cluster-threshold 0.5] \
+    [--num-speakers 7] [--price-per-min 0.00X]
+```
+`--samples` layouts (several clips per person are fine; names are case/diacritic-insensitive, trailing numbers ignored):
+`voice_samples/Long/a.wav, b.wav, ...` **or** `voice_samples/long_01.wav, vy_01.wav, nnhat_01.wav, mnhat_01.wav, truyen_01.wav, han_01.wav, dieu_01.wav`.
+Members: Long, N.Nhật, Truyền, M.Nhật, Hân, Diệu, Vy. A bare "Nhat" is rejected as ambiguous: use `nnhat` / `mnhat` (naming rule). Aim for 20-60 s of clean speech per person.
+
+Use `--reuse-raw` to re-run diarization/labelling from the saved raw API responses without paying for ASR again.
+
+## Output files (in `--out`)
+| File | Content |
+|---|---|
+| `<id>.16k.wav` | working copy of the recording |
+| `<id>.raw.chunkNN.json` | raw DeepInfra response per chunk (check the real shape here) |
+| `<id>.transcript.json` | the result, schema-valid |
+| `<id>.report.md` / `.report.json` | similarity matrix, assignment, talk time per speaker, timings, audio sent and estimated cost |
+
+All of these contain real voices/text. `ai/speech/out*/`, `voice_samples/`, `*.16k.wav` and raw responses are git-ignored; keep `--out` and samples inside those paths (or outside the repo).
+
+## Tests
+```bash
+cd meetingone && python -m pytest ai/speech/tests -q
+```
+Offline: merge, Hungarian + threshold, ms conversion, chunk stitching, schema validation, report, plus an end-to-end glue test with a fake ASR/embedder on synthetic tones (needs ffmpeg). No API key, audio or torch needed.
+
+## Known limits
+- **The real DeepInfra response shape for the Nemotron model has not been verified** (written without network/API key). The parser expects OpenAI-style `segments[{start,end,text}]` in seconds (or word timestamps) and raises a clear error otherwise; adapt `deepinfra.parse_response` after looking at the raw file. The API's chunk size limit is also unknown: lower `--chunk-s` if it rejects a request.
+- Real ECAPA runs, the real API and thresholds (`--threshold`, `--cluster-threshold`) are **untested** on real Vietnamese meetings; expect to tune them.
+- No separate VAD and no overlap-speech handling: windows are one speaker each; a segment is not split between two speakers (it is flagged as an overlap case). Short back-channel segments (< 2 s) give weak embeddings.
+- Similar voices may be merged into one cluster (7 -> 6 speakers) or one person split in two; the report shows both.
+- Cost is only estimated from audio sent x the price you provide; no price is built in.
