@@ -43,3 +43,22 @@ def assign(sim: np.ndarray, members: list[str], threshold: float = 0.35) -> list
         out.append(Assignment(c, members[m], s, "assigned") if s >= threshold
                    else Assignment(c, None, s, "below_threshold"))
     return out
+
+
+@dataclass
+class WindowAssignment:
+    labels: np.ndarray  # member index (0..n_members-1) or -1 = left for anonymous clustering
+    best_sim: np.ndarray
+    margin: np.ndarray  # best - second best
+
+
+def assign_windows(win_emb: np.ndarray, member_centroids: np.ndarray, threshold: float = 0.35,
+                   margin: float = 0.05) -> WindowAssignment:
+    """Window mode: score every window directly against the member profiles. A window gets a member only if its best
+    similarity is >= threshold AND beats the second best by >= margin; otherwise it stays unassigned (-1)."""
+    sim = l2norm(win_emb) @ l2norm(member_centroids).T
+    order = np.sort(sim, axis=1)
+    best = order[:, -1]
+    second = order[:, -2] if sim.shape[1] > 1 else np.full(len(sim), -1.0)
+    lab = np.where((best >= threshold) & (best - second >= margin), sim.argmax(axis=1), -1)
+    return WindowAssignment(lab.astype(int), best, best - second)

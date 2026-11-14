@@ -50,8 +50,18 @@ def main(argv=None) -> int:
     ap.add_argument("--meeting-date", default=datetime.date.today().isoformat())
     ap.add_argument("--language", default="vi", help="ASR language hint (output field is vi-VN)")
     ap.add_argument("--threshold", type=float, default=0.35, help="min cosine similarity to name a speaker (else null)")
-    ap.add_argument("--cluster-threshold", type=float, default=0.5, help="max cosine distance inside one cluster")
-    ap.add_argument("--num-speakers", type=int, default=None, help="force the number of clusters (default: automatic)")
+    ap.add_argument("--cluster-threshold", type=float, default=0.8,
+                    help="max cosine distance inside one cluster (only without --num-speakers; centering makes distances larger)")
+    ap.add_argument("--num-speakers", type=int, default=None,
+                    help="max number of speakers (over-cluster, drop tiny clusters, merge down to this; recommended)")
+    ap.add_argument("--mode", choices=["cluster", "window"], default="cluster",
+                    help="cluster: diarize anonymously, then name clusters (Hungarian). "
+                         "window: score each window against the member profiles, cluster only the leftovers")
+    ap.add_argument("--no-center", action="store_true", help="do not subtract the meeting mean embedding before clustering")
+    ap.add_argument("--min-cluster-s", type=float, default=15,
+                    help="anonymous clusters with less speech than this are merged into the nearest bigger one")
+    ap.add_argument("--window-threshold", type=float, default=0.30, help="window mode: min similarity to a member")
+    ap.add_argument("--window-margin", type=float, default=0.05, help="window mode: best must beat 2nd best by this")
     ap.add_argument("--chunk-s", type=float, default=600)
     ap.add_argument("--overlap-s", type=float, default=5)
     ap.add_argument("--price-per-min", type=float, default=None, help="USD per audio minute (or env DEEPINFRA_PRICE_PER_MIN)")
@@ -103,20 +113,56 @@ def main(argv=None) -> int:
     wins = diarize.make_windows(spans)
     wemb = emb.embed([audio.slice_ms(wav, b, c) for _, b, c in wins])
     tick("meeting_embeddings")
+    hop_ms = 1000
+    min_windows = max(1, int(np.ceil(a.min_cluster_s * 1000 / hop_ms)))
+    cemb = wemb if a.no_center else diarize.center(wemb)
+    merges: list[dict] = []
+    preset: dict[int, labeling.Assignment] = {}  # window mode: clusters already named from the windows
     if all(s.speaker is not None for s in asr):  # API gave speaker labels: use them
         uniq = sorted({s.speaker for s in asr})
         labels = np.array([uniq.index(asr[i].speaker) for i, _, _ in wins])
         method = "api_speaker_labels"
+    elif a.mode == "cluster":
+        if a.num_speakers:
+            labels, merges = diarize.cluster_to_k(cemb, a.num_speakers, min_windows)
+        else:
+            labels = diarize.cluster_embeddings(cemb, a.cluster_threshold)
+            labels, merges = diarize.merge_small_clusters(cemb, labels, min_windows)
+        method = "ecapa_window_clustering" + ("" if a.no_center else "+centered")
     else:
-        labels = diarize.cluster_embeddings(wemb, a.cluster_threshold, a.num_speakers)
-        method = "ecapa_window_clustering"
+        wa = labeling.assign_windows(wemb, mcent, a.window_threshold, a.window_margin)
+        labels = wa.labels.copy()
+        left = labels < 0
+        if left.sum() >= 2:
+            anon = diarize.cluster_embeddings(cemb[left], a.cluster_threshold)
+            labels[left] = len(names) + anon
+        elif left.any():
+            labels[left] = len(names)
+        member_labels = set(range(len(names))) & set(labels.tolist())
+        labels, merges = diarize.merge_small_clusters(cemb, labels, min_windows, keep=member_labels)
+        for c in set(labels.tolist()):
+            sel = labels == c
+            if c < len(names):
+                preset[c] = labeling.Assignment(c, names[c], round(float(wa.best_sim[sel].mean()), 3), "window_match")
+            else:
+                preset[c] = labeling.Assignment(c, None, round(float(wa.best_sim[sel].mean()), 3), "unmatched_windows")
+        method = "window_profiles+leftover_clustering"
+    # contiguous ids 0..k-1 in order of first appearance
+    remap: dict[int, int] = {}
+    for x in labels.tolist():
+        remap.setdefault(x, len(remap))
+    labels = np.array([remap[x] for x in labels.tolist()], dtype=int)
     turns = diarize.windows_to_turns(wins, labels, spans)
     tick("diarize")
 
     k = int(labels.max()) + 1
     ccent = np.stack([labeling.centroid(wemb[labels == c]) for c in range(k)])
     sim = labeling.similarity_matrix(ccent, mcent)
-    assignments = labeling.assign(sim, names, a.threshold)
+    if preset:
+        assignments = [labeling.Assignment(remap[old], x.member, x.similarity, x.reason) for old, x in preset.items()]
+        assignments.sort(key=lambda x: x.cluster)
+    else:
+        assignments = labeling.assign(sim, names, a.threshold)
     cname = {x.cluster: x.member for x in assignments}
     merged = merge.merge(asr, turns)
     doc, ids = transcript.build(merged, cname, meeting_id=mid, meeting_date=a.meeting_date,
@@ -129,7 +175,9 @@ def main(argv=None) -> int:
              for n, m in enumerate(merged, 1) if m.overlap_note]
     params = {"diarization": method, "threshold": a.threshold, "cluster_threshold": a.cluster_threshold,
               "num_speakers": a.num_speakers, "chunks": len(chunks), "chunk_s": a.chunk_s, "overlap_s": a.overlap_s,
-              "model": a.model, "n_clusters": k}
+              "model": a.model, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
+              "min_cluster_s": a.min_cluster_s, "window_threshold": a.window_threshold, "window_margin": a.window_margin,
+              "n_windows": len(wins), "small_cluster_merges": merges}
     rep = report.build(doc, sim, names, ids, assignments, T, sent, price, notes, params)
     (out / f"{mid}.report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / f"{mid}.report.md").write_text(report.to_markdown(rep), encoding="utf-8")

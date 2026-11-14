@@ -181,3 +181,53 @@ def test_write_wav_to_memory_is_not_empty_and_creates_no_file(tmp_path, monkeypa
     write_wav(buf, np.zeros(SR, dtype=np.float32))
     assert buf.getbuffer().nbytes == 44 + 2 * SR and buf.getvalue()[:4] == b"RIFF"
     assert list(tmp_path.iterdir()) == []  # regression: used to create a file named "<_io.BytesIO object ...>"
+
+
+# ---- fixes for "one big cluster" (shared channel) ----
+def _shared_channel_embeddings(rng, n_spk=4, n=30, dim=64, channel=3.0, noise=0.15):
+    """Every window = strong common channel vector + small per-speaker vector + noise (one mic, one room)."""
+    ch = rng.normal(size=dim)
+    ch = channel * ch / np.linalg.norm(ch)
+    spk = [v / np.linalg.norm(v) for v in rng.normal(size=(n_spk, dim))]
+    emb = np.stack([ch + spk[s] + noise * rng.normal(size=dim) for s in range(n_spk) for _ in range(n)])
+    return emb, np.repeat(np.arange(n_spk), n)
+
+
+def _purity(labels, truth):
+    return sum(np.bincount(truth[labels == c]).max() for c in np.unique(labels)) / len(truth)
+
+
+def test_centering_separates_speakers_sharing_one_channel():
+    emb, truth = _shared_channel_embeddings(np.random.default_rng(3))
+    outliers = np.random.default_rng(9).normal(size=(3, emb.shape[1])) * 3  # a few odd windows (noise, laughter)
+    emb, truth = np.concatenate([emb, outliers]), np.concatenate([truth, [0, 1, 2]])
+    # reproduces the real run: one giant cluster + singleton outliers
+    raw = diarize.cluster_embeddings(emb, num_speakers=4)
+    assert sorted(np.bincount(raw).tolist()) == [1, 1, 1, 120]
+    assert len(set(diarize.cluster_embeddings(emb, threshold=0.5))) <= 4 and _purity(raw, truth) < 0.3
+    fixed, _ = diarize.cluster_to_k(diarize.center(emb), 4, min_windows=10)
+    assert sorted(np.bincount(diarize.relabel(fixed)).tolist()) == [30, 30, 30, 33] and _purity(fixed, truth) > 0.97
+    auto = diarize.cluster_embeddings(diarize.center(emb), threshold=0.9)
+    auto, _ = diarize.merge_small_clusters(diarize.center(emb), auto, min_windows=10)
+    assert len(set(auto.tolist())) == 4
+
+
+def test_merge_small_clusters_folds_outliers_into_nearest():
+    rng = np.random.default_rng(4)
+    emb, _, _ = _two_speaker_embeddings(rng)
+    labels = np.array([0] * 20 + [1] * 20)
+    labels[3] = 2  # one stray window of speaker A in its own cluster
+    labels[25] = 3  # one stray window of speaker B
+    new, merges = diarize.merge_small_clusters(emb, labels, min_windows=5)
+    assert set(new.tolist()) == {0, 1} and new[3] == 0 and new[25] == 1
+    assert {m["cluster"] for m in merges} == {2, 3}
+    kept, _ = diarize.merge_small_clusters(emb, labels, min_windows=5, keep={2})
+    assert 2 in set(kept.tolist())
+    assert diarize.relabel(np.array([5, 5, 2, 9, 2])).tolist() == [0, 0, 1, 2, 1]
+
+
+def test_assign_windows_threshold_and_margin():
+    mem = np.eye(8)[:3]
+    wins = np.stack([mem[0], mem[1] + 0.05 * np.eye(8)[7], 0.7 * mem[0] + 0.7 * mem[1], np.eye(8)[6]])
+    wa = labeling.assign_windows(wins, mem, threshold=0.3, margin=0.05)
+    assert wa.labels.tolist() == [0, 1, -1, -1]  # 3rd: tie between two members, 4th: matches nobody

@@ -52,3 +52,54 @@ def windows_to_turns(wins, labels, span_bounds: list[tuple[int, int]]) -> list[T
         else:
             turns.append(Turn(lo, hi, int(lab)))
     return turns
+
+
+def center(emb: np.ndarray) -> np.ndarray:
+    """Subtract the meeting-wide mean embedding and re-normalise. Removes what all windows share (same microphone,
+    room, codec), so the clustering looks at differences between voices instead of the channel."""
+    return l2norm(l2norm(emb) - l2norm(emb).mean(axis=0))
+
+
+def relabel(labels: np.ndarray) -> np.ndarray:
+    """Make labels contiguous 0..k-1, ordered by first appearance."""
+    order: dict[int, int] = {}
+    for x in labels.tolist():
+        order.setdefault(x, len(order))
+    return np.array([order[x] for x in labels.tolist()], dtype=int)
+
+
+def merge_small_clusters(emb: np.ndarray, labels: np.ndarray, min_windows: int,
+                         keep: set[int] | None = None) -> tuple[np.ndarray, list[dict]]:
+    """Clusters with fewer than min_windows windows are folded into the most similar big cluster (cosine between
+    centroids). Clusters in `keep` are never removed. Returns (new labels, list of merges for the report)."""
+    labels = labels.copy()
+    keep = keep or set()
+    sizes = {c: int((labels == c).sum()) for c in np.unique(labels).tolist()}
+    big = [c for c, n in sizes.items() if n >= min_windows or c in keep]
+    if not big:  # everything is small: keep the largest one
+        big = [max(sizes, key=sizes.get)]
+    cent = {c: l2norm(l2norm(emb[labels == c]).mean(axis=0)) for c in sizes}
+    merges = []
+    for c, n in sorted(sizes.items(), key=lambda kv: kv[1]):
+        if c in big:
+            continue
+        target = max(big, key=lambda b: float(cent[c] @ cent[b]))
+        labels[labels == c] = target
+        merges.append({"cluster": c, "windows": n, "into": target, "similarity": round(float(cent[c] @ cent[target]), 3)})
+    return labels, merges
+
+
+def cluster_to_k(emb: np.ndarray, k: int, min_windows: int, over: int = 3) -> tuple[np.ndarray, list[dict]]:
+    """Forced number of speakers, robust to outliers: over-cluster into over*k groups, fold groups smaller than
+    min_windows into their nearest big group, then repeatedly merge the two most similar groups until <= k remain."""
+    labels = cluster_embeddings(emb, num_speakers=min(len(emb), over * k))
+    labels, merges = merge_small_clusters(emb, labels, min_windows)
+    while len(np.unique(labels)) > k:
+        cs = np.unique(labels).tolist()
+        cent = {c: l2norm(l2norm(emb[labels == c]).mean(axis=0)) for c in cs}
+        best = max(((a, b) for i, a in enumerate(cs) for b in cs[i + 1:]), key=lambda p: float(cent[p[0]] @ cent[p[1]]))
+        small, big = sorted(best, key=lambda c: int((labels == c).sum()))
+        merges.append({"cluster": small, "windows": int((labels == small).sum()), "into": big,
+                       "similarity": round(float(cent[small] @ cent[big]), 3), "why": "reduce_to_k"})
+        labels[labels == small] = big
+    return labels, merges

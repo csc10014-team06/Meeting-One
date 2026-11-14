@@ -36,7 +36,12 @@ def build(doc, sim, members, cluster_ids, assignments, timings, sent_ms, price_p
 
 
 def to_markdown(r: dict) -> str:
-    L = ["# Speech pipeline test report", "", "## Parameters", "```json", json.dumps(r["params"], indent=2, ensure_ascii=False), "```",
+    params = {k: v for k, v in r["params"].items() if k != "small_cluster_merges"}
+    merges = r["params"].get("small_cluster_merges") or []
+    L = ["# Speech pipeline test report", "", "## Parameters", "```json", json.dumps(params, indent=2, ensure_ascii=False), "```",
+         "", f"## Cluster merges ({len(merges)})", "",
+         *([f"- cluster {m['cluster']} ({m['windows']} windows) -> {m['into']} (sim {m['similarity']}, {m.get('why', 'too_small')})"
+            for m in merges] or ["- none"]),
          "", "## Similarity (rows = diarized speakers, cols = members)", "",
          "| speaker | " + " | ".join(r["members"]) + " | assigned | sim | reason |",
          "|---|" + "---|" * (len(r["members"]) + 3)]

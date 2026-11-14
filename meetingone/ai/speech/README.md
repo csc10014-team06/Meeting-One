@@ -10,8 +10,12 @@ transcription -> diarization -> speaker labelling -> `transcript.json` in the ag
 ## Pipeline
 1. **Convert** the recording to a 16 kHz mono WAV working copy (same ffmpeg settings as `scripts/convert-audio.sh`) inside `--out`. The original is never modified.
 2. **ASR**: DeepInfra OpenAI-compatible endpoint, model `nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B`, `response_format=verbose_json` with segment + word timestamps (falls back to plain `verbose_json` if the model rejects the granularity parameter). Files longer than ~10 min are cut into chunks of `--chunk-s` (default 600 s) sent with `--overlap-s` (5 s) extra audio on each side; each chunk "owns" the segments whose midpoint lies in its own part, so overlaps are not duplicated; times are re-offset to absolute ms. The **raw response of every chunk is saved** as `<id>.raw.chunkNN.json`.
-3. **Diarization (explicit approach)**: the ASR segments act as the VAD. If the API returns a `speaker` per segment, those labels are used. Otherwise each segment is cut into 2 s windows (1 s hop), embedded with ECAPA, and clustered (average-linkage agglomerative, cosine distance, `--cluster-threshold`, or `--num-speakers` to force k) -> anonymous speakers -> speaker turns.
-4. **Labelling**: ECAPA centroid per member (from `--samples`) and per diarized speaker; cosine-similarity matrix; **Hungarian** 1:1 assignment (`scipy.optimize.linear_sum_assignment`); similarity below `--threshold` (default 0.35, tune it) -> **unknown**: `display_name: null` (never guess, P02). More clusters than members (7 people coming out as 8 speakers) -> the extra clusters stay unknown; fewer clusters -> some members unused.
+3. **Diarization (explicit approach)**: the ASR segments act as the VAD. If the API returns a `speaker` per segment, those labels are used. Otherwise each segment is cut into 2 s windows (1 s hop) and embedded with ECAPA. Then:
+   - **Centering** (default on, `--no-center` to disable): the meeting-wide mean embedding is subtracted before clustering. With one microphone/room the shared channel dominates ECAPA and everyone falls into one cluster (seen in the first real run: one 493 s "Long" cluster that matched every member at 0.5-0.8).
+   - **`--num-speakers K`** (recommended): over-cluster into 3K groups, fold groups with less than `--min-cluster-s` (15 s) of speech into the nearest big group, then merge the most similar groups until at most K remain. Outlier windows can no longer take a speaker slot.
+   - Without `--num-speakers`: agglomerative clustering with `--cluster-threshold` (cosine distance, default 0.8 for centered embeddings) + the same small-cluster folding.
+   - **`--mode window`** (alternative): every window is scored directly against the member voice profiles; it gets a member only if the similarity is >= `--window-threshold` (0.30) and beats the 2nd best by `--window-margin` (0.05). Leftover windows are clustered into anonymous speakers (`display_name: null`). More robust when the clustering fails, but relies even more on voice profiles (out of MVP scope, test only).
+4. **Labelling** (cluster mode): ECAPA centroid per member (from `--samples`) and per diarized speaker; cosine-similarity matrix; **Hungarian** 1:1 assignment (`scipy.optimize.linear_sum_assignment`); similarity below `--threshold` (default 0.35, tune it) -> **unknown**: `display_name: null` (never guess, P02). More clusters than members (7 people coming out as 8 speakers) -> the extra clusters stay unknown; fewer clusters -> some members unused.
 5. **Merge**: each ASR segment gets the speaker with the largest time overlap. Segments where a second speaker covers >= 25 % are listed as *overlap cases* in the report. Times are integer **milliseconds**; ids `seg_0001`...; `speaker_id` = `spk_01`... in order of first appearance (per meeting, like the sample files).
 6. **Output** is validated with `jsonschema` (plus: every segment speaker is declared, `end_ms >= start_ms`); the run **fails loudly** if invalid.
 
@@ -34,6 +38,7 @@ python -m ai.speech.run_test --audio PATH/meeting.m4a --samples PATH/voice_sampl
 `voice_samples/Long/a.wav, b.wav, ...` **or** `voice_samples/long_01.wav, vy_01.wav, nnhat_01.wav, mnhat_01.wav, truyen_01.wav, han_01.wav, dieu_01.wav`.
 Members: Long, N.Nhật, Truyền, M.Nhật, Hân, Diệu, Vy. A bare "Nhat" is rejected as ambiguous: use `nnhat` / `mnhat` (naming rule). Aim for 20-60 s of clean speech per person.
 
+Recommended first try: `--num-speakers 7`; compare with `--mode window`. The report lists every cluster merge.
 Use `--reuse-raw` to re-run diarization/labelling from the saved raw API responses without paying for ASR again.
 
 ## Output files (in `--out`)
@@ -55,6 +60,7 @@ Offline: merge, Hungarian + threshold, ms conversion, chunk stitching, schema va
 ## Known limits
 - **The real DeepInfra response shape for the Nemotron model has not been verified** (written without network/API key). The parser expects OpenAI-style `segments[{start,end,text}]` in seconds (or word timestamps) and raises a clear error otherwise; adapt `deepinfra.parse_response` after looking at the raw file. The API's chunk size limit is also unknown: lower `--chunk-s` if it rejects a request.
 - Real ECAPA runs, the real API and thresholds (`--threshold`, `--cluster-threshold`) are **untested** on real Vietnamese meetings; expect to tune them.
+- The default thresholds were chosen on synthetic data only; tune them on real meetings with the report.
 - No separate VAD and no overlap-speech handling: windows are one speaker each; a segment is not split between two speakers (it is flagged as an overlap case). Short back-channel segments (< 2 s) give weak embeddings.
 - Similar voices may be merged into one cluster (7 -> 6 speakers) or one person split in two; the report shows both.
 - Cost is only estimated from audio sent x the price you provide; no price is built in.
