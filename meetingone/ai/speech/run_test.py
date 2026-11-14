@@ -65,7 +65,7 @@ def main(argv=None) -> int:
     ap.add_argument("--api", choices=["native", "openai"], default="native",
                     help="native: /v1/inference/<model> with diarize=true (speaker labels from the API). "
                          "openai: OpenAI-compatible endpoint, no speaker labels -> ECAPA clustering")
-    ap.add_argument("--no-api-diarize", action="store_true", help="native API without diarize=true (use ECAPA clustering)")
+    ap.add_argument("--no-api-diarize", action="store_true", help="do not use API speaker labels (request without diarize=true, and ignore them in --reuse-raw files): ECAPA clustering")
     ap.add_argument("--chunk-level", default="segment", help="native API chunk_level (segment or word)")
     ap.add_argument("--link-threshold", type=float, default=0.3,
                     help="several requests: min similarity (centered ECAPA) to link API speakers across chunks")
@@ -124,6 +124,9 @@ def main(argv=None) -> int:
                                          "diarize": not a.no_api_diarize, "model": a.model}, indent=2), encoding="utf-8")
     if not asr:
         sys.exit("ASR returned no segments")
+    if a.no_api_diarize:  # also ignore speaker labels already present in reused raw files
+        for seg in asr:
+            seg.speaker = None
     tick("asr")
 
     from .embeddings import EcapaEmbedder

@@ -47,10 +47,21 @@ def parse_gt(text: str) -> list[dict]:
     return turns
 
 
+# spoken vs written variants, so the WER is not inflated by spelling ("t" in the script is said "tui"/"tao"...)
+_CANON = {"tui": "t", "tao": "t", "tớ": "t", "tôi": "t", "mày": "m", "hong": "không", "hông": "không", "ko": "không",
+          "k": "không", "dzậy": "vậy", "zậy": "vậy", "ok": "ok", "oke": "ok", "okay": "ok"}
+_NUM = {"0": "không", "1": "một", "2": "hai", "3": "ba", "4": "bốn", "5": "năm", "6": "sáu", "7": "bảy", "8": "tám",
+        "9": "chín", "10": "mười", "11": "mười một", "12": "mười hai"}
+
+
 def words(text: str) -> list[str]:
     t = unicodedata.normalize("NFC", text.lower())
     t = re.sub(r"=\)+|:\)+|\(+:|[^\w\s]", " ", t)  # drop emoticons and punctuation
-    return t.split()
+    out: list[str] = []
+    for w in t.split():
+        w = _CANON.get(w, w)
+        out.extend(_NUM[w].split() if w in _NUM else [w])
+    return out
 
 
 def evaluate(pred: dict, gt_turns: list[dict]) -> dict:
