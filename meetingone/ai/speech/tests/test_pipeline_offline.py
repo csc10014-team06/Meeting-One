@@ -321,3 +321,20 @@ def test_merge_words_splits_at_speaker_change_and_segment_boundary():
     segs = [AsrSegment(0, 1500, "a b c"), AsrSegment(2600, 3500, "d e")]
     m = merge.merge_words(words, turns, segments=segs)
     assert [(x.text, x.cluster, x.start_ms, x.end_ms) for x in m] == [("a b", 0, 0, 1000), ("c", 1, 1100, 1500), ("d e", 1, 2600, 3500)]
+
+
+
+def test_turn_clips_join_split_drop_pad():
+    turns = [(0, 4000, "a"), (4300, 6000, "a"), (6000, 6200, "b"), (7000, 80_000, "c")]
+    clips = diarize.turn_clips(turns, dur_ms=80_000, max_ms=30_000, pad_ms=150, min_ms=300)
+    assert [(c["start_ms"], c["end_ms"], c["speaker"]) for c in clips][:1] == [(0, 6000, "a")]  # joined (gap 300 ms)
+    assert all(c["speaker"] != "b" for c in clips)  # 200 ms turn dropped
+    c_clips = [c for c in clips if c["speaker"] == "c"]
+    assert len(c_clips) == 3 and c_clips[0]["start_ms"] == 7000 and c_clips[-1]["end_ms"] == 80_000
+    assert all(c["end_ms"] - c["start_ms"] <= 30_000 for c in clips)
+    assert clips[0]["audio_start_ms"] == 0 and c_clips[-1]["audio_end_ms"] == 80_000 and c_clips[0]["audio_start_ms"] == 6850
+
+
+def test_response_text_prefers_top_level_text():
+    assert deepinfra.response_text({"text": " Ê mọi người ", "segments": [{"text": "x"}]}) == "Ê mọi người"
+    assert deepinfra.response_text({"text": "", "segments": [{"text": "a "}, {"text": "b"}]}) == "a b"

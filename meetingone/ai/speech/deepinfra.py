@@ -220,3 +220,20 @@ def stitch_words(per_chunk: list[tuple[Chunk, list[AsrWord]]]) -> list[AsrWord]:
             if ch.core_start_ms <= (a + b) / 2 < ch.core_end_ms or len(per_chunk) == 1:
                 out.append(AsrWord(a, max(a, b), w.text))
     return sorted(out, key=lambda w: (w.start_ms, w.end_ms))
+
+
+def response_text(resp: dict) -> str:
+    """Full text of a response. Prefer the top-level `text` (correct order) over the segments."""
+    t = (resp.get("text") or "").strip()
+    return t or " ".join((s.get("text") or "").strip() for s in resp.get("segments") or []).strip()
+
+
+def transcribe_clips(wav: np.ndarray, clips: list[dict], api_key: str, workers: int = 4, **kw) -> list[dict]:
+    """Transcribe each clip (no diarization) in parallel; returns the raw responses in clip order."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(c):
+        return transcribe_chunk(slice_ms(wav, c["audio_start_ms"], c["audio_end_ms"]), api_key, diarize=False, **kw)
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return list(ex.map(one, clips))

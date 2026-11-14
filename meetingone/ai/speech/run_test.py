@@ -68,9 +68,12 @@ def main(argv=None) -> int:
     ap.add_argument("--diarization", choices=["model", "asr", "ecapa"], default="model",
                     help="model (default): dedicated nvidia/Nemotron-3-Diarization call, merged with the ASR words by time. "
                          "asr: speaker labels of the transcription model's diarize=true. ecapa: our own ECAPA clustering")
-    ap.add_argument("--text-source", choices=["asr", "diarization"], default="asr",
-                    help="asr: text from the Transcribe model. diarization: text/words returned by the diarization "
-                         "model itself (no ASR call; same timestamps as its speaker turns)")
+    ap.add_argument("--text-source", choices=["per-turn", "asr", "diarization"], default="per-turn",
+                    help="per-turn (default with --diarization model): cut the audio at the diarization turns and "
+                         "transcribe each turn separately (the Transcribe model's own timestamps are unreliable). "
+                         "asr: one Transcribe call, matched to speakers by its timestamps. "
+                         "diarization: text returned by the diarization model itself (empty for Nemotron-3-Diarization)")
+    ap.add_argument("--workers", type=int, default=4, help="parallel requests for --text-source per-turn")
     ap.add_argument("--diar-model", default=None, help="diarization model (default nvidia/Nemotron-3-Diarization)")
     ap.add_argument("--no-api-diarize", action="store_true", help="do not use API speaker labels (request without diarize=true, and ignore them in --reuse-raw files): ECAPA clustering")
     ap.add_argument("--chunk-level", default="segment", help="native API chunk_level (segment or word)")
@@ -127,7 +130,31 @@ def main(argv=None) -> int:
             sys.exit("diarization returned no turns")
         tick("diarization_api")
 
-    if a.text_source == "asr":
+    if a.text_source == "per-turn" and not diar_turns:
+        a.text_source = "asr"  # needs the diarization model's turns
+    clips: list[dict] = []
+    if a.text_source == "per-turn":
+        clips = diarize.turn_clips(diar_turns, dur)
+        turns_raw = out / f"{mid}.raw.turns.json"
+        saved = json.loads(turns_raw.read_text(encoding="utf-8")) if (a.reuse_raw and turns_raw.exists()) else None
+        if saved and [(c["start_ms"], c["end_ms"]) for c in saved] == [(c["start_ms"], c["end_ms"]) for c in clips]:
+            resps = [c["response"] for c in saved]
+        else:
+            if not key:
+                sys.exit("DEEPINFRA_API_KEY is needed to transcribe the turns (no matching raw.turns.json)")
+            resps = deepinfra.transcribe_clips(wav, clips, key, workers=a.workers, model=a.model,
+                                               language=a.language, chunk_level=a.chunk_level)
+            turns_raw.write_text(json.dumps([{**c, "response": r} for c, r in zip(clips, resps)], ensure_ascii=False,
+                                            indent=1), encoding="utf-8")
+        asr = [deepinfra.AsrSegment(c["start_ms"], c["end_ms"], deepinfra.response_text(r), c["speaker"])
+               for c, r in zip(clips, resps)]
+        asr = [x for x in asr if x.text]
+        words: list = []
+        chunks = audio.plan_chunks(dur, dur / 1000 + 1, 0)
+        sent = sum(c["audio_end_ms"] - c["audio_start_ms"] for c in clips)
+        if not asr:
+            sys.exit("no text in any turn")
+    elif a.text_source == "asr":
         meta_path = out / f"{mid}.raw.meta.json"
         if a.reuse_raw and meta_path.exists():  # use the chunk plan of the run that produced the raw files
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -248,7 +275,11 @@ def main(argv=None) -> int:
     else:
         assignments = labeling.assign(sim, names, a.threshold)
     cname = {x.cluster: x.member for x in assignments}
-    if words and a.diarization != "asr":  # split ASR text at speaker changes using word timestamps
+    if a.text_source == "per-turn":  # each segment already belongs to one diarization speaker
+        lab = {spk: remap[uniq.index(spk)] for spk in uniq if uniq.index(spk) in remap}
+        merged = [merge.Merged(x.start_ms, x.end_ms, x.text, lab[x.speaker]) for x in asr if x.speaker in lab]
+        merge_level = "per_turn_asr"
+    elif words and a.diarization != "asr":  # split ASR text at speaker changes using word timestamps
         merged = merge.merge_words(words, turns, segments=asr)
         merge_level = "word"
     else:
@@ -265,7 +296,7 @@ def main(argv=None) -> int:
              for n, m in enumerate(merged, 1) if m.overlap_note]
     params = {"diarization": method, "threshold": a.threshold, "cluster_threshold": a.cluster_threshold,
               "num_speakers": a.num_speakers, "chunks": len(chunks), "chunk_s": a.chunk_s, "overlap_s": a.overlap_s,
-              "model": a.model, "api": a.api, "merge_level": merge_level, "text_source": a.text_source, "n_words": len(words), "api_diarize": not a.no_api_diarize, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
+              "model": a.model, "api": a.api, "merge_level": merge_level, "text_source": a.text_source, "n_clips": len(clips), "n_words": len(words), "api_diarize": not a.no_api_diarize, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
               "min_cluster_s": a.min_cluster_s, "window_threshold": a.window_threshold, "window_margin": a.window_margin,
               "n_windows": len(wins), "small_cluster_merges": merges}
     rep = report.build(doc, sim, names, ids, assignments, T, sent, price, notes, params)

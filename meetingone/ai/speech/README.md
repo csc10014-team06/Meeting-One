@@ -7,7 +7,19 @@ transcription -> diarization -> speaker labelling -> `transcript.json` in the ag
 > **Voice-profile labelling is a TEST.** `CLAUDE.md` lists voice registration / identifying people by voice as *out of MVP scope*.
 > The harness only measures whether it could work. Voice samples are **biometric data**: never commit them (see below).
 
-## Pipeline
+## Pipeline (current default)
+1. Diarization model (`nvidia/Nemotron-3-Diarization`) on the whole meeting -> speaker turns (reliable times).
+2. The audio is cut at those turns (same-speaker turns < 0.5 s apart joined, max 30 s per clip, 150 ms padding) and
+   **each turn is transcribed separately** with the Transcribe model (`--workers` parallel requests). Its top-level
+   `text` is used. Reason: on Kịch bản 3 the Transcribe model's segment/word timestamps did not match the audio (lines of
+   different speakers swapped, gaps of 30-40 s), even without `diarize=true`, while its full `text` was in the right
+   order and accurate. Segment times therefore come from the diarization turns. Raw responses: `<id>.raw.turns.json`.
+3. Each diarization speaker is named from the voice samples (ECAPA + Hungarian, threshold -> null).
+
+The older strategies are kept for comparison: `--text-source asr` (one Transcribe call, matched by its timestamps),
+`--diarization asr|ecapa`.
+
+## Pipeline details
 1. **Convert** the recording to a 16 kHz mono WAV working copy (same ffmpeg settings as `scripts/convert-audio.sh`) inside `--out`. The original is never modified.
 2. **ASR + API diarization**: DeepInfra **native** endpoint `POST https://api.deepinfra.com/v1/inference/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B` with multipart `audio`, `diarize=true`, `chunk_level=segment` (`--chunk-level`), `language=vi` (dropped automatically if the API rejects it). It returns `segments[{start,end,speaker,text}]` in seconds, so transcription and diarization come from one call. `--api openai` uses the OpenAI-compatible endpoint instead (timestamps but **no** speakers; the first real run used it by mistake, which is why everything depended on ECAPA clustering). Audio longer than `--chunk-s` (default 1500 s = 25 min, so a 13-20 min meeting is **one request** and the API speaker ids stay consistent) is cut into chunks sent with `--overlap-s` (5 s) extra audio on each side; each chunk "owns" the segments whose midpoint lies in its own part, so overlaps are not duplicated; times are re-offset to absolute ms. The **raw response of every chunk is saved** as `<id>.raw.chunkNN.json`.
 3. **Diarization (explicit approach)**: **default `--diarization model`**: a separate call to the dedicated
@@ -54,6 +66,7 @@ Use `--reuse-raw` to re-run diarization/labelling from the saved raw API respons
 |---|---|
 | `<id>.16k.wav` | working copy of the recording |
 | `<id>.raw.chunkNN.json` | raw DeepInfra response per chunk (check the real shape here) |
+| `<id>.raw.turns.json` | one Transcribe response per diarization turn (default text source) |
 | `<id>.raw.diarization.json` | raw response of the diarization model |
 | `<id>.raw.meta.json` | chunk plan + API options of the run that produced the raw files |
 | `<id>.transcript.json` | the result, schema-valid |

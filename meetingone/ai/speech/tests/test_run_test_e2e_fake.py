@@ -123,7 +123,8 @@ def test_end_to_end_with_diarization_model_splits_mixed_segment(tmp_path, monkey
     monkeypatch.setenv("DEEPINFRA_API_KEY", "dummy")
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
-    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s"]) == 0
+    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s",
+                          "--text-source", "asr"]) == 0
     doc = json.loads((out / "s.transcript.json").read_text(encoding="utf-8"))
     names = {s["speaker_id"]: s["display_name"] for s in doc["speakers"]}
     assert [(names[s["speaker_id"]], s["text"]) for s in doc["segments"]] == [
@@ -135,7 +136,7 @@ def test_end_to_end_with_diarization_model_splits_mixed_segment(tmp_path, monkey
     monkeypatch.setattr(deepinfra, "diarize_audio", lambda *a, **k: pytest.fail("API called"))
     monkeypatch.delenv("DEEPINFRA_API_KEY")
     assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s",
-                          "--reuse-raw"]) == 0
+                          "--reuse-raw", "--text-source", "asr"]) == 0
 
 
 def test_text_source_diarization_needs_no_asr(tmp_path, monkeypatch):
@@ -189,3 +190,45 @@ def test_text_source_diarization_out_of_order_response_is_sorted(tmp_path, monke
     doc = json.loads((out / "s.transcript.json").read_text(encoding="utf-8"))
     assert [s["text"] for s in doc["segments"]] == ["một", "hai", "ba"]
     assert [s["start_ms"] for s in doc["segments"]] == sorted(s["start_ms"] for s in doc["segments"])
+
+
+def test_per_turn_asr_is_default_and_ignores_asr_timestamps(tmp_path, monkeypatch):
+    """Default path: diarization turns -> one ASR request per turn. The text of each turn comes from the response's
+    top-level `text`, whatever (wrong) timestamps its segments carry."""
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    audio.write_wav(samples / "long_01.wav", tone(200, 4))
+    audio.write_wav(samples / "vy_01.wav", tone(400, 4))
+    meeting = tmp_path / "m.wav"
+    audio.write_wav(meeting, np.concatenate([tone(200, 5), tone(400, 5), tone(200, 5)]))
+    monkeypatch.setattr(embeddings, "EcapaEmbedder", FakeEmbedder)
+    monkeypatch.setattr(deepinfra, "transcribe", lambda *a, **k: pytest.fail("whole-file ASR should not be called"))
+    diar = {"speaker_segments": [{"speaker": "speaker_0", "start": 0.0, "end": 5.0},
+                                 {"speaker": "speaker_1", "start": 5.0, "end": 10.0},
+                                 {"speaker": "speaker_0", "start": 10.0, "end": 15.0}], "segments": [], "words": []}
+    monkeypatch.setattr(deepinfra, "diarize_audio", lambda wav, key, model: diar)
+    texts = iter(["Ê mọi người có mặt đủ chưa", "Ừ t thấy nên cho người khác thử", "Rồi bắt đầu nha"])
+    calls = []
+
+    def fake_chunk(wav, api_key, diarize=True, **kw):
+        calls.append((len(wav), diarize))
+        return {"text": next(texts), "segments": [{"start": 99.0, "end": 100.0, "text": "garbage time"}]}
+
+    monkeypatch.setattr(deepinfra, "transcribe_chunk", fake_chunk)
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "dummy")
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    args = ["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s", "--workers", "1"]
+    assert run_test.main(args) == 0
+    doc = json.loads((out / "s.transcript.json").read_text(encoding="utf-8"))
+    names = {s["speaker_id"]: s["display_name"] for s in doc["speakers"]}
+    assert [(names[s["speaker_id"]], s["start_ms"], s["end_ms"], s["text"]) for s in doc["segments"]] == [
+        ("Long", 0, 5000, "Ê mọi người có mặt đủ chưa"), ("Vy", 5000, 10000, "Ừ t thấy nên cho người khác thử"),
+        ("Long", 10000, 15000, "Rồi bắt đầu nha")]
+    assert len(calls) == 3 and not any(d for _, d in calls)
+    rep = json.loads((out / "s.report.json").read_text(encoding="utf-8"))
+    assert rep["params"]["merge_level"] == "per_turn_asr"
+    # --reuse-raw: no new API calls
+    monkeypatch.setattr(deepinfra, "transcribe_chunk", lambda *a, **k: pytest.fail("API called"))
+    monkeypatch.setattr(deepinfra, "diarize_audio", lambda *a, **k: pytest.fail("API called"))
+    assert run_test.main(args + ["--reuse-raw"]) == 0
