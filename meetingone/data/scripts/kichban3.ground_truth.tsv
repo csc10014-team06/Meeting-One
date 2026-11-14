@@ -1,0 +1,354 @@
+SEG_001	long_th	"
+- Ê, mọi người có mặt đủ chưa? Rồi, mình bắt đầu nha.
+
+- Hôm thứ Sáu tụi mình đã chạy thử chung các phần rồi. Tuy vẫn còn vài lỗi nhỏ nhưng ít nhất hệ thống đã hoạt động được. 
+
+- Hôm nay t muốn bàn chuyện cho người ngoài nhóm dùng thử. Chứ bảy đứa mình biết sản phẩm quá rồi, nhiều khi có lỗi mà không để ý.
+"	
+SEG_002	han_htg	"
+- Ừ, t thấy nên cho người khác thử thật. Tại hôm trước t đưa Diệu dùng thử, Diệu còn hỏi t nút tải âm thanh lên nằm đâu nữa.
+
+- Trong khi t nhìn giao diện mỗi ngày nên cứ tưởng ai cũng biết bấm.
+"	
+SEG_003	dieu_sp	"
+- Ê tại cái nút của m nhỏ quá chứ bộ =))))
+
+- Mà công nhận, có vài chỗ nhìn thì đẹp nhưng chưa chắc dễ dùng. T nghĩ trước khi đưa cho người ngoài, mình nên sửa mấy phần hướng dẫn trên màn hình.
+"	
+SEG_004	nhat_dm	"
+- Phần xử lý âm thanh bên t cũng còn một lỗi. Có lúc người dùng tải tệp lên xong thì phải đợi khá lâu mà màn hình không báo gì.
+
+- Thật ra hệ thống vẫn xử lý, nhưng người dùng nhìn vào có thể tưởng nó bị đứng.
+"	
+SEG_005	truyen_lp	"
+- Còn phần tạo biên bản với danh sách công việc thì t đã thử lại bằng mấy đoạn hội thoại ngắn.
+
+- Nhìn chung kết quả ổn hơn trước. Nhưng t muốn xem người dùng có hiểu được nội dung hệ thống tạo ra hay không, chứ không chỉ kiểm tra nó có trả kết quả.
+"	
+SEG_006	long_th	"
+- Ừ, vậy hôm nay mình chốt ba chuyện nha.
+
+- Một là chuẩn bị dữ liệu cho người dùng thử.
+
+- Hai là sửa những chỗ giao diện còn khó hiểu.
+
+- Ba là phân công người hướng dẫn với ghi nhận ý kiến sau buổi thử.
+
+- Mình làm từng phần cho dễ theo dõi.
+"	
+PART 2 - CHUẨN BỊ ÂM THANH VÀ GIAO DIỆN			
+SEG_007	vy_th	"
+- Ê, t nghĩ đợt đầu chỉ cần hai bạn ngoài nhóm thử thôi. Một bạn dùng máy tính thường xuyên, một bạn ít tiếp xúc với mấy phần mềm kiểu này.
+
+- Như vậy mình sẽ biết người mới nhìn vào có hiểu cách dùng không.
+"	
+SEG_008	nhat_npm	"
+- Vậy phần âm thanh mình cũng chọn đơn giản trước nha.
+
+- T có mấy đoạn ghi âm của nhóm rồi. Nếu cho người dùng thử ngay tệp mười phút thì phải đợi xử lý khá lâu. T nghĩ nên chọn đoạn ngắn khoảng hai phút thôi.
+"	
+SEG_009	long_th	"
+- Ừ, hợp lý.
+
+- Vậy Nhật Nguyễn, m chọn giúp t hai đoạn ghi âm ngắn, nghe rõ và có ít nhất ba người nói nha.
+
+- M gửi cho cả nhóm trước 9 giờ tối ngày 10 tháng 11 được hong?"	
+SEG_010	nhat_npm	"
+- Được, t sẽ chọn hai đoạn có chất lượng âm thanh ổn. Một đoạn mọi người nói lần lượt, một đoạn có vài câu ngắt lời nhẹ.
+
+- T gửi trước 9 giờ tối ngày 10 cho.
+"	
+SEG_011	han_htg	"
+- Ê nhớ đặt tên hai tệp khác nhau cho dễ phân biệt nha. Chứ lần trước m gửi t ba tệp mà tên gần giống nhau quá, t mở nhầm hoài.
+
+- Với lại nhớ ghi đoạn nào có bao nhiêu người nói nữa.
+"	
+SEG_012	nhat_npm	"
+- Biết rồi má =)))) Lần này t ghi rõ từng tệp, số người tham gia với thời lượng. Mà m đừng tự đổi tên tệp sau khi nhận nha, không thôi lúc tụi mình so kết quả lại không biết đang nói tới tệp nào.
+"	
+SEG_013	dieu_sp	"
+- À, vậy t cũng muốn sửa phần hướng dẫn tải âm thanh lên. Hiện tại người dùng chỉ thấy một nút chọn tệp, nhưng không biết nên chuẩn bị loại tệp gì.
+
+- T muốn thêm một dòng hướng dẫn ngắn ngay bên dưới.
+"	
+SEG_014	long_th	"
+- Ừ, vậy Diệu, m sửa lại phần hướng dẫn tải âm thanh với cách hiển thị kết quả giúp t nha. Nhớ làm cho dễ đọc, đừng thêm quá nhiều chữ.
+
+- M gửi bản thiết kế mới cho Hân trước 6 giờ chiều ngày 11 tháng 11 được hong?
+"	
+SEG_015	dieu_sp	"
+- Được, t nhận nha. T sẽ sửa phần tải tệp, phần chờ xử lý với chỗ xem lại lời nói. T gửi cho Hân trước 6 giờ chiều ngày 11."	
+SEG_016	han_htg	"
+- Vậy tốt quá. T đang cần m sửa phần chờ xử lý nhất.
+
+- Giờ nó chỉ hiện một khoảng trống, người dùng không biết hệ thống đang làm gì.
+
+- M gửi bản thiết kế rồi t sẽ cập nhật lên giao diện.
+"	
+SEG_017	long_th	"
+- Hân ơi, vậy phần giao diện m hoàn thành trước 4 giờ chiều ngày 12 tháng 11 được hong?
+
+- T muốn có thời gian kiểm tra lại trước khi hai bạn kia tới dùng thử. Nếu có chỗ nào chưa kịp thì báo t sớm.
+"	
+SEG_018	han_htg	"
+- Ừ, được. T sẽ cập nhật theo thiết kế của Diệu, sửa phần thông báo đang xử lý với nút nghe lại âm thanh.
+
+- Trước 4 giờ chiều ngày 12 t gửi bản mới cho nhóm kiểm tra.
+"	
+PART 3 - XỬ LÝ LỖI VÀ KIỂM TRA NỘI DUNG			
+SEG_019	nhat_dm	"
+- À, vậy t phải sửa phần thông báo kết quả ở phía xử lý nữa.
+
+- Hiện tại khi người dùng tải tệp lên, hệ thống chỉ trả về kết quả sau khi xử lý xong.
+
+- Nếu có lỗi giữa chừng thì giao diện chưa nhận được thông báo rõ ràng.
+"	
+SEG_020	han_htg	"
+- Đúng rồi. Có lần t tải một tệp lên mà chờ mãi không thấy gì.
+
+- T phải nhắn hỏi m mới biết tệp đó bị lỗi. Người dùng ngoài nhóm chắc không biết phải làm sao luôn.
+"	
+SEG_021	nhat_dm	"
+- Ừ, cái đó t sửa được. T sẽ bổ sung thông báo khi xử lý thành công hoặc thất bại.
+
+- Nếu thất bại thì ít nhất người dùng cũng biết để thử lại, chứ không phải ngồi chờ hoài.
+"	
+SEG_022	long_th	"
+- Vậy Nhật Đặng, m phụ trách sửa phần thông báo trạng thái xử lý nha.
+
+- Hoàn thành trước 7 giờ tối ngày 11 tháng 11 được hong? Để Hân còn lấy kết quả đó hiển thị lên giao diện.
+"	
+SEG_023	nhat_dm	"
+- Được, trước 7 giờ tối ngày 11 t làm xong. T sẽ gửi Hân cách nhận thông báo thành công với thất bại luôn. Nếu có lỗi nào chưa xử lý được thì t ghi rõ để mọi người biết.
+"	
+SEG_024	truyen_lp	"
+- Còn phần nội dung sau khi xử lý thì sao? T nghĩ mình nên chuẩn bị trước vài kết quả đúng để so sánh.
+
+- Ví dụ trong audio có người giao việc cho Diệu, thì danh sách công việc phải ghi đúng Diệu, chứ không được nhầm sang Hân.
+"	
+SEG_025	vy_th	"
+- Ừ, phần đó t có thể chuẩn bị danh sách đáp án dự kiến. Mình chọn một vài câu có người được giao rõ ràng, có nội dung công việc với thời hạn.
+
+- Đợt này chưa cần dùng những câu dễ gây hiểu nhầm quá.
+"	
+SEG_026	truyen_lp	"
+- Vậy tốt. T sẽ dùng những đoạn đó để kiểm tra phần tạo danh sách công việc.
+
+- Ngoài ra t cũng muốn xem bản tóm tắt có ngắn gọn và dễ hiểu không. Có lần nó viết dài quá, đọc xong còn khó hiểu hơn nghe lại cuộc họp.
+"	
+SEG_027	long_th	"
+- Ừ, Truyền, vậy m kiểm tra lại phần tóm tắt với danh sách công việc trên hai đoạn ghi âm nha.
+
+- M gửi kết quả cho t trước 9 giờ tối ngày 11 tháng 11 được hong? Nhớ ghi rõ chỗ nào đúng, chỗ nào còn sai.
+"	
+SEG_028	truyen_lp	"
+- Được, t gửi trước 9 giờ tối ngày 11. T sẽ kiểm tra cả phần người nhận việc, nội dung công việc với thời hạn.
+
+- Nếu kết quả sai thì t ghi lại câu nói liên quan để mọi người dễ kiểm tra.
+"	
+SEG_029	vy_th	"
+- Ê vậy t sẽ chuẩn bị sẵn một bảng để đối chiếu luôn.
+
+- Trong đó t ghi công việc nào phải xuất hiện, ai là người nhận và thời hạn bao nhiêu.
+
+- Khi chạy xong thì mình so với kết quả của hệ thống, như vậy dễ thấy lỗi hơn.
+"	
+SEG_030	long_th	"
+- Được đó.
+
+- Vậy Vy, m chuẩn bị bảng đối chiếu với danh sách câu hỏi cho người dùng thử nha.
+
+- T cần bản đó trước 10 giờ tối ngày 11 tháng 11, được hong?
+"	
+SEG_031	vy_th	"
+- Ừ, được. T sẽ chuẩn bị bảng đối chiếu riêng, còn câu hỏi thì ngắn thôi.
+
+- Chủ yếu hỏi người dùng có hiểu cách tải âm thanh, xem biên bản với kiểm tra công việc hay không.
+"	
+PART 4 - TỔ CHỨC BUỔI THỬ NGHIỆM			
+SEG_032	dieu_sp	"
+- Ê, mà lúc cho người ngoài dùng thử, mình có đứng kế bên chỉ từng bước không? T thấy nếu tụi mình cứ hướng dẫn hết thì khó biết giao diện có dễ dùng thật không.
+
+- Hay là để họ tự làm trước?
+"	
+SEG_033	han_htg	"
+- T cũng nghĩ nên để họ tự làm. Mình chỉ nói sơ sản phẩm dùng để làm gì thôi.
+
+- Sau đó cho họ tự tìm cách tải âm thanh lên rồi xem kết quả. Chỗ nào họ không biết bấm thì mình ghi lại.
+"	
+SEG_034	vy_th	"
+- Ừ, t sẽ ghi lại những chỗ họ gặp khó khăn. Ví dụ họ không thấy nút tải tệp, không biết cách nghe lại audio hoặc không hiểu phần công việc nằm ở đâu.
+
+- Nhưng mình đừng vội nói họ làm sai, cứ để họ thử trước.
+"	
+SEG_035	nhat_npm	"
+- Mà hai người dùng thử đó có cần ghi âm giọng của họ không? Nếu chỉ cần kiểm tra giao diện thì mình dùng tệp âm thanh có sẵn cũng được.
+
+- T không muốn bắt người ta ghi âm thêm nếu chưa thật sự cần.
+"	
+SEG_036	long_th	"
+- Ừ, mình dùng tệp đã được cả nhóm đồng ý cho sử dụng thôi. Đợt này chưa cần ghi giọng của người dùng thử.
+
+- Mục tiêu là xem họ thao tác thế nào và có hiểu kết quả không.
+"	
+SEG_037	nhat_dm	"
+- Còn dữ liệu sau khi thử xong thì sao? Mình có cần giữ lại những gì họ thao tác không?
+
+- T đang tính chỉ lưu những lỗi cần sửa, chứ không giữ thêm thông tin cá nhân không cần thiết.
+"	
+SEG_038	vy_th	"
+- T nghĩ vậy là đủ rồi.
+
+- Mình ghi lại lỗi, ý kiến góp ý với những bước người dùng thấy khó. Nếu có chụp màn hình thì cũng nên hỏi trước.
+
+- Mình không cần lưu thông tin riêng của họ để đánh giá giao diện đâu.
+"	
+SEG_039	long_th	"
+- Ừ, thống nhất vậy nha.
+
+- À, còn chuyện mời người dùng thử thì để t phụ trách. T sẽ liên hệ hai bạn ngoài nhóm và xác nhận họ có tham gia được không.
+
+- T báo lại cho mọi người trước 6 giờ chiều ngày 10 tháng 11.
+"	
+SEG_040	dieu_sp	"
+- Ê t có quen một bạn học chung môn khác.
+
+- Bạn đó chưa dùng sản phẩm của mình bao giờ.
+
+- Nếu Long cần thì t có thể hỏi thử xem bạn có rảnh không.
+"	
+SEG_041	long_th	"
+- Ừ, m gửi thông tin liên hệ cho t nha. Nhưng cứ để t trao đổi với bạn đó cho thống nhất giờ giấc.
+
+- T sẽ nói rõ đây chỉ là buổi dùng thử sản phẩm của nhóm, không phải kiểm tra hay chấm điểm gì hết.
+"	
+SEG_042	han_htg	"
+- Vậy mình định cho hai bạn thử lúc nào? T cần biết để sắp xếp thời gian.
+
+- Với lại t muốn kiểm tra giao diện thêm một lượt trước khi họ tới
+"	
+SEG_043	long_th	"
+- T đang dự kiến 7 giờ tối thứ Năm, ngày 12 tháng 11. Nếu hai bạn đều đồng ý thì mình giữ lịch đó.
+
+- Còn địa điểm t sẽ xác nhận rồi nhắn vào nhóm sau.
+"	
+PART 5 - CÁCH XỬ LÝ KHI NGƯỜI DÙNG GẶP LỖI			
+SEG_044	truyen_lp	"
+- Ê giả sử lúc họ dùng thử, phần tạo biên bản bị lỗi thì sao?
+
+- Mình cho họ thử lại hay chuyển sang một đoạn âm thanh khác?
+
+- T hỏi trước để lúc đó khỏi cả nhóm đứng nhìn nhau.
+"	
+SEG_045	nhat_dm	"
+- T nghĩ nếu lỗi do kết nối hoặc xử lý tệp thì cứ ghi nhận lại. Sau đó thử thêm một lần.
+
+- Nếu vẫn lỗi thì dùng một kết quả đã xử lý trước, nhưng phải nói rõ đó không phải kết quả vừa tạo ra.
+"	
+SEG_046	han_htg	"
+- Ừ, vậy t sẽ chuẩn bị một màn hình có kết quả mẫu. Nhưng chỉ mở khi cần thôi.
+
+- T vẫn muốn xem người dùng thao tác với phần xử lý thật trước, chứ không phải vừa vào đã cho xem kết quả có sẵn
+"	
+SEG_047	dieu_sp	"
+- Mà nhớ quan sát phần nghe lại âm thanh nữa nha. T thấy chức năng đó quan trọng.
+
+- Nếu người dùng thấy một công việc bị giao sai thì họ phải tìm được câu nói gốc để kiểm tra, chứ không thể chỉ nhìn vào bản tóm tắt.
+"	
+SEG_048	vy_th	"
+- Ừ. T sẽ thêm một câu hỏi là người dùng có tìm được đoạn âm thanh liên quan đến công việc hay không.
+
+- Nếu họ không tìm được thì mình biết phần hiển thị còn khó hiểu.
+
+- Chứ hỏi chung chung 'giao diện có đẹp không' thì khó sửa lắm.
+"	
+SEG_049	nhat_npm	"
+- T cũng muốn kiểm tra xem họ có phân biệt được những người đang nói trong bản ghi không.
+
+- Ví dụ một đoạn có ba người thì người dùng có nhận ra phần mềm đang chia lời nói của từng người hay không.
+
+- Nếu họ thấy khó hiểu thì mình xem lại cách hiển thị tên.
+"	
+SEG_050	truyen_lp	"
+- À, còn một chuyện.
+
+- Nếu hệ thống tạo ra công việc nhưng người dùng thấy sai, mình phải cho họ sửa trước khi xác nhận nha.
+
+- Không nên để họ nghĩ cứ có kết quả là phải chấp nhận hết.
+"	
+SEG_051	long_th	"
+- Đúng rồi. Buổi này mình cũng muốn kiểm tra bước người dùng xem lại và xác nhận. Không có chuyện hệ thống vừa tạo biên bản là tự động gửi cho người khác.
+
+- Mấy chức năng đó phải có người đồng ý trước.
+"	
+SEG_052	han_htg	"
+- Vậy t sẽ kiểm tra lại nút xác nhận luôn. Mà nếu đang dùng thử có lỗi thì mọi người cứ ghi lại giúp t nha.
+
+- Đừng bảy đứa cùng đứng sau lưng người ta rồi mỗi đứa chỉ một kiểu, chắc người ta áp lực lắm =))))
+"	
+SEG_053	dieu_sp	"
+- Đúng đó má =))))
+
+- T nghĩ chỉ cần một người giới thiệu, một người ghi nhận ý kiến thôi. Mấy đứa còn lại ngồi quan sát là được.
+
+- Chứ đang dùng mà tụi mình cứ hỏi liên tục thì người ta cũng không tập trung được.
+"	
+SEG_054	long_th	"
+- Ừ, vậy lúc đó t giới thiệu ngắn về sản phẩm.
+
+- Vy ghi nhận ý kiến, Hân theo dõi lỗi giao diện.
+
+- Những người còn lại hỗ trợ khi cần, nhưng đừng tự chen vào hướng dẫn.
+
+- Mình để người dùng thao tác tự nhiên nhất có thể.
+"	
+PART 6 - TỔNG KẾT			
+SEG_055	long_th	"
+- Rồi, chắc vậy đủ rồi.
+
+- Vy, m đọc lại những công việc chính với thời hạn giúp t nha. Mọi người nghe xem có gì nhầm thì nói luôn.
+"	
+SEG_056	vy_th	"
+- Ừ, để t coi.
+
+- Long liên hệ hai bạn dùng thử, báo lại trước 6 giờ chiều ngày 10 tháng 11.
+
+- Nhật Nguyễn chuẩn bị hai đoạn ghi âm ngắn, gửi trước 9 giờ tối ngày 10.
+
+- Diệu cập nhật thiết kế trước 6 giờ chiều ngày 11.
+
+- Nhật Đặng sửa phần thông báo xử lý trước 7 giờ tối ngày 11.
+
+- Truyền kiểm tra phần tóm tắt với danh sách công việc trước 9 giờ tối ngày 11.
+- T chuẩn bị bảng đối chiếu với câu hỏi trước 10 giờ tối cùng ngày.
+
+- Còn Hân hoàn thành giao diện trước 4 giờ chiều ngày 12.
+
+- Đúng hết chưa tụi m?
+"	
+SEG_057	nhat_dm	"
+- Ừ, phần t đúng rồi.
+
+- Hân nhớ kiểm tra với t sau khi nhận được phần thông báo mới nha.
+
+- Nếu có gì chưa khớp thì mình sửa trước buổi dùng thử.
+"	
+SEG_058	han_htg	"
+- Ừ, được.
+
+- Diệu nhớ gửi thiết kế đúng giờ cho t với nha. T còn phải cập nhật rồi kiểm tra lại nữa.
+
+- Đừng tới sát giờ mới gửi là t khóc luôn đó =))))
+"	
+SEG_059	dieu_sp	"
+- Rồi rồi, biết rồi má. T sẽ gửi đúng hẹn.
+
+- Mà Long nhớ báo lịch chính thức sớm nha, để tụi mình còn sắp xếp.
+"	
+SEG_060	long_th	"
+- Ừ, t sẽ báo ngay khi hai bạn xác nhận.
+
+- Mọi người cứ làm phần mình trước đi. Có vấn đề gì thì nhắn vào nhóm, đừng để sát ngày mới nói.
+
+- Thôi, vậy kết thúc nha. Cảm ơn mọi người.
+"	
