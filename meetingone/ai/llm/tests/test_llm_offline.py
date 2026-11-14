@@ -137,7 +137,8 @@ def test_generate_json_retries_429_with_retry_delay(monkeypatch):
         calls.append((url, headers, json))
         return R(429, rate) if len(calls) == 1 else R(200, ok_body({"summary": "s", "tasks": []}))
 
-    monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post))
+    exc = types.SimpleNamespace(Timeout=TimeoutError)
+    monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post, exceptions=exc))
     monkeypatch.setattr(gemini.time, "sleep", sleeps.append)
     ans, raw = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-3.8-flash")
     assert ans == {"summary": "s", "tasks": []} and sleeps == [8.0]
@@ -158,7 +159,7 @@ def test_parse_answer_errors():
 # ---- CLI end to end ----
 def test_run_extract_end_to_end_and_reuse(tmp_path, monkeypatch):
     t = tr()
-    monkeypatch.setattr(gemini, "generate_json", lambda system, user, schema, key, model: (answer_for(t), ok_body(answer_for(t))))
+    monkeypatch.setattr(gemini, "generate_json", lambda system, user, schema, key, model, timeout: (answer_for(t), ok_body(answer_for(t))))
     monkeypatch.setenv("LLM_API_KEY", "dummy")
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
@@ -208,3 +209,19 @@ def test_kichban3_ground_truth_parses():
     req = [g for g in gt if g["required"]]
     assert len(req) == 7 and {g["assignee"] for g in req} == {"Long", "N.Nhật", "Diệu", "M.Nhật", "Truyền", "Vy", "Hân"}
     assert all(g["deadline"] and len(g["deadline"]) == 16 for g in req)
+
+
+def test_generate_json_timeout_is_retried_and_reported(monkeypatch, capsys):
+    calls = []
+
+    def post(url, headers, json, timeout):
+        calls.append(timeout)
+        if len(calls) == 1:
+            raise TimeoutError()
+        return R(200, ok_body({"summary": "s", "tasks": []}))
+
+    monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post, exceptions=types.SimpleNamespace(Timeout=TimeoutError)))
+    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", timeout=60)
+    assert ans["summary"] == "s" and calls == [60, 60]
+    err = capsys.readouterr().err
+    assert "attempt 1/4" in err and "no answer within 60 s" in err and "answer in" in err

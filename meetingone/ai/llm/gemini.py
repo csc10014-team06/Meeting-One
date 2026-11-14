@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import time
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -21,6 +22,10 @@ def _retry_delay(body: dict, default: float) -> float:
     return default
 
 
+def _log(msg: str) -> None:
+    print(f"[gemini {time.strftime('%H:%M:%S')}] {msg}", file=sys.stderr, flush=True)
+
+
 def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "gemini-3.8-flash",
                   temperature: float | None = None, retries: int = 4, timeout: int = 300) -> tuple[dict, dict]:
     """Returns (parsed JSON answer, raw API response). Retries 429/5xx (free tier has low rate limits)."""
@@ -35,18 +40,31 @@ def generate_json(system: str, user: str, schema: dict, api_key: str, model: str
         body["generationConfig"]["temperature"] = temperature
     last = ""
     for n in range(retries):
-        r = requests.post(URL.format(model=model), headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-                          json=body, timeout=timeout)
+        t0 = time.time()
+        _log(f"calling {model} (attempt {n + 1}/{retries}, prompt {len(system) + len(user)} chars, timeout {timeout} s)...")
+        try:
+            r = requests.post(URL.format(model=model), headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                              json=body, timeout=timeout)
+        except requests.exceptions.Timeout:
+            last = f"no answer within {timeout} s"
+            _log(last + "; retrying")
+            continue
         if r.status_code == 200:
             raw = r.json()
+            u = raw.get("usageMetadata") or {}
+            _log(f"answer in {time.time() - t0:.0f} s (tokens: prompt {u.get('promptTokenCount')}, "
+                 f"thinking {u.get('thoughtsTokenCount')}, output {u.get('candidatesTokenCount')})")
             return parse_answer(raw), raw
         try:
             err = r.json()
         except ValueError:
             err = {}
         last = f"HTTP {r.status_code}: {r.text[:600]}"
-        if r.status_code in (429, 500, 502, 503, 504):
-            time.sleep(_retry_delay(err, 2 ** (n + 2)))
+        if r.status_code in (429, 500, 502, 503, 504) and n + 1 < retries:
+            wait = _retry_delay(err, 2 ** (n + 2))
+            msg = ((err.get("error") or {}).get("message") or "")[:200]
+            _log(f"HTTP {r.status_code} after {time.time() - t0:.0f} s, waiting {wait:.0f} s before retrying. {msg}")
+            time.sleep(wait)
             continue
         break
     raise GeminiError(f"Gemini request failed: {last}")
