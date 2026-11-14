@@ -1,9 +1,8 @@
-"""Audio helpers: 16 kHz mono working copy (original never modified), WAV reading, chunk planning."""
+"""Audio helpers: 16 kHz mono working copy (original never modified), WAV read/write, slicing."""
 from __future__ import annotations
 
 import subprocess
 import wave
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -41,29 +40,6 @@ def write_wav(path, x: np.ndarray) -> None:
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(pcm.tobytes())
-
-
-@dataclass(frozen=True)
-class Chunk:
-    index: int
-    core_start_ms: int  # this chunk "owns" segments whose midpoint is in [core_start, core_end)
-    core_end_ms: int
-    start_ms: int  # audio actually sent = core extended by the overlap on both sides
-    end_ms: int
-
-
-def plan_chunks(duration_ms: int, chunk_s: float = 600, overlap_s: float = 5) -> list[Chunk]:
-    c, o = int(chunk_s * 1000), int(overlap_s * 1000)
-    if c <= 0 or o < 0 or 2 * o >= c:
-        raise ValueError("need chunk_s > 0 and 0 <= overlap_s < chunk_s/2")
-    if duration_ms <= c + 2 * o:  # one request is enough
-        return [Chunk(0, 0, duration_ms, 0, duration_ms)]
-    out, s, i = [], 0, 0
-    while s < duration_ms:
-        e = min(s + c, duration_ms)
-        out.append(Chunk(i, s, e, max(0, s - o), min(duration_ms, e + o)))
-        s, i = e, i + 1
-    return out
 
 
 def slice_ms(x: np.ndarray, start_ms: int, end_ms: int) -> np.ndarray:

@@ -2,39 +2,45 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
-
-from .merge import Merged
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs" / "schemas" / "transcript.schema.json"
 
 
-def build(merged: list[Merged], cluster_names: dict[int, str | None], *, meeting_id: str, meeting_date: str,
+@dataclass
+class Segment:
+    start_ms: int
+    end_ms: int
+    text: str
+    speaker: str  # diarization label, e.g. "speaker_0"
+
+
+def build(segments: list[Segment], names: dict[str, str | None], *, meeting_id: str, meeting_date: str,
           file_name: str | None, duration_ms: int, language: str = "vi-VN",
-          timezone: str = "Asia/Ho_Chi_Minh") -> tuple[dict, dict[int, str]]:
-    """speaker_id = spk_01.. in order of first appearance (ids are per-meeting, like the sample files).
-    Returns (document, cluster -> speaker_id)."""
-    merged = sorted(merged, key=lambda m: (m.start_ms, m.end_ms))  # seg_0001... always in time order
-    ids: dict[int, str] = {}
-    for m in merged:
-        if m.cluster not in ids:
-            ids[m.cluster] = f"spk_{len(ids) + 1:02d}"
+          timezone: str = "Asia/Ho_Chi_Minh") -> tuple[dict, dict[str, str]]:
+    """Segments sorted by time get seg_0001...; speaker_id = spk_01... in order of first appearance (per meeting,
+    like the sample files). names: diarization label -> display_name or None. Returns (document, label -> speaker_id)."""
+    segments = sorted(segments, key=lambda s: (s.start_ms, s.end_ms))
+    ids: dict[str, str] = {}
+    for s in segments:
+        ids.setdefault(s.speaker, f"spk_{len(ids) + 1:02d}")
     segs = []
-    for n, m in enumerate(merged, 1):
-        start = max(0, int(m.start_ms))
-        segs.append({"segment_id": f"seg_{n:04d}", "speaker_id": ids[m.cluster], "start_ms": start,
-                     "end_ms": max(start, int(m.end_ms)), "text": m.text})
+    for n, s in enumerate(segments, 1):
+        start = max(0, int(s.start_ms))
+        segs.append({"segment_id": f"seg_{n:04d}", "speaker_id": ids[s.speaker], "start_ms": start,
+                     "end_ms": max(start, int(s.end_ms)), "text": s.text})
     doc = {
         "format_version": "1.0.0", "meeting_id": meeting_id, "meeting_date": meeting_date, "timezone": timezone,
         "audio": {"file_name": file_name, "duration_ms": int(duration_ms), "language": language},
-        "speakers": [{"speaker_id": sid, "display_name": cluster_names.get(c)} for c, sid in ids.items()],
+        "speakers": [{"speaker_id": sid, "display_name": names.get(lab)} for lab, sid in ids.items()],
         "segments": segs,
     }
     return doc, ids
 
 
 def validate(doc: dict, schema_path: Path = SCHEMA_PATH) -> None:
-    """Raises jsonschema.ValidationError (fail loudly) + checks that every segment speaker is declared."""
+    """Raises jsonschema.ValidationError / ValueError (fail loudly): schema, declared speakers, time order."""
     import jsonschema
 
     jsonschema.validate(doc, json.loads(Path(schema_path).read_text(encoding="utf-8")))
