@@ -46,7 +46,8 @@ before saving it.
 ```bash
 cd meetingone
 pip install -r ai/llm/requirements.txt
-# .env: LLM_API_KEY=<Gemini key>  LLM_MODEL=gemini-2.5-flash   (never commit .env)
+# .env: LLM_API_KEY=<Gemini key>  LLM_MODEL=gemini-3.8-flash   (never commit .env)
+# gemini-2.5-flash is no longer available to new API users (HTTP 404); use gemini-3.8-flash
 python -m ai.llm.run_extract --transcript PATH/<id>.transcript.json --out ai/llm/out/run1 --meeting-date 2026-11-09
 python -m ai.llm.eval_tasks --pred ai/llm/out/run1/<id>.tasks.json --gt data/scripts/kichban3.tasks_ground_truth.tsv
 ```
@@ -56,7 +57,7 @@ so set it when the transcript's `meeting_date` is only the processing date. `--r
 How it works:
 1. **Prompt** (`prompt.py`): rules above + team list with aliases ("Nhật Nguyễn" = N.Nhật, "Nhật Đặng" = M.Nhật) +
    meeting date and weekday + every segment as `seg_id | mm:ss | name: text`.
-2. **Gemini** (`gemini.py`, REST, no SDK): JSON output forced by a response schema; temperature 0; retries HTTP 429
+2. **Gemini** (`gemini.py`, REST, no SDK): JSON output forced by a response schema; default temperature (recommended for Gemini 3); retries HTTP 429
    with the wait time Gemini returns (free tier rate limits).
 3. **Nothing from the model is trusted** (`extract.py`): the assignee must be a team name (else `null`; a bare "Nhật" is
    ambiguous -> `null`); `speaker_id` is filled only if that person speaks in the transcript; every `segment_id` must

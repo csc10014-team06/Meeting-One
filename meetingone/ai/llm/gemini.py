@@ -21,17 +21,18 @@ def _retry_delay(body: dict, default: float) -> float:
     return default
 
 
-def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "gemini-2.5-flash",
-                  temperature: float = 0.0, retries: int = 4, timeout: int = 300) -> tuple[dict, dict]:
+def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "gemini-3.8-flash",
+                  temperature: float | None = None, retries: int = 4, timeout: int = 300) -> tuple[dict, dict]:
     """Returns (parsed JSON answer, raw API response). Retries 429/5xx (free tier has low rate limits)."""
     import requests
 
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
-        "generationConfig": {"temperature": temperature, "responseMimeType": "application/json",
-                             "responseSchema": schema},
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": schema},
     }
+    if temperature is not None:  # Gemini 3 models are tuned for the default temperature: only set it when asked
+        body["generationConfig"]["temperature"] = temperature
     last = ""
     for n in range(retries):
         r = requests.post(URL.format(model=model), headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},

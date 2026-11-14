@@ -139,12 +139,13 @@ def test_generate_json_retries_429_with_retry_delay(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post))
     monkeypatch.setattr(gemini.time, "sleep", sleeps.append)
-    ans, raw = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-2.5-flash")
+    ans, raw = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-3.8-flash")
     assert ans == {"summary": "s", "tasks": []} and sleeps == [8.0]
     url, headers, body = calls[0]
-    assert url.endswith("/models/gemini-2.5-flash:generateContent") and headers["x-goog-api-key"] == "KEY"
+    assert url.endswith("/models/gemini-3.8-flash:generateContent") and headers["x-goog-api-key"] == "KEY"
     assert body["generationConfig"]["responseMimeType"] == "application/json"
     assert body["generationConfig"]["responseSchema"] is prompt.RESPONSE_SCHEMA
+    assert "temperature" not in body["generationConfig"]  # Gemini 3: keep the default temperature
 
 
 def test_parse_answer_errors():

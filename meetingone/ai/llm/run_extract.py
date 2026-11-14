@@ -1,6 +1,6 @@
 """Transcript -> Gemini -> summary + task list (tasks.json, format 2.0.0).  Usage (from meetingone/):
   python -m ai.llm.run_extract --transcript PATH/x.transcript.json --out ai/llm/out/run1 [--meeting-date 2026-11-09]
-Needs LLM_API_KEY (or GEMINI_API_KEY) in .env; model from LLM_MODEL (default gemini-2.5-flash)."""
+Needs LLM_API_KEY (or GEMINI_API_KEY) in .env; model from LLM_MODEL (default gemini-3.8-flash)."""
 from __future__ import annotations
 
 import argparse
@@ -45,13 +45,13 @@ def main(argv=None) -> int:
     ap.add_argument("--meeting-date", default=None,
                     help="YYYY-MM-DD the meeting took place (default: the transcript's meeting_date). Relative dates "
                          "such as 'thứ Năm' or 'mai' are resolved from it")
-    ap.add_argument("--model", default=None, help="default: LLM_MODEL from .env, else gemini-2.5-flash")
+    ap.add_argument("--model", default=None, help="default: LLM_MODEL from .env, else gemini-3.8-flash")
     ap.add_argument("--reuse-raw", action="store_true", help="re-use the saved raw answer in --out (no API call)")
     a = ap.parse_args(argv)
 
     load_env(Path(".env"))
     key = os.environ.get("LLM_API_KEY") or os.environ.get("GEMINI_API_KEY") or ""
-    model = a.model or os.environ.get("LLM_MODEL") or "gemini-2.5-flash"
+    model = a.model or os.environ.get("LLM_MODEL") or "gemini-3.8-flash"
     tr = json.loads(Path(a.transcript).read_text(encoding="utf-8"))
     if a.meeting_date:
         tr["meeting_date"] = a.meeting_date
