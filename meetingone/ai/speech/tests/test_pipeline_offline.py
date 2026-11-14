@@ -301,8 +301,13 @@ def test_parse_diarization_shapes():
     assert a == [(1050, 18270, "speaker_0"), (19360, 30610, "speaker_1")]
     b = deepinfra.parse_diarization({"speakers": {"speaker_0": [{"start": 0, "end": 1}], "speaker_1": [{"start": 2, "end": 3}]}})
     assert [x[2] for x in b] == ["speaker_0", "speaker_1"]
-    with pytest.raises(deepinfra.AsrFormatError):
-        deepinfra.parse_diarization({"foo": 1})
+    # real response keys: speaker_segments preferred over (ASR-like) segments without speakers
+    c = deepinfra.parse_diarization({"segments": [{"start": 0, "end": 5, "text": "x"}],
+                                     "speaker_segments": [{"speaker": 0, "start_time": 1.0, "end_time": 2.0}], "words": []})
+    assert c == [(1000, 2000, "0")]
+    assert deepinfra.parse_diarization({"speaker_segments": [[0.5, 1.5, "speaker_3"]]}) == [(500, 1500, "speaker_3")]
+    with pytest.raises(deepinfra.AsrFormatError, match="First item"):
+        deepinfra.parse_diarization({"foo": 1, "segments": [{"start": 0, "end": 1}]})
 
 
 def test_merge_words_splits_at_speaker_change_and_segment_boundary():

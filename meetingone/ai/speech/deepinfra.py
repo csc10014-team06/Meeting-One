@@ -144,37 +144,56 @@ def diarize_audio(wav: np.ndarray, api_key: str, model: str = DIAR_MODEL, retrie
     return _post(NATIVE_URL.format(model=model), api_key, [{}], "audio", buf.getvalue(), retries)
 
 
-def _items_with_times(obj):
-    """Find the list of {start,end,speaker} items wherever it is in the response."""
-    if isinstance(obj, list) and obj and isinstance(obj[0], dict) and "start" in obj[0] and "end" in obj[0]:
-        return obj
-    if isinstance(obj, dict):
-        for k in ("segments", "diarization", "turns", "speakers", "output", "results", "result"):
-            if k in obj:
-                found = _items_with_times(obj[k])
-                if found:
-                    return found
-        if obj and all(isinstance(v, list) for v in obj.values()):  # {"speaker_0": [{start,end}, ...], ...}
-            out = []
-            for spk, lst in obj.items():
-                out += [{**x, "speaker": x.get("speaker", spk)} for x in lst if isinstance(x, dict)]
-            return out if out and "start" in out[0] else None
+_TIME_KEYS = [("start_ms", "end_ms", 1), ("start", "end", 1000), ("start_time", "end_time", 1000),
+              ("start_s", "end_s", 1000), ("start_sec", "end_sec", 1000), ("begin", "end", 1000)]
+_SPK_KEYS = ("speaker", "speaker_id", "speaker_label", "label", "spk")
+_LIST_KEYS = ("speaker_segments", "diarization", "turns", "segments", "speakers", "output", "results", "result")
+
+
+def _times(x) -> tuple[int, int] | None:
+    if isinstance(x, (list, tuple)) and len(x) >= 2 and all(isinstance(v, (int, float)) for v in x[:2]):
+        return _ms(x[0]), _ms(x[1])
+    if isinstance(x, dict):
+        for a, b, mul in _TIME_KEYS:
+            if a in x and b in x:
+                return (int(x[a]), int(x[b])) if mul == 1 else (_ms(x[a]), _ms(x[b]))
     return None
 
 
-def parse_diarization(resp: dict) -> list[tuple[int, int, str]]:
-    """-> sorted [(start_ms, end_ms, speaker_label)]. Times are seconds in the demo output."""
-    items = _items_with_times(resp)
-    if not items:
-        raise AsrFormatError(f"diarization response has no list of {{start,end,speaker}}; keys={sorted(resp)}. "
-                             "Inspect <id>.raw.diarization.json and adapt deepinfra.parse_diarization.")
+def _speaker(x, default=None):
+    if isinstance(x, dict):
+        for k in _SPK_KEYS:
+            if x.get(k) is not None:
+                return str(x[k])
+    if isinstance(x, (list, tuple)) and len(x) >= 3:
+        return str(x[2])
+    return default
+
+
+def _turns_from(obj, default_spk=None) -> list[tuple[int, int, str]]:
+    """List of turns (dicts or [start, end, speaker]) or a dict {speaker: [turns]}."""
     out = []
-    for x in items:
-        spk = x.get("speaker", x.get("label", x.get("speaker_id")))
-        a, b = (int(x["start_ms"]), int(x["end_ms"])) if "start_ms" in x else (_ms(x["start"]), _ms(x["end"]))
-        if spk is not None and b > a:
-            out.append((a, b, str(spk)))
-    return sorted(out)
+    if isinstance(obj, list):
+        for x in obj:
+            t, spk = _times(x), _speaker(x, default_spk)
+            if t and spk is not None and t[1] > t[0]:
+                out.append((t[0], t[1], spk))
+    elif isinstance(obj, dict) and obj and all(isinstance(v, list) for v in obj.values()):
+        for spk, lst in obj.items():
+            out += _turns_from(lst, str(spk))
+    return out
+
+
+def parse_diarization(resp: dict) -> list[tuple[int, int, str]]:
+    """-> sorted [(start_ms, end_ms, speaker_label)]. Looks in `speaker_segments` first, then `segments`, ..."""
+    for k in _LIST_KEYS:
+        if k in resp:
+            turns = _turns_from(resp[k])
+            if turns:
+                return sorted(turns)
+    first = {k: (v[0] if isinstance(v, list) and v else v) for k, v in resp.items() if k not in ("text",)}
+    raise AsrFormatError("diarization response: no turns with start/end/speaker found. First item of each key: "
+                         + json.dumps(first, ensure_ascii=False, default=str)[:1500])
 
 
 @dataclass
