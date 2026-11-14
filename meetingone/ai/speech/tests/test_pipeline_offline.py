@@ -169,3 +169,15 @@ def test_report_talk_time_cost_and_markdown():
     assert r["estimated_api_cost_usd"] == 0.03 and report.estimate_cost(60_000, None) is None
     assert r["talk_time_s"]["spk_01 (Long)"] == 2.4
     assert "unknown (null)" in report.to_markdown(r)
+
+
+def test_write_wav_to_memory_is_not_empty_and_creates_no_file(tmp_path, monkeypatch):
+    import io
+
+    from ai.speech.audio import SR, write_wav
+
+    monkeypatch.chdir(tmp_path)
+    buf = io.BytesIO()
+    write_wav(buf, np.zeros(SR, dtype=np.float32))
+    assert buf.getbuffer().nbytes == 44 + 2 * SR and buf.getvalue()[:4] == b"RIFF"
+    assert list(tmp_path.iterdir()) == []  # regression: used to create a file named "<_io.BytesIO object ...>"

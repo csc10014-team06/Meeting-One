@@ -83,6 +83,8 @@ def transcribe_chunk(wav: np.ndarray, api_key: str, model: str = MODEL, language
 
     buf = io.BytesIO()
     write_wav(buf, wav)
+    if buf.getbuffer().nbytes <= 44:  # WAV header only
+        raise ValueError("audio chunk is empty")
     attempts = [
         {"model": model, "language": language, "response_format": "verbose_json",
          "timestamp_granularities[]": ["segment", "word"]},

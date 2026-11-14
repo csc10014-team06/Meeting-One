@@ -14,6 +14,8 @@ SR = 16000
 def to_working_wav(src: str | Path, out_dir: str | Path) -> Path:
     """Same ffmpeg settings as scripts/convert-audio.sh, but written into out_dir (never next to the original)."""
     src, out_dir = Path(src), Path(out_dir)
+    if not src.is_file():
+        raise FileNotFoundError(f"audio file not found: {src}")
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / f"{src.stem}.16k.wav"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-ac", "1", "-ar", str(SR),
@@ -30,9 +32,11 @@ def read_wav(path: str | Path) -> np.ndarray:
     return np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
 
 
-def write_wav(path: str | Path, x: np.ndarray) -> None:
+def write_wav(path, x: np.ndarray) -> None:
+    """path: a filesystem path or a binary file-like object (e.g. io.BytesIO)."""
     pcm = (np.clip(x, -1, 1) * 32767).astype("<i2")
-    with wave.open(str(path), "wb") as w:
+    target = path if hasattr(path, "write") else str(path)
+    with wave.open(target, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
