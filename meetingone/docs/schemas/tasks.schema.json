@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "MeetingOne tasks (format_version 1.0.0)",
+  "title": "MeetingOne tasks (format_version 2.0.0)",
   "type": "object",
   "required": [
     "format_version",
@@ -9,7 +9,7 @@
   ],
   "properties": {
     "format_version": {
-      "const": "1.0.0"
+      "const": "2.0.0"
     },
     "meeting_id": {
       "type": "string"
@@ -63,7 +63,8 @@
               "string",
               "null"
             ],
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Local date and time YYYY-MM-DDTHH:MM in `timezone`. If the meeting gives a day but no time of day, the time is 23:59. null if no day is known (keep the words in deadline_text)."
           },
           "deadline_text": {
             "type": [
@@ -108,6 +109,10 @@
         "null"
       ],
       "description": "Meeting minutes text (biên bản). Optional."
+    },
+    "timezone": {
+      "type": "string",
+      "description": "IANA time zone of the deadlines (local time). Default Asia/Ho_Chi_Minh."
     }
   }
 }
