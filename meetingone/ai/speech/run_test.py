@@ -159,6 +159,9 @@ def main(argv=None) -> int:
         if dresp is None:
             sys.exit("--text-source diarization needs --diarization model")
         chunks = audio.plan_chunks(dur, dur / 1000 + 1, 0)  # one request (the diarization call)
+        if not dresp.get("segments") and not dresp.get("words"):
+            sys.exit("--text-source diarization: this diarization response contains no text (segments/words are empty); "
+                     "use the default --text-source asr")
         asr, sent = deepinfra.parse_response(dresp), dur
         for seg in asr:
             seg.speaker = None
