@@ -16,6 +16,17 @@ transcription -> diarization -> speaker labelling -> `transcript.json` in the ag
    order and accurate. Segment times therefore come from the diarization turns. Raw responses: `<id>.raw.turns.json`.
 3. Each diarization speaker is named from the voice samples (ECAPA + Hungarian, threshold -> null).
 
+Result on Kịch bản 3 (13:46, 7 speakers, scripted; `eval_gt` vs the script), 2026-11-15:
+
+| Strategy | WER vs script | Speaker acc. by name | Turns correct |
+|---|---|---|---|
+| Transcribe `diarize=true` + our ECAPA labels | 83 % | 41 % | 32 % |
+| Diarization model + Transcribe timestamps (`--text-source asr`) | 83 % | 63 % | 42 % |
+| **Diarization model + transcribe per turn (default)** | **19.6 %** | **100 %** | **100 %** |
+
+WER is approximate: the script is what people were asked to say, not an exact transcript.
+One scripted meeting only; check it on other recordings before relying on it.
+
 The older strategies are kept for comparison: `--text-source asr` (one Transcribe call, matched by its timestamps),
 `--diarization asr|ecapa`.
 
