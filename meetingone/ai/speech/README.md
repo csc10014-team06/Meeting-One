@@ -53,6 +53,15 @@ Use `--reuse-raw` to re-run diarization/labelling from the saved raw API respons
 
 All of these contain real voices/text. `ai/speech/out*/`, `voice_samples/`, `*.16k.wav` and raw responses are git-ignored; keep `--out` and samples inside those paths (or outside the repo).
 
+## Compare with the ground-truth script
+```bash
+python -m ai.speech.eval_gt --pred ai/speech/out/run3/meetingone_demo_004.transcript.json --gt data/scripts/kichban3.ground_truth.tsv
+```
+Ground truth = the script sheet copied as text (`SEG_001 <tab> long_th <tab> "text"`, `PART` rows ignored; usernames map to
+display names). Words are aligned without timestamps. Writes `<id>.eval.md/.json` next to the transcript: approximate WER
+vs the script, speaker accuracy by name (diarization + labelling), accuracy after the best 1:1 mapping (diarization only),
+a confusion matrix and a ✅/❌ per script turn.
+
 ## Tests
 ```bash
 cd meetingone && python -m pytest ai/speech/tests -q
