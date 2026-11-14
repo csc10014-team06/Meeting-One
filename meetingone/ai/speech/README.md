@@ -9,8 +9,8 @@ transcription -> diarization -> speaker labelling -> `transcript.json` in the ag
 
 ## Pipeline
 1. **Convert** the recording to a 16 kHz mono WAV working copy (same ffmpeg settings as `scripts/convert-audio.sh`) inside `--out`. The original is never modified.
-2. **ASR**: DeepInfra OpenAI-compatible endpoint, model `nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B`, `response_format=verbose_json` with segment + word timestamps (falls back to plain `verbose_json` if the model rejects the granularity parameter). Files longer than ~10 min are cut into chunks of `--chunk-s` (default 600 s) sent with `--overlap-s` (5 s) extra audio on each side; each chunk "owns" the segments whose midpoint lies in its own part, so overlaps are not duplicated; times are re-offset to absolute ms. The **raw response of every chunk is saved** as `<id>.raw.chunkNN.json`.
-3. **Diarization (explicit approach)**: the ASR segments act as the VAD. If the API returns a `speaker` per segment, those labels are used. Otherwise each segment is cut into 2 s windows (1 s hop) and embedded with ECAPA. Then:
+2. **ASR + API diarization**: DeepInfra **native** endpoint `POST https://api.deepinfra.com/v1/inference/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B` with multipart `audio`, `diarize=true`, `chunk_level=segment` (`--chunk-level`), `language=vi` (dropped automatically if the API rejects it). It returns `segments[{start,end,speaker,text}]` in seconds, so transcription and diarization come from one call. `--api openai` uses the OpenAI-compatible endpoint instead (timestamps but **no** speakers; the first real run used it by mistake, which is why everything depended on ECAPA clustering). Audio longer than `--chunk-s` (default 1500 s = 25 min, so a 13-20 min meeting is **one request** and the API speaker ids stay consistent) is cut into chunks sent with `--overlap-s` (5 s) extra audio on each side; each chunk "owns" the segments whose midpoint lies in its own part, so overlaps are not duplicated; times are re-offset to absolute ms. The **raw response of every chunk is saved** as `<id>.raw.chunkNN.json`.
+3. **Diarization (explicit approach)**: by default the **API speaker labels** are used (`speaker_0`, `speaker_1`...). If the audio needed several requests, ids are prefixed per chunk (`c1:speaker_0`) because they are not comparable across requests, and are linked with ECAPA (Hungarian on centered centroids, `--link-threshold`). If the API returns no speakers (`--api openai`, `--no-api-diarize`) or with `--mode window`, our own ECAPA diarization runs: the ASR segments act as the VAD, each segment is cut into 2 s windows (1 s hop) and embedded with ECAPA. Then:
    - **Centering** (default on, `--no-center` to disable): the meeting-wide mean embedding is subtracted before clustering. With one microphone/room the shared channel dominates ECAPA and everyone falls into one cluster (seen in the first real run: one 493 s "Long" cluster that matched every member at 0.5-0.8).
    - **`--num-speakers K`** (recommended): over-cluster into 3K groups, fold groups with less than `--min-cluster-s` (15 s) of speech into the nearest big group, then merge the most similar groups until at most K remain. Outlier windows can no longer take a speaker slot.
    - Without `--num-speakers`: agglomerative clustering with `--cluster-threshold` (cosine distance, default 0.8 for centered embeddings) + the same small-cluster folding.
@@ -39,6 +39,7 @@ python -m ai.speech.run_test --audio PATH/meeting.m4a --samples PATH/voice_sampl
 Members: Long, N.Nhật, Truyền, M.Nhật, Hân, Diệu, Vy. A bare "Nhat" is rejected as ambiguous: use `nnhat` / `mnhat` (naming rule). Aim for 20-60 s of clean speech per person.
 
 Recommended first try: `--num-speakers 7`; compare with `--mode window`. The report lists every cluster merge.
+A run saves `<id>.raw.meta.json` (chunk plan, api); `--reuse-raw` reads it so the chunks match the saved raw files.
 Use `--reuse-raw` to re-run diarization/labelling from the saved raw API responses without paying for ASR again.
 
 ## Output files (in `--out`)
@@ -46,6 +47,7 @@ Use `--reuse-raw` to re-run diarization/labelling from the saved raw API respons
 |---|---|
 | `<id>.16k.wav` | working copy of the recording |
 | `<id>.raw.chunkNN.json` | raw DeepInfra response per chunk (check the real shape here) |
+| `<id>.raw.meta.json` | chunk plan + API options of the run that produced the raw files |
 | `<id>.transcript.json` | the result, schema-valid |
 | `<id>.report.md` / `.report.json` | similarity matrix, assignment, talk time per speaker, timings, audio sent and estimated cost |
 
@@ -58,7 +60,7 @@ cd meetingone && python -m pytest ai/speech/tests -q
 Offline: merge, Hungarian + threshold, ms conversion, chunk stitching, schema validation, report, plus an end-to-end glue test with a fake ASR/embedder on synthetic tones (needs ffmpeg). No API key, audio or torch needed.
 
 ## Known limits
-- **The real DeepInfra response shape for the Nemotron model has not been verified** (written without network/API key). The parser expects OpenAI-style `segments[{start,end,text}]` in seconds (or word timestamps) and raises a clear error otherwise; adapt `deepinfra.parse_response` after looking at the raw file. The API's chunk size limit is also unknown: lower `--chunk-s` if it rejects a request.
+- The native response shape is taken from the DeepInfra model page example; `chunk_level=segment` vs `word` and whether `language` is accepted are not verified. Check the raw file of the first native run. The max upload size per request is unknown (a 20 min 16 kHz WAV is ~38 MB): lower `--chunk-s` if a request is rejected.
 - Real ECAPA runs, the real API and thresholds (`--threshold`, `--cluster-threshold`) are **untested** on real Vietnamese meetings; expect to tune them.
 - The default thresholds were chosen on synthetic data only; tune them on real meetings with the report.
 - No separate VAD and no overlap-speech handling: windows are one speaker each; a segment is not split between two speakers (it is flagged as an overlap case). Short back-channel segments (< 2 s) give weak embeddings.

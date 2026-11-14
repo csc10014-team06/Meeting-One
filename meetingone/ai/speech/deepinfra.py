@@ -1,8 +1,10 @@
-"""DeepInfra OpenAI-compatible speech-to-text client + response parser + chunk stitching.
+"""DeepInfra speech-to-text client + response parser + chunk stitching.
 
-The real response shape of the Nemotron model was NOT verified (no network when this was written): the parser accepts the
-OpenAI `verbose_json` shape (segments[] with start/end in SECONDS, optional `speaker`), falls back to word timestamps,
-and otherwise raises with a clear message. The raw response of every chunk is saved so the shape can be inspected.
+Default: the NATIVE endpoint  POST /v1/inference/<model>  (multipart `audio`, `diarize=true`, `chunk_level`), which
+returns segments[{id,start,end,speaker,text}] (seconds) + words[] — i.e. ASR and diarization in one call
+(shape from the DeepInfra model page). Fallback `--api openai`: the OpenAI-compatible /v1/openai/audio/transcriptions
+endpoint, which gives timestamps but NO speaker labels (then ECAPA clustering is used).
+The raw response of every chunk is saved so the real shape can be inspected.
 """
 from __future__ import annotations
 
@@ -17,6 +19,7 @@ import numpy as np
 from .audio import SR, Chunk, slice_ms, write_wav
 
 URL = "https://api.deepinfra.com/v1/openai/audio/transcriptions"
+NATIVE_URL = "https://api.deepinfra.com/v1/inference/{model}"
 MODEL = "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B"
 
 
@@ -73,28 +76,21 @@ def stitch(per_chunk: list[tuple[Chunk, list[AsrSegment]]]) -> list[AsrSegment]:
         for s in segs:
             a, b = s.start_ms + ch.start_ms, s.end_ms + ch.start_ms
             if ch.core_start_ms <= (a + b) / 2 < ch.core_end_ms or (len(per_chunk) == 1):
-                out.append(AsrSegment(a, max(a, b), s.text, s.speaker))
+                spk = s.speaker
+                if spk is not None and len(per_chunk) > 1:  # API speaker ids are only valid inside one request
+                    spk = f"c{ch.index}:{spk}"
+                out.append(AsrSegment(a, max(a, b), s.text, spk))
     return sorted(out, key=lambda s: (s.start_ms, s.end_ms))
 
 
-def transcribe_chunk(wav: np.ndarray, api_key: str, model: str = MODEL, language: str = "vi",
-                     url: str = URL, retries: int = 3) -> dict:
+def _post(url: str, api_key: str, forms: list[dict], file_field: str, wav_bytes: bytes, retries: int) -> dict:
     import requests
 
-    buf = io.BytesIO()
-    write_wav(buf, wav)
-    if buf.getbuffer().nbytes <= 44:  # WAV header only
-        raise ValueError("audio chunk is empty")
-    attempts = [
-        {"model": model, "language": language, "response_format": "verbose_json",
-         "timestamp_granularities[]": ["segment", "word"]},
-        {"model": model, "language": language, "response_format": "verbose_json"},  # if the model rejects granularities
-    ]
     last = ""
-    for form in attempts:
+    for form in forms:
         for n in range(retries):
             r = requests.post(url, headers={"Authorization": f"bearer {api_key}"}, data=form,
-                              files={"file": ("chunk.wav", buf.getvalue(), "audio/wav")}, timeout=600)
+                              files={file_field: ("chunk.wav", wav_bytes, "audio/wav")}, timeout=900)
             if r.status_code == 200:
                 return r.json()
             last = f"HTTP {r.status_code}: {r.text[:500]}"
@@ -103,6 +99,24 @@ def transcribe_chunk(wav: np.ndarray, api_key: str, model: str = MODEL, language
                 continue
             break  # 4xx: try the next (simpler) form
     raise RuntimeError(f"DeepInfra request failed: {last}")
+
+
+def transcribe_chunk(wav: np.ndarray, api_key: str, model: str = MODEL, language: str = "vi", api: str = "native",
+                     diarize: bool = True, chunk_level: str = "segment", retries: int = 3) -> dict:
+    buf = io.BytesIO()
+    write_wav(buf, wav)
+    if buf.getbuffer().nbytes <= 44:  # WAV header only
+        raise ValueError("audio chunk is empty")
+    if api == "native":
+        base = {"diarize": "true" if diarize else "false", "chunk_level": chunk_level}
+        forms = [{**base, "language": language}, base]  # retry without `language` if the model rejects it
+        return _post(NATIVE_URL.format(model=model), api_key, forms, "audio", buf.getvalue(), retries)
+    forms = [
+        {"model": model, "language": language, "response_format": "verbose_json",
+         "timestamp_granularities[]": ["segment", "word"]},
+        {"model": model, "language": language, "response_format": "verbose_json"},
+    ]
+    return _post(URL, api_key, forms, "file", buf.getvalue(), retries)
 
 
 def transcribe(wav: np.ndarray, chunks: list[Chunk], api_key: str, raw_dir: Path, meeting_id: str, **kw):

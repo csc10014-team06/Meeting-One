@@ -62,7 +62,16 @@ def main(argv=None) -> int:
                     help="anonymous clusters with less speech than this are merged into the nearest bigger one")
     ap.add_argument("--window-threshold", type=float, default=0.30, help="window mode: min similarity to a member")
     ap.add_argument("--window-margin", type=float, default=0.05, help="window mode: best must beat 2nd best by this")
-    ap.add_argument("--chunk-s", type=float, default=600)
+    ap.add_argument("--api", choices=["native", "openai"], default="native",
+                    help="native: /v1/inference/<model> with diarize=true (speaker labels from the API). "
+                         "openai: OpenAI-compatible endpoint, no speaker labels -> ECAPA clustering")
+    ap.add_argument("--no-api-diarize", action="store_true", help="native API without diarize=true (use ECAPA clustering)")
+    ap.add_argument("--chunk-level", default="segment", help="native API chunk_level (segment or word)")
+    ap.add_argument("--link-threshold", type=float, default=0.3,
+                    help="several requests: min similarity (centered ECAPA) to link API speakers across chunks")
+    ap.add_argument("--chunk-s", type=float, default=1500,
+                    help="max audio per request in seconds (default 25 min: a 13-20 min meeting is one request, so API "
+                         "speaker ids stay consistent; lower it if the API rejects the size)")
     ap.add_argument("--overlap-s", type=float, default=5)
     ap.add_argument("--price-per-min", type=float, default=None, help="USD per audio minute (or env DEEPINFRA_PRICE_PER_MIN)")
     ap.add_argument("--model", default=deepinfra.MODEL)
@@ -94,12 +103,25 @@ def main(argv=None) -> int:
     dur = int(len(wav) / audio.SR * 1000)
     tick("convert_audio")
 
+    meta_path = out / f"{mid}.raw.meta.json"
+    if a.reuse_raw and meta_path.exists():  # use the chunk plan of the run that produced the raw files
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        a.chunk_s, a.overlap_s = meta["chunk_s"], meta["overlap_s"]
     chunks = audio.plan_chunks(dur, a.chunk_s, a.overlap_s)
     if a.reuse_raw:
+        n_raw = len(list(out.glob(f"{mid}.raw.chunk*.json")))
+        if n_raw != len(chunks):
+            sys.exit(f"--reuse-raw: found {n_raw} raw files but the chunk plan has {len(chunks)} chunks; "
+                     f"pass the --chunk-s used for that run (older runs used 600)")
         per = [(c, deepinfra.parse_response(json.loads((out / f"{mid}.raw.chunk{c.index:02d}.json").read_text(encoding="utf-8")))) for c in chunks]
         asr, sent = deepinfra.stitch(per), sum(c.end_ms - c.start_ms for c in chunks)
     else:
-        asr, sent = deepinfra.transcribe(wav, chunks, key, out, mid, model=a.model, language=a.language)
+        for old in out.glob(f"{mid}.raw.chunk*.json"):  # do not mix raw files of an earlier run
+            old.unlink()
+        asr, sent = deepinfra.transcribe(wav, chunks, key, out, mid, model=a.model, language=a.language, api=a.api,
+                                         diarize=not a.no_api_diarize, chunk_level=a.chunk_level)
+        meta_path.write_text(json.dumps({"chunk_s": a.chunk_s, "overlap_s": a.overlap_s, "api": a.api,
+                                         "diarize": not a.no_api_diarize, "model": a.model}, indent=2), encoding="utf-8")
     if not asr:
         sys.exit("ASR returned no segments")
     tick("asr")
@@ -118,10 +140,15 @@ def main(argv=None) -> int:
     cemb = wemb if a.no_center else diarize.center(wemb)
     merges: list[dict] = []
     preset: dict[int, labeling.Assignment] = {}  # window mode: clusters already named from the windows
-    if all(s.speaker is not None for s in asr):  # API gave speaker labels: use them
-        uniq = sorted({s.speaker for s in asr})
-        labels = np.array([uniq.index(asr[i].speaker) for i, _, _ in wins])
-        method = "api_speaker_labels"
+    if a.mode == "cluster" and all(s.speaker is not None for s in asr):  # API gave speaker labels: use them
+        win_lab = [asr[i].speaker for i, _, _ in wins]
+        if len(chunks) > 1:
+            labels = diarize.link_chunk_speakers(win_lab, cemb, a.link_threshold)
+            method = "api_speaker_labels+ecapa_chunk_linking"
+        else:
+            uniq = sorted(set(win_lab))
+            labels = np.array([uniq.index(x) for x in win_lab])
+            method = "api_speaker_labels"
     elif a.mode == "cluster":
         if a.num_speakers:
             labels, merges = diarize.cluster_to_k(cemb, a.num_speakers, min_windows)
@@ -175,7 +202,7 @@ def main(argv=None) -> int:
              for n, m in enumerate(merged, 1) if m.overlap_note]
     params = {"diarization": method, "threshold": a.threshold, "cluster_threshold": a.cluster_threshold,
               "num_speakers": a.num_speakers, "chunks": len(chunks), "chunk_s": a.chunk_s, "overlap_s": a.overlap_s,
-              "model": a.model, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
+              "model": a.model, "api": a.api, "api_diarize": not a.no_api_diarize, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
               "min_cluster_s": a.min_cluster_s, "window_threshold": a.window_threshold, "window_margin": a.window_margin,
               "n_windows": len(wins), "small_cluster_merges": merges}
     rep = report.build(doc, sim, names, ids, assignments, T, sent, price, notes, params)

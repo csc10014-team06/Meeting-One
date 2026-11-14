@@ -231,3 +231,64 @@ def test_assign_windows_threshold_and_margin():
     wins = np.stack([mem[0], mem[1] + 0.05 * np.eye(8)[7], 0.7 * mem[0] + 0.7 * mem[1], np.eye(8)[6]])
     wa = labeling.assign_windows(wins, mem, threshold=0.3, margin=0.05)
     assert wa.labels.tolist() == [0, 1, -1, -1]  # 3rd: tie between two members, 4th: matches nobody
+
+
+# ---- native DeepInfra API (diarize=true) ----
+NATIVE_EXAMPLE = {  # shape from the DeepInfra model page (API tab)
+    "text": "", "language": "en", "input_length_ms": 0,
+    "segments": [{"end": 1.0, "id": 0, "speaker": "speaker_0", "start": 0.0, "text": "Hello"},
+                 {"end": 5.0, "id": 1, "speaker": "speaker_1", "start": 4.0, "text": "World"}],
+    "words": [{"end": 1.0, "speaker": "speaker_0", "start": 0.0, "word": "Hello"}],
+}
+
+
+def test_parse_native_response_keeps_speakers():
+    segs = deepinfra.parse_response(NATIVE_EXAMPLE)
+    assert segs == [AsrSegment(0, 1000, "Hello", "speaker_0"), AsrSegment(4000, 5000, "World", "speaker_1")]
+
+
+def test_stitch_prefixes_speaker_ids_per_chunk():
+    ch = plan_chunks(1_200_000, 600, 5)
+    out = deepinfra.stitch([(ch[0], [AsrSegment(0, 1000, "a", "speaker_0")]),
+                            (ch[1], [AsrSegment(10_000, 11_000, "b", "speaker_0")])])
+    assert [s.speaker for s in out] == ["c0:speaker_0", "c1:speaker_0"]
+    single = deepinfra.stitch([(plan_chunks(60_000)[0], [AsrSegment(0, 1000, "a", "speaker_0")])])
+    assert single[0].speaker == "speaker_0"
+
+
+def test_native_request_form(monkeypatch):
+    import sys
+    import types
+
+    calls = []
+
+    class R:
+        def __init__(self, code, body):
+            self.status_code, self._b, self.text = code, body, json.dumps(body)
+
+        def json(self):
+            return self._b
+
+    def post(url, headers, data, files, timeout):
+        calls.append((url, dict(data), list(files)))
+        return R(422, {"detail": "language not supported"}) if "language" in data else R(200, NATIVE_EXAMPLE)
+
+    monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post))
+    resp = deepinfra.transcribe_chunk(np.ones(16000, dtype=np.float32) * 0.1, "k")
+    assert resp == NATIVE_EXAMPLE
+    assert calls[0][0] == "https://api.deepinfra.com/v1/inference/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B"
+    assert calls[0][1]["diarize"] == "true" and calls[0][2] == ["audio"]
+    assert "language" not in calls[1][1]  # retried without language after the 4xx
+
+
+def test_link_chunk_speakers_across_requests():
+    rng = np.random.default_rng(5)
+    a, b = rng.normal(size=16), rng.normal(size=16)
+    noisy = lambda v: v + 0.1 * rng.normal(size=16)
+    # chunk 0: speaker_0 = A, speaker_1 = B ; chunk 1: ids swapped (speaker_0 = B) + a new person C
+    c = rng.normal(size=16)
+    labs = ["c0:speaker_0"] * 5 + ["c0:speaker_1"] * 5 + ["c1:speaker_0"] * 5 + ["c1:speaker_1"] * 5 + ["c1:speaker_2"] * 5
+    emb = np.stack([noisy(a) for _ in range(5)] + [noisy(b) for _ in range(5)] + [noisy(b) for _ in range(5)]
+                   + [noisy(a) for _ in range(5)] + [noisy(c) for _ in range(5)])
+    g = diarize.link_chunk_speakers(labs, emb, threshold=0.5)
+    assert g[0] == g[15] and g[5] == g[10] and g[0] != g[5] and len(set(g[20:])) == 1 and g[20] not in (g[0], g[5])

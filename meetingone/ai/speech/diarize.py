@@ -103,3 +103,37 @@ def cluster_to_k(emb: np.ndarray, k: int, min_windows: int, over: int = 3) -> tu
                        "similarity": round(float(cent[small] @ cent[big]), 3), "why": "reduce_to_k"})
         labels[labels == small] = big
     return labels, merges
+
+
+def link_chunk_speakers(win_labels: list[str], emb: np.ndarray, threshold: float = 0.3) -> np.ndarray:
+    """API speaker labels look like 'c0:speaker_0', 'c1:speaker_0' when the audio was sent in several requests; ids are
+    NOT comparable across requests. Link them with ECAPA: chunk by chunk, Hungarian-match each chunk's speakers to the
+    global speakers seen so far by centroid similarity; a match below `threshold` becomes a new global speaker."""
+    from scipy.optimize import linear_sum_assignment
+
+    labs = np.array(win_labels)
+    by_chunk: dict[str, list[str]] = {}
+    for l in dict.fromkeys(win_labels):
+        by_chunk.setdefault(l.split(":", 1)[0] if ":" in l else "c0", []).append(l)
+    cent = lambda sel: l2norm(l2norm(emb[sel]).mean(axis=0))
+    glob: list[np.ndarray] = []  # global centroids
+    gsel: list[np.ndarray] = []
+    to_global: dict[str, int] = {}
+    for _, local in sorted(by_chunk.items(), key=lambda kv: int(kv[0][1:]) if kv[0][1:].isdigit() else 0):
+        lc = [cent(labs == l) for l in local]
+        if glob:
+            sim = np.stack(lc) @ np.stack(glob).T
+            rows, cols = linear_sum_assignment(-sim)
+            for r, c in zip(rows, cols):
+                if sim[r, c] >= threshold:
+                    to_global[local[r]] = int(c)
+        for i, l in enumerate(local):
+            if l not in to_global:
+                to_global[l] = len(glob)
+                glob.append(lc[i])
+                gsel.append(labs == l)
+            else:
+                g = to_global[l]
+                gsel[g] = gsel[g] | (labs == l)
+                glob[g] = cent(gsel[g])
+    return np.array([to_global[l] for l in win_labels], dtype=int)
