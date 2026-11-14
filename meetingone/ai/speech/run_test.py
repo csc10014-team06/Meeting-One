@@ -65,6 +65,10 @@ def main(argv=None) -> int:
     ap.add_argument("--api", choices=["native", "openai"], default="native",
                     help="native: /v1/inference/<model> with diarize=true (speaker labels from the API). "
                          "openai: OpenAI-compatible endpoint, no speaker labels -> ECAPA clustering")
+    ap.add_argument("--diarization", choices=["model", "asr", "ecapa"], default="model",
+                    help="model (default): dedicated nvidia/Nemotron-3-Diarization call, merged with the ASR words by time. "
+                         "asr: speaker labels of the transcription model's diarize=true. ecapa: our own ECAPA clustering")
+    ap.add_argument("--diar-model", default=None, help="diarization model (default nvidia/Nemotron-3-Diarization)")
     ap.add_argument("--no-api-diarize", action="store_true", help="do not use API speaker labels (request without diarize=true, and ignore them in --reuse-raw files): ECAPA clustering")
     ap.add_argument("--chunk-level", default="segment", help="native API chunk_level (segment or word)")
     ap.add_argument("--link-threshold", type=float, default=0.3,
@@ -119,22 +123,43 @@ def main(argv=None) -> int:
         for old in out.glob(f"{mid}.raw.chunk*.json"):  # do not mix raw files of an earlier run
             old.unlink()
         asr, sent = deepinfra.transcribe(wav, chunks, key, out, mid, model=a.model, language=a.language, api=a.api,
-                                         diarize=not a.no_api_diarize, chunk_level=a.chunk_level)
+                                         diarize=a.diarization == "asr", chunk_level=a.chunk_level)
         meta_path.write_text(json.dumps({"chunk_s": a.chunk_s, "overlap_s": a.overlap_s, "api": a.api,
-                                         "diarize": not a.no_api_diarize, "model": a.model}, indent=2), encoding="utf-8")
+                                         "diarize": a.diarization == "asr", "model": a.model}, indent=2), encoding="utf-8")
     if not asr:
         sys.exit("ASR returned no segments")
-    if a.no_api_diarize:  # also ignore speaker labels already present in reused raw files
+    if a.no_api_diarize:
+        a.diarization = "ecapa"
+    if a.diarization != "asr":  # ignore ASR speaker labels (also those in reused raw files)
         for seg in asr:
             seg.speaker = None
+    raw_files = sorted(out.glob(f"{mid}.raw.chunk*.json"))
+    words = deepinfra.stitch_words([(c, deepinfra.parse_words(json.loads(f.read_text(encoding="utf-8"))))
+                                    for c, f in zip(chunks, raw_files)])
     tick("asr")
+
+    diar_turns = None
+    if a.diarization == "model" and a.mode == "cluster":
+        diar_raw = out / f"{mid}.raw.diarization.json"
+        if a.reuse_raw and diar_raw.exists():
+            dresp = json.loads(diar_raw.read_text(encoding="utf-8"))
+        else:
+            if not key:
+                sys.exit("DEEPINFRA_API_KEY is needed for the diarization call (no saved raw.diarization.json)")
+            dresp = deepinfra.diarize_audio(wav, key, a.diar_model or deepinfra.DIAR_MODEL)
+            diar_raw.write_text(json.dumps(dresp, ensure_ascii=False, indent=2), encoding="utf-8")
+        diar_turns = deepinfra.parse_diarization(dresp)
+        if not diar_turns:
+            sys.exit("diarization returned no turns")
+        tick("diarization_api")
 
     from .embeddings import EcapaEmbedder
     emb = EcapaEmbedder()
     names, mcent = member_centroids(emb, sample_map)
     tick("member_embeddings")
 
-    spans = [(s.start_ms, s.end_ms) for s in asr]
+    # embedding windows: inside the diarization turns (model mode) or inside the ASR segments (others)
+    spans = [(t0_, t1_) for t0_, t1_, _ in diar_turns] if diar_turns else [(s.start_ms, s.end_ms) for s in asr]
     wins = diarize.make_windows(spans)
     wemb = emb.embed([audio.slice_ms(wav, b, c) for _, b, c in wins])
     tick("meeting_embeddings")
@@ -143,7 +168,11 @@ def main(argv=None) -> int:
     cemb = wemb if a.no_center else diarize.center(wemb)
     merges: list[dict] = []
     preset: dict[int, labeling.Assignment] = {}  # window mode: clusters already named from the windows
-    if a.mode == "cluster" and all(s.speaker is not None for s in asr):  # API gave speaker labels: use them
+    if diar_turns:  # dedicated diarization model: each window takes the label of its turn
+        uniq = list(dict.fromkeys(spk for _, _, spk in diar_turns))
+        labels = np.array([uniq.index(diar_turns[i][2]) for i, _, _ in wins])
+        method = "diarization_model:" + (a.diar_model or deepinfra.DIAR_MODEL)
+    elif a.mode == "cluster" and a.diarization == "asr" and all(s.speaker is not None for s in asr):
         win_lab = [asr[i].speaker for i, _, _ in wins]
         if len(chunks) > 1:
             labels = diarize.link_chunk_speakers(win_lab, cemb, a.link_threshold)
@@ -182,7 +211,11 @@ def main(argv=None) -> int:
     for x in labels.tolist():
         remap.setdefault(x, len(remap))
     labels = np.array([remap[x] for x in labels.tolist()], dtype=int)
-    turns = diarize.windows_to_turns(wins, labels, spans)
+    if diar_turns:
+        turns = [diarize.Turn(t0_, t1_, remap[uniq.index(spk)]) for t0_, t1_, spk in diar_turns
+                 if uniq.index(spk) in remap]
+    else:
+        turns = diarize.windows_to_turns(wins, labels, spans)
     tick("diarize")
 
     k = int(labels.max()) + 1
@@ -194,7 +227,12 @@ def main(argv=None) -> int:
     else:
         assignments = labeling.assign(sim, names, a.threshold)
     cname = {x.cluster: x.member for x in assignments}
-    merged = merge.merge(asr, turns)
+    if words and a.diarization != "asr":  # split ASR text at speaker changes using word timestamps
+        merged = merge.merge_words(words, turns, segments=asr)
+        merge_level = "word"
+    else:
+        merged = merge.merge(asr, turns)
+        merge_level = "segment"
     doc, ids = transcript.build(merged, cname, meeting_id=mid, meeting_date=a.meeting_date,
                                 file_name=src.name, duration_ms=dur)
     transcript.validate(doc)  # fails loudly
@@ -205,7 +243,7 @@ def main(argv=None) -> int:
              for n, m in enumerate(merged, 1) if m.overlap_note]
     params = {"diarization": method, "threshold": a.threshold, "cluster_threshold": a.cluster_threshold,
               "num_speakers": a.num_speakers, "chunks": len(chunks), "chunk_s": a.chunk_s, "overlap_s": a.overlap_s,
-              "model": a.model, "api": a.api, "api_diarize": not a.no_api_diarize, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
+              "model": a.model, "api": a.api, "merge_level": merge_level, "n_words": len(words), "api_diarize": not a.no_api_diarize, "n_clusters": k, "mode": a.mode, "centered": not a.no_center,
               "min_cluster_s": a.min_cluster_s, "window_threshold": a.window_threshold, "window_margin": a.window_margin,
               "n_windows": len(wins), "small_cluster_merges": merges}
     rep = report.build(doc, sim, names, ids, assignments, T, sent, price, notes, params)

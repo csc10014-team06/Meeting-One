@@ -129,3 +129,75 @@ def transcribe(wav: np.ndarray, chunks: list[Chunk], api_key: str, raw_dir: Path
         per_chunk.append((ch, parse_response(resp)))
         sent_ms += ch.end_ms - ch.start_ms
     return stitch(per_chunk), sent_ms
+
+
+# ---------------- dedicated diarization model (nvidia/Nemotron-3-Diarization) ----------------
+DIAR_MODEL = "nvidia/Nemotron-3-Diarization"
+
+
+def diarize_audio(wav: np.ndarray, api_key: str, model: str = DIAR_MODEL, retries: int = 3) -> dict:
+    """One request for the whole meeting, so speaker ids are consistent over the whole file."""
+    buf = io.BytesIO()
+    write_wav(buf, wav)
+    if buf.getbuffer().nbytes <= 44:
+        raise ValueError("audio is empty")
+    return _post(NATIVE_URL.format(model=model), api_key, [{}], "audio", buf.getvalue(), retries)
+
+
+def _items_with_times(obj):
+    """Find the list of {start,end,speaker} items wherever it is in the response."""
+    if isinstance(obj, list) and obj and isinstance(obj[0], dict) and "start" in obj[0] and "end" in obj[0]:
+        return obj
+    if isinstance(obj, dict):
+        for k in ("segments", "diarization", "turns", "speakers", "output", "results", "result"):
+            if k in obj:
+                found = _items_with_times(obj[k])
+                if found:
+                    return found
+        if obj and all(isinstance(v, list) for v in obj.values()):  # {"speaker_0": [{start,end}, ...], ...}
+            out = []
+            for spk, lst in obj.items():
+                out += [{**x, "speaker": x.get("speaker", spk)} for x in lst if isinstance(x, dict)]
+            return out if out and "start" in out[0] else None
+    return None
+
+
+def parse_diarization(resp: dict) -> list[tuple[int, int, str]]:
+    """-> sorted [(start_ms, end_ms, speaker_label)]. Times are seconds in the demo output."""
+    items = _items_with_times(resp)
+    if not items:
+        raise AsrFormatError(f"diarization response has no list of {{start,end,speaker}}; keys={sorted(resp)}. "
+                             "Inspect <id>.raw.diarization.json and adapt deepinfra.parse_diarization.")
+    out = []
+    for x in items:
+        spk = x.get("speaker", x.get("label", x.get("speaker_id")))
+        a, b = (int(x["start_ms"]), int(x["end_ms"])) if "start_ms" in x else (_ms(x["start"]), _ms(x["end"]))
+        if spk is not None and b > a:
+            out.append((a, b, str(spk)))
+    return sorted(out)
+
+
+@dataclass
+class AsrWord:
+    start_ms: int
+    end_ms: int
+    text: str
+
+
+def parse_words(resp: dict) -> list[AsrWord]:
+    out = []
+    for w in resp.get("words") or []:
+        t = (w.get("word") or w.get("text") or "").strip()
+        if t and "start" in w and "end" in w:
+            out.append(AsrWord(_ms(w["start"]), _ms(w["end"]), t))
+    return out
+
+
+def stitch_words(per_chunk: list[tuple[Chunk, list[AsrWord]]]) -> list[AsrWord]:
+    out = []
+    for ch, ws in per_chunk:
+        for w in ws:
+            a, b = w.start_ms + ch.start_ms, w.end_ms + ch.start_ms
+            if ch.core_start_ms <= (a + b) / 2 < ch.core_end_ms or len(per_chunk) == 1:
+                out.append(AsrWord(a, max(a, b), w.text))
+    return sorted(out, key=lambda w: (w.start_ms, w.end_ms))

@@ -292,3 +292,27 @@ def test_link_chunk_speakers_across_requests():
                    + [noisy(a) for _ in range(5)] + [noisy(c) for _ in range(5)])
     g = diarize.link_chunk_speakers(labs, emb, threshold=0.5)
     assert g[0] == g[15] and g[5] == g[10] and g[0] != g[5] and len(set(g[20:])) == 1 and g[20] not in (g[0], g[5])
+
+
+# ---- dedicated diarization model ----
+def test_parse_diarization_shapes():
+    a = deepinfra.parse_diarization({"segments": [{"speaker": "speaker_1", "start": 19.36, "end": 30.61},
+                                                  {"speaker": "speaker_0", "start": 1.05, "end": 18.27}]})
+    assert a == [(1050, 18270, "speaker_0"), (19360, 30610, "speaker_1")]
+    b = deepinfra.parse_diarization({"speakers": {"speaker_0": [{"start": 0, "end": 1}], "speaker_1": [{"start": 2, "end": 3}]}})
+    assert [x[2] for x in b] == ["speaker_0", "speaker_1"]
+    with pytest.raises(deepinfra.AsrFormatError):
+        deepinfra.parse_diarization({"foo": 1})
+
+
+def test_merge_words_splits_at_speaker_change_and_segment_boundary():
+    W = deepinfra.AsrWord
+    words = [W(0, 500, "a"), W(600, 1000, "b"), W(1100, 1500, "c"), W(2600, 3000, "d"), W(3100, 3500, "e")]
+    turns = [Turn(0, 1050, 0), Turn(1050, 4000, 1)]
+    assert [(x.text, x.cluster) for x in merge.merge_words(words, turns)] == [("a b", 0), ("c d e", 1)]
+    # a pause longer than max_gap_ms starts a new segment
+    assert [x.text for x in merge.merge_words(words, turns, max_gap_ms=1000)] == ["a b", "c", "d e"]
+    # an ASR segment boundary also starts a new segment (keeps sentence-sized segments)
+    segs = [AsrSegment(0, 1500, "a b c"), AsrSegment(2600, 3500, "d e")]
+    m = merge.merge_words(words, turns, segments=segs)
+    assert [(x.text, x.cluster, x.start_ms, x.end_ms) for x in m] == [("a b", 0, 0, 1000), ("c", 1, 1100, 1500), ("d e", 1, 2600, 3500)]

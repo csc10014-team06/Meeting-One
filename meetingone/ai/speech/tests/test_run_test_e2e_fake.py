@@ -42,7 +42,7 @@ def test_end_to_end(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
     assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "synthetic",
-                          "--price-per-min", "0.01", "--min-cluster-s", "1"]) == 0
+                          "--price-per-min", "0.01", "--min-cluster-s", "1", "--diarization", "ecapa"]) == 0
     doc = json.loads((out / "synthetic.transcript.json").read_text(encoding="utf-8"))
     names = {s["speaker_id"]: s["display_name"] for s in doc["speakers"]}
     assert [names[s["speaker_id"]] for s in doc["segments"]] == ["Long", "Vy", None]
@@ -65,7 +65,7 @@ def test_end_to_end_modes(tmp_path, monkeypatch, extra):
     monkeypatch.setenv("DEEPINFRA_API_KEY", "dummy")
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
-    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s", *extra]) == 0
+    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s", "--diarization", "ecapa", *extra]) == 0
     doc = json.loads((out / "s.transcript.json").read_text(encoding="utf-8"))
     names = {s["speaker_id"]: s["display_name"] for s in doc["speakers"]}
     assert [names[s["speaker_id"]] for s in doc["segments"]] == ["Long", "Vy", None]
@@ -85,9 +85,54 @@ def test_end_to_end_with_api_speaker_labels(tmp_path, monkeypatch):
     monkeypatch.setenv("DEEPINFRA_API_KEY", "dummy")
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
-    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s"]) == 0
+    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s",
+                          "--diarization", "asr"]) == 0
     doc = json.loads((out / "s.transcript.json").read_text(encoding="utf-8"))
     names = {s["speaker_id"]: s["display_name"] for s in doc["speakers"]}
     assert [names[s["speaker_id"]] for s in doc["segments"]] == ["Long", "Vy", None]
     rep = json.loads((out / "s.report.json").read_text(encoding="utf-8"))
     assert rep["params"]["diarization"] == "api_speaker_labels"
+
+
+def test_end_to_end_with_diarization_model_splits_mixed_segment(tmp_path, monkeypatch):
+    """Default path: ASR (text + word times, no speakers) + dedicated diarization model, merged word by word.
+    One ASR segment spans Long and Vy: it must be split into two segments."""
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    audio.write_wav(samples / "long_01.wav", tone(200, 4))
+    audio.write_wav(samples / "vy_01.wav", tone(400, 4))
+    meeting = tmp_path / "m.wav"
+    audio.write_wav(meeting, np.concatenate([tone(200, 6), tone(400, 6), tone(300, 6)]))
+    monkeypatch.setattr(embeddings, "EcapaEmbedder", FakeEmbedder)
+    raw = {"text": "", "segments": [{"start": 0.0, "end": 11.5, "text": "xin chào mọi người ừ chào"},
+                                    {"start": 12.2, "end": 17.5, "text": "ba bốn"}],
+           "words": [{"word": w, "start": a, "end": b} for w, a, b in
+                     [("xin", 0.2, 1.0), ("chào", 1.1, 2.0), ("mọi", 2.1, 3.0), ("người", 3.1, 5.5),
+                      ("ừ", 6.3, 7.0), ("chào", 7.1, 11.5), ("ba", 12.2, 14.0), ("bốn", 14.1, 17.5)]]}
+
+    def fake_transcribe(wav, chunks, key, raw_dir, mid, **kw):
+        assert kw["diarize"] is False  # ASR is not asked to diarize in this mode
+        (raw_dir / f"{mid}.raw.chunk00.json").write_text(json.dumps(raw), encoding="utf-8")
+        return deepinfra.stitch([(chunks[0], deepinfra.parse_response(raw))]), 18_000
+
+    diar = {"segments": [{"speaker": "speaker_0", "start": 0.0, "end": 6.0},
+                         {"speaker": "speaker_1", "start": 6.0, "end": 12.0},
+                         {"speaker": "speaker_2", "start": 12.0, "end": 18.0}]}
+    monkeypatch.setattr(deepinfra, "transcribe", fake_transcribe)
+    monkeypatch.setattr(deepinfra, "diarize_audio", lambda wav, key, model: diar)
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "dummy")
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s"]) == 0
+    doc = json.loads((out / "s.transcript.json").read_text(encoding="utf-8"))
+    names = {s["speaker_id"]: s["display_name"] for s in doc["speakers"]}
+    assert [(names[s["speaker_id"]], s["text"]) for s in doc["segments"]] == [
+        ("Long", "xin chào mọi người"), ("Vy", "ừ chào"), (None, "ba bốn")]
+    assert (out / "s.raw.diarization.json").exists()
+    rep = json.loads((out / "s.report.json").read_text(encoding="utf-8"))
+    assert rep["params"]["diarization"].startswith("diarization_model") and rep["params"]["merge_level"] == "word"
+    # --reuse-raw re-uses both raw files, no API call
+    monkeypatch.setattr(deepinfra, "diarize_audio", lambda *a, **k: pytest.fail("API called"))
+    monkeypatch.delenv("DEEPINFRA_API_KEY")
+    assert run_test.main(["--audio", str(meeting), "--samples", str(samples), "--out", str(out), "--meeting-id", "s",
+                          "--reuse-raw"]) == 0
