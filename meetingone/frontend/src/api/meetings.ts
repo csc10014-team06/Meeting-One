@@ -94,6 +94,20 @@ export function useDeleteMeeting(id: string) {
   });
 }
 
+/** Host edits the text of one segment (before confirm). 409 + details.task_ids when an evidence quote would break. */
+export function useUpdateSegment(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ segmentId, text }: { segmentId: string; text: string }) =>
+      api<Transcript["segments"][number]>(`/meetings/${id}/segments/${segmentId}`, { method: "PATCH", json: { text } }),
+    onSuccess: (seg) => {
+      qc.setQueryData<Transcript>(keys.transcript(id), (tr) =>
+        tr ? { ...tr, segments: tr.segments.map((g) => (g.segment_id === seg.segment_id ? { ...g, text: seg.text } : g)) } : tr);
+      qc.invalidateQueries({ queryKey: keys.tasks(id) });
+    },
+  });
+}
+
 export function uploadMeeting(form: FormData, onProgress: (f: number) => void) {
   return uploadWithProgress<Meeting>("/meetings", form, onProgress);
 }

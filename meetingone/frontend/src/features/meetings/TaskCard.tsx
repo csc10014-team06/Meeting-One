@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Task } from "@/api/types";
+import type { Evidence, Task } from "@/api/types";
 import { fmtDeadline } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Avatar, Card, Pill } from "@/ui";
@@ -8,7 +8,10 @@ import { t } from "@/strings.vi";
 export const reviewTone = { draft: "warning", approved: "success", rejected: "neutral" } as const;
 
 /** One task (prototype .tcard): title, assignee, deadline, evidence chips that play the moment it was said. */
-export function TaskCard({ meetingId, task, speakerName, actions }: { meetingId: string; task: Task; speakerName: (sid?: string | null) => string | null; actions?: ReactNode }) {
+export function TaskCard({ meetingId, task, speakerName, actions, onShowInTranscript }: {
+  meetingId: string; task: Task; speakerName: (sid?: string | null) => string | null; actions?: ReactNode;
+  onShowInTranscript?: (ev: Evidence) => void;
+}) {
   const who = task.assignee.display_name;
   return (
     <Card className={`tcard ${who ? "" : "warn"}`}>
@@ -26,7 +29,14 @@ export function TaskCard({ meetingId, task, speakerName, actions }: { meetingId:
       {task.deadline_text && <span className="hint">“{task.deadline_text}”</span>}
       <div className="flex flex-col gap-2">
         {task.evidence.map((e) => (
-          <EvidenceChip key={e.segment_id + e.quote} meetingId={meetingId} ev={e} speaker={speakerName(e.speaker_id)} />
+          <div key={e.segment_id + e.quote} className="flex flex-col gap-1">
+            <EvidenceChip meetingId={meetingId} ev={e} speaker={speakerName(e.speaker_id)} />
+            {onShowInTranscript && (
+              <button type="button" className="link-btn" style={{ alignSelf: "flex-start", fontSize: 12 }} onClick={() => onShowInTranscript(e)}>
+                {t.meeting.goTranscript} →
+              </button>
+            )}
+          </div>
         ))}
       </div>
       {actions && <div className="actions">{actions}</div>}

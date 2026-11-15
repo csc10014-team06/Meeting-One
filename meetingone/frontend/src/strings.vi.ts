@@ -169,6 +169,10 @@ export const t = {
     delete: "Xóa cuộc họp",
     deleteConfirm: "Xóa cuộc họp này cùng file ghi âm và mọi việc? Không thể hoàn tác.",
     deleted: "Đã xóa cuộc họp",
+    editLine: "Sửa câu",
+    editHint: "Chủ trì có thể sửa chữ trước khi xác nhận.",
+    editBlocked: "Không sửa được: câu mới không còn chứa trích dẫn làm bằng chứng của việc",
+    goTranscript: "Xem trong bản ghi",
   },
   tasks: {
     draft: "Bản nháp",
