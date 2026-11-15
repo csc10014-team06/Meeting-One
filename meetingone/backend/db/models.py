@@ -94,6 +94,7 @@ class Meeting(Base):
     finished_at: Mapped[str | None] = mapped_column(String)
 
     host: Mapped[User | None] = relationship(lazy="joined")
+    project: Mapped["Project | None"] = relationship(lazy="joined")
     participants: Mapped[list["Participant"]] = relationship(cascade="all, delete-orphan", lazy="selectin",
                                                              passive_deletes=True)
     speakers: Mapped[list["Speaker"]] = relationship(cascade="all, delete-orphan", order_by="Speaker.speaker_id",

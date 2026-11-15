@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..db import models as m
 from ..db import repo
 from ..services import storage
+from ..services.notify import notify
 from . import serialize
 from .deps import MeetingAccess, access, db
 from .errors import ApiError, conflict, invalid, not_found
@@ -246,6 +247,13 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
         if t.review_status == "approved":
             t.work_status, t.work_updated_at = "todo", now
     mt.review_state, mt.confirmed_at = "confirmed", now
+    per_person: dict[int, int] = {}
+    for t in tasks:
+        if t.review_status == "approved" and t.assignee_user_id:
+            per_person[t.assignee_user_id] = per_person.get(t.assignee_user_id, 0) + 1
+    for uid, n in per_person.items():
+        notify(s, uid, "tasks_assigned", {"meeting_title": mt.title or mt.meeting_date, "count": n,
+                                          "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
     s.flush()
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
 

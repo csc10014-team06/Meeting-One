@@ -24,6 +24,9 @@ tags:
   - name: Tasks
   - name: Speakers
   - name: MyTasks
+  - name: Projects
+  - name: Flags
+  - name: Notifications
 paths:
   /health:
     get:
@@ -148,34 +151,237 @@ paths:
   /me/tasks:
     get:
       tags: [MyTasks]
-      summary: My approved tasks from confirmed meetings (sorted by deadline, nulls last)
+      summary: Task manager - my approved tasks from confirmed meetings, with board column (sorted by deadline, nulls last)
       operationId: listMyTasks
       parameters:
         - name: status
           in: query
-          schema: { $ref: "#/components/schemas/WorkStatus" }
+          description: board column
+          schema: { $ref: "#/components/schemas/TaskColumn" }
+        - name: project_id
+          in: query
+          schema: { type: integer }
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/MyTask" } } } }
+              schema:
+                type: object
+                required: [items, counts, projects]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/MyTask" } }
+                  counts: { type: object, properties: { todo: { type: integer }, in_progress: { type: integer }, done: { type: integer }, flagged: { type: integer } } }
+                  projects: { type: array, items: { $ref: "#/components/schemas/ProjectBrief" }, description: projects that have my tasks }
+        "422": { $ref: "#/components/responses/Error" }
   /me/tasks/{meeting_id}/{task_id}:
     parameters:
       - $ref: "#/components/parameters/MeetingId"
       - $ref: "#/components/parameters/TaskId"
     patch:
       tags: [MyTasks]
-      summary: Update the work status of one of my tasks (assignee only)
+      summary: Update the work status and/or progress note of one of my tasks (assignee only; not while flagged)
       operationId: updateMyTask
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [work_status], properties: { work_status: { $ref: "#/components/schemas/WorkStatus" } } }
+            schema:
+              type: object
+              properties:
+                work_status: { $ref: "#/components/schemas/WorkStatus" }
+                progress_note: { type: [string, "null"], maxLength: 500 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyTask" } } } }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /me/tasks/{meeting_id}/{task_id}/flag:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      tags: [MyTasks]
+      summary: Flag one of my tasks for the host (the task shows as Flagged until resolved or withdrawn)
+      operationId: flagMyTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { $ref: "#/components/schemas/FlagReason" }
+                note: { type: [string, "null"], maxLength: 500 }
+                suggested_user_id: { type: [integer, "null"], description: another participant of the meeting }
+      responses:
+        "201": { description: Flagged, content: { application/json: { schema: { $ref: "#/components/schemas/MyTask" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [MyTasks]
+      summary: Withdraw my open flag (the task gets its own status back)
+      operationId: withdrawFlag
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyTask" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /projects:
+    get:
+      tags: [Projects]
+      summary: My projects (member or owner), newest first
+      operationId: listProjects
+      parameters:
+        - { name: archived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, active, archived]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Project" } }
+                  active: { type: integer }
+                  archived: { type: integer }
+    post:
+      tags: [Projects]
+      summary: Create a project; the caller becomes its owner
+      operationId: createProject
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProjectCreate" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+  /projects/{project_id}:
+    parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+    get:
+      tags: [Projects]
+      summary: One project (members only, else 404)
+      operationId: getProject
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Projects]
+      summary: Edit or archive a project (owner only)
+      operationId: updateProject
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProjectUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /projects/{project_id}/members:
+    parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+    post:
+      tags: [Projects]
+      summary: Add a member (owner only)
+      operationId: addProjectMember
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [user_id], properties: { user_id: { type: integer } } } } }
+      responses:
+        "201": { description: Added, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /projects/{project_id}/members/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - { name: user_id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Projects]
+      summary: Remove a member (owner only; the owner cannot be removed)
+      operationId: removeProjectMember
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /projects/{project_id}/overview:
+    parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+    get:
+      tags: [Projects]
+      summary: Project page - progress, tasks by member, task list, meetings and latest summaries
+      operationId: projectOverview
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectOverview" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /flags:
+    get:
+      tags: [Flags]
+      summary: Flags to resolve - open flags on meetings I host or projects I own, plus the last 20 resolved
+      operationId: listFlags
+      parameters:
+        - { name: project_id, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, resolved, projects]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/FlagItem" } }
+                  resolved: { type: array, items: { $ref: "#/components/schemas/FlagItem" } }
+                  projects: { type: array, items: { $ref: "#/components/schemas/ProjectBrief" } }
+  /flags/{flag_id}/resolve:
+    parameters:
+      - { name: flag_id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Flags]
+      summary: Resolve a flag - keep (with reply), edit, reassign or remove the task; the people involved are notified
+      operationId: resolveFlag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [keep, edit, reassign, remove] }
+                reply: { type: [string, "null"], maxLength: 500 }
+                title: { type: string, description: "edit" }
+                deadline: { type: [string, "null"], description: "edit; local YYYY-MM-DDTHH:MM" }
+                user_id: { type: integer, description: "reassign; a participant of the meeting" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FlagItem" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /me/notifications:
+    get:
+      tags: [Notifications]
+      summary: My notifications (the bell), newest first
+      operationId: listNotifications
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 30, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationList" } } } }
+  /me/notifications/read:
+    post:
+      tags: [Notifications]
+      summary: Mark notifications read (the given ids, or all)
+      operationId: markNotificationsRead
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { ids: { type: array, items: { type: integer } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationList" } } } }
 
   /meetings:
     post:
@@ -195,7 +401,8 @@ paths:
                 title: { type: string }
                 meeting_date: { type: string, format: date, description: "Defaults to upload date" }
                 language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
-                participant_ids: { type: string, description: "Comma-separated user ids (the host is always added)" }
+                participant_ids: { type: string, description: "Comma-separated user ids (the host is always added); default with project_id: every project member" }
+                project_id: { type: integer, description: "Project the meeting belongs to (member, not archived)" }
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "413": { $ref: "#/components/responses/Error" }
@@ -211,6 +418,9 @@ paths:
         - name: status
           in: query
           schema: { $ref: "#/components/schemas/MeetingStatus" }
+        - name: project_id
+          in: query
+          schema: { type: integer }
       responses:
         "200":
           description: OK
@@ -479,6 +689,11 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: "^[A-Za-z0-9_.-]+$", examples: [mtg_a1b2c3d4e5f6] }
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema: { type: integer }
     TaskId:
       name: task_id
       in: path
@@ -591,6 +806,7 @@ components:
         has_playback: { type: boolean }
         task_counts: { type: object, properties: { total: { type: integer }, draft: { type: integer }, approved: { type: integer }, rejected: { type: integer } } }
         is_demo: { type: boolean, description: "Pre-processed meeting, labelled as such in the UI (D07)" }
+        project: { oneOf: [{ $ref: "#/components/schemas/ProjectBrief" }, { type: "null" }] }
         simulated: { type: boolean, description: "Transcript and tasks are sample data, not the AI reading this audio: the demo meeting or a meeting processed by the fake pipeline (no API keys)" }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
@@ -670,14 +886,148 @@ components:
         status: { $ref: "#/components/schemas/TaskReviewStatus" }
         source: { type: string, enum: [ai, manual] }
         work_status: { oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }] }
+        progress_note: { type: [string, "null"] }
         updated_at: { type: string, format: date-time }
+    TaskColumn:
+      type: string
+      enum: [todo, in_progress, done, flagged]
+      description: "flagged = the task has an open flag (it keeps its own work_status underneath)"
+    FlagReason:
+      type: string
+      enum: [not_my_task, wrong_description, wrong_deadline, not_a_task, blocked, other]
     MyTask:
       allOf:
         - $ref: "#/components/schemas/Task"
         - type: object
-          required: [meeting]
+          required: [meeting, project, flag, column]
           properties:
-            meeting: { type: object, required: [meeting_id, title, meeting_date], properties: { meeting_id: { type: string }, title: { type: [string, "null"] }, meeting_date: { type: string } } }
+            meeting:
+              type: object
+              required: [meeting_id, title, meeting_date]
+              properties:
+                meeting_id: { type: string }
+                title: { type: [string, "null"] }
+                meeting_date: { type: string }
+                host: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }] }
+            project: { oneOf: [{ $ref: "#/components/schemas/ProjectBrief" }, { type: "null" }] }
+            flag: { oneOf: [{ $ref: "#/components/schemas/Flag" }, { type: "null" }] }
+            column: { $ref: "#/components/schemas/TaskColumn" }
+    PersonRef:
+      type: object
+      required: [user_id, display_name]
+      properties: { user_id: { type: integer }, display_name: { type: string } }
+    Flag:
+      type: object
+      required: [flag_id, reason, by, created_at]
+      properties:
+        flag_id: { type: integer }
+        reason: { $ref: "#/components/schemas/FlagReason" }
+        note: { type: [string, "null"] }
+        by: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }] }
+        suggested: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }] }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        resolution: { type: [string, "null"], enum: [kept, edited, reassigned, removed, withdrawn, null] }
+        reply: { type: [string, "null"] }
+    FlagItem:
+      allOf:
+        - $ref: "#/components/schemas/Flag"
+        - type: object
+          required: [task]
+          properties: { task: { $ref: "#/components/schemas/MyTask" } }
+    ProjectBrief:
+      type: object
+      required: [project_id, name, archived]
+      properties: { project_id: { type: integer }, name: { type: string }, archived: { type: boolean } }
+    ProjectStats:
+      type: object
+      required: [meetings, tasks, done, open, flagged, progress, last_meeting_date]
+      properties:
+        meetings: { type: integer }
+        tasks: { type: integer }
+        done: { type: integer }
+        open: { type: integer }
+        flagged: { type: integer }
+        progress: { type: number, minimum: 0, maximum: 1 }
+        last_meeting_date: { type: [string, "null"], format: date }
+    ProjectMember:
+      allOf:
+        - $ref: "#/components/schemas/UserBrief"
+        - type: object
+          required: [role]
+          properties: { role: { type: string, enum: [owner, member] } }
+    Project:
+      type: object
+      required: [project_id, name, description, start_date, end_date, archived, owner, members, my_role, stats]
+      properties:
+        project_id: { type: integer }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        start_date: { type: [string, "null"], format: date }
+        end_date: { type: [string, "null"], format: date }
+        archived: { type: boolean }
+        owner: { oneOf: [{ $ref: "#/components/schemas/UserBrief" }, { type: "null" }] }
+        my_role: { type: [string, "null"], enum: [owner, member, null] }
+        members: { type: array, items: { $ref: "#/components/schemas/ProjectMember" } }
+        stats: { $ref: "#/components/schemas/ProjectStats" }
+        created_at: { type: string, format: date-time }
+    ProjectCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: [string, "null"], maxLength: 500 }
+        start_date: { type: [string, "null"], format: date }
+        end_date: { type: [string, "null"], format: date }
+        member_ids: { type: array, items: { type: integer } }
+    ProjectUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: [string, "null"], maxLength: 500 }
+        start_date: { type: [string, "null"], format: date }
+        end_date: { type: [string, "null"], format: date }
+        archived: { type: boolean }
+    MemberLoad:
+      allOf:
+        - $ref: "#/components/schemas/ProjectMember"
+        - type: object
+          required: [total, done, open, flagged]
+          properties: { total: { type: integer }, done: { type: integer }, open: { type: integer }, flagged: { type: integer } }
+    ProjectOverview:
+      type: object
+      required: [project, by_member, tasks, meetings, summaries, can_resolve_flags]
+      properties:
+        project: { $ref: "#/components/schemas/Project" }
+        by_member: { type: array, items: { $ref: "#/components/schemas/MemberLoad" } }
+        tasks: { type: array, items: { $ref: "#/components/schemas/MyTask" } }
+        meetings: { type: array, items: { $ref: "#/components/schemas/Meeting" } }
+        summaries:
+          type: array
+          items:
+            type: object
+            required: [meeting_id, title, meeting_date, summary]
+            properties: { meeting_id: { type: string }, title: { type: [string, "null"] }, meeting_date: { type: string }, summary: { type: string } }
+        can_resolve_flags: { type: boolean }
+    NotificationKind:
+      type: string
+      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, project_added]
+    Notification:
+      type: object
+      required: [notification_id, kind, params, href, created_at, read]
+      properties:
+        notification_id: { type: integer }
+        kind: { $ref: "#/components/schemas/NotificationKind" }
+        params: { type: object, additionalProperties: true }
+        href: { type: [string, "null"], description: "app route to open" }
+        created_at: { type: string, format: date-time }
+        read: { type: boolean }
+    NotificationList:
+      type: object
+      required: [items, unread]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Notification" } }
+        unread: { type: integer }
     TasksDocument:
       type: object
       required: [format_version, meeting_id, timezone, source, tasks]
