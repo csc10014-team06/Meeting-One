@@ -60,11 +60,11 @@ Mark each line: ✅ ok · ❌ bug (write the issue) · — not run.
 ## Checkpoint 2: review and confirm (Figma 16)
 | # | Check | Expected | Auto |
 |---|---|---|---|
-| 32 | All new tasks | "Bản nháp"; confidence shown only as text | pytest |
-| 33 | Assign, change deadline, edit title, reject, undo | each saved immediately | pytest, e2e |
+| 32 | All new tasks | still draft until confirm; low confidence (< 60 %) only shows the "Độ tin cậy thấp" pill | pytest |
+| 33 | Assign, change deadline, edit title, "Bỏ" (remove), "Giữ lại" (keep again) | each saved immediately | pytest, e2e |
 | 34 | Add a task the AI missed without picking a line | Save disabled; with a line → "Thêm tay" | pytest |
-| 35 | Confirm with a draft left / a kept task without owner | refused, lists them | pytest, unit |
-| 36 | Confirm | meeting read-only for everyone, banner "đã được xác nhận" | e2e, pytest |
+| 35 | Confirm while a kept task has no owner | confirm bar and button blocked, dialog lists them (D13) | pytest, unit |
+| 36 | "Xác nhận & giao N việc" | kept drafts become approved, meeting read-only, status pill "Đã xác nhận" | e2e, pytest |
 | 37 | A stranger opens the meeting URL | not found (404) | pytest |
 
 ## My tasks and home (Figma 07, 02)
@@ -73,7 +73,7 @@ Mark each line: ✅ ok · ❌ bug (write the issue) · — not run.
 | 38 | Member's "Việc của tôi" after confirm | only their approved tasks, sorted by deadline, overdue in red | pytest, e2e |
 | 39 | Change status to "Đang làm" / "Xong", filter chips | counts update | pytest |
 | 40 | Evidence from two different meetings | the player switches meeting and plays the right moment | |
-| 41 | Home | my meetings with status, "Việc sắp đến hạn", "Chờ bạn duyệt" count | |
+| 41 | Home | my meetings with colored status, "Việc sắp đến hạn" with status pills, "Cuộc họp chờ xác nhận" count | |
 | 42 | Phone width (DevTools 375 px) on 06 and 07 | no sideways scrolling, buttons reachable | manual (checked 16/11) |
 
 ## Privacy (plan: Security and privacy)
@@ -81,4 +81,5 @@ Mark each line: ✅ ok · ❌ bug (write the issue) · — not run.
 |---|---|---|---|
 | 43 | `git status` after a session | nothing under `var/`, no `.env`, no audio | |
 | 44 | Open `/api/v1/me/voice-sample/audio` as another user | 404 | pytest |
-| 45 | Sign-up page | says where audio and voice are sent (DeepInfra, Gemini) | |
+| 45 | Sign-up page and new meeting | say where audio and voice are sent (DeepInfra, Gemini); new meeting needs recording consent | unit (consent) |
+| 46 | Language switch (sidebar, sign-in page) | VI ↔ EN, every screen translated, choice kept after reload (D14) | |

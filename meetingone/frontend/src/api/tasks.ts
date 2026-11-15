@@ -57,7 +57,8 @@ export function useCreateTask(id: string) {
 export function useConfirmMeeting(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<Meeting>(`/meetings/${id}/confirm`, { method: "POST" }),
+    // v2 review (D13): confirming approves every kept draft; only kept tasks without an assignee block it
+    mutationFn: () => api<Meeting>(`/meetings/${id}/confirm`, { method: "POST", json: { approve_drafts: true } }),
     onSuccess: (m) => {
       qc.setQueryData(keys.meeting(id), m);
       qc.invalidateQueries({ queryKey: keys.tasks(id) });
@@ -89,10 +90,10 @@ export function confirmBlockers(details: Record<string, unknown> | undefined): {
   return { drafts: arr(details?.draft_task_ids), unassigned: arr(details?.unassigned_task_ids) };
 }
 
-/** Client-side mirror of the confirm rule, to explain before the user presses the button. */
+/** Client-side mirror of the confirm rule (with approve_drafts), to explain before the user presses the button. */
 export function localBlockers(tasks: Task[]) {
   return {
-    drafts: tasks.filter((t) => t.status === "draft").map((t) => t.task_id),
+    drafts: [] as string[],
     unassigned: tasks.filter((t) => t.status !== "rejected" && !t.assignee.user_id).map((t) => t.task_id),
   };
 }

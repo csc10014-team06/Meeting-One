@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, useMeeting, useMeetingStatus, useRetry } from "@/api/meetings";
 import { Button, Card, ErrorBox, Icon, Spinner, Wave } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { MeetingHead } from "./common";
 
 // step index reached by each status (steps: uploaded, diarizing, transcribing, naming, summarizing, host review)
@@ -40,25 +40,16 @@ export function ProcessingPage() {
   // which step failed, from how far the progress got (speech 0-75 %, LLM 75-99 %)
   const failStep = !failed ? -1 : st.progress >= 75 ? 4 : st.progress >= 20 ? 2 : 1;
 
+  const stepState = (i: number) => failed ? (i < failStep ? "done" : i === failStep ? "fail" : "todo")
+    : i < reached ? "done" : i === reached ? (st.status === "awaiting_speakers" && i === 3 ? "wait" : i === 5 ? "done" : "run") : "todo";
+  const states = t.processing.steps.map((_, i) => stepState(i));
+  const currentIdx = Math.max(0, states.findIndex((c) => c === "run" || c === "wait" || c === "fail"));
+  const sub: Record<string, string> = { done: t.processing.stDone, run: t.processing.stRunning, todo: t.processing.stTodo, fail: t.processing.stFailed, wait: t.processing.stWaiting };
+
   return (
     <>
-      <MeetingHead m={m} />
-      <div>
-        <h2 className="page-title" style={{ fontSize: 22 }}>{t.processing.title}</h2>
-        <p className="lead">{t.processing.sub}</p>
-      </div>
-
-      {failed && (
-        <div className="fail-card" role="alert">
-          <Icon name="warn" size={22} />
-          <div>
-            <b>{t.processing.failed}</b> · <code>{st.error?.code}</code>
-            <br />{st.error?.message}
-            {isHost && <><br /><small>{t.processing.retryHint}</small></>}
-          </div>
-          {isHost && <Button busy={retry.isPending} onClick={() => retry.mutate(undefined, { onSuccess: () => status.refetch() })}>{t.processing.retry}</Button>}
-        </div>
-      )}
+      <MeetingHead m={m} crumb={t.processing.crumb} />
+      <div className="banner info proc-info"><Icon name="info" size={16} /> {t.processing.leave}</div>
 
       {st.status === "awaiting_speakers" && (
         <div className="cta-card banner warn">
@@ -68,26 +59,39 @@ export function ProcessingPage() {
       )}
 
       <div className="proc-grid">
-        <Card className="steps">
-          {t.processing.steps.map((label, i) => {
-            const cls = failed ? (i < failStep ? "done" : i === failStep ? "fail" : "todo")
-              : i < reached ? "done" : i === reached ? (st.status === "awaiting_speakers" && i === 3 ? "wait" : i === 5 ? "done" : "run") : "todo";
-            return (
-              <div key={label} className={`step ${cls}`}>
-                <span className="dot">{cls === "done" ? <Icon name="check" size={16} /> : cls === "run" ? <i /> : cls === "fail" ? <Icon name="x" size={16} /> : i + 1}</span>
-                <div>
-                  <b>{label}</b>
-                  {cls === "run" && <span>{st.status_message || ""} {st.stage_progress != null ? `· ${st.stage_progress}%` : ""}</span>}
-                  {cls === "wait" && <span>{isHost ? t.processing.namingCta : t.processing.waitHost}</span>}
-                  {cls === "fail" && <span>{st.error?.message}</span>}
+        <div className="flex flex-col gap-4">
+          <Card className="steps">
+            {t.processing.steps.map((label, i) => {
+              const cls = states[i];
+              return (
+                <div key={label} className={`step ${cls}`}>
+                  <span className="dot">{cls === "done" ? <Icon name="check" size={16} /> : cls === "run" ? <i /> : cls === "fail" ? <Icon name="warn" size={16} /> : i + 1}</span>
+                  <div>
+                    <b>{label}</b>
+                    <span>
+                      {sub[cls]}
+                      {cls === "run" && st.status_message ? ` · ${st.status_message}` : ""}
+                      {cls === "run" && st.stage_progress != null ? ` · ${st.stage_progress}%` : ""}
+                    </span>
+                  </div>
                 </div>
+              );
+            })}
+          </Card>
+          {failed && (
+            <div className="fail-card" role="alert">
+              <div>
+                <b>{t.processing.failedStep(t.processing.steps[failStep] ?? "")}</b>
+                <p>{st.error?.message} <code>{st.error?.code}</code></p>
+                <p>{t.processing.fileKept}{isHost ? ` ${t.processing.retryHint}` : ""}</p>
               </div>
-            );
-          })}
-        </Card>
+              {isHost && <Button busy={retry.isPending} onClick={() => retry.mutate(undefined, { onSuccess: () => status.refetch() })}>{t.processing.retry}</Button>}
+            </div>
+          )}
+        </div>
         <Card className="live-card">
-          <h3>{st.progress}%</h3>
-          <div className="bar"><i style={{ width: `${st.progress}%` }} /></div>
+          <h3>{t.processing.steps[currentIdx]}</h3>
+          <span className="hint">{t.processing.stepOf(currentIdx + 1, t.processing.steps.length)} · {st.progress}%</span>
           <Wave bars={48} played={st.progress / 100} height={46} />
           <span className="hint">{m.audio?.file_name}</span>
           {status.isError && <ErrorBox error={status.error} onRetry={() => status.refetch()} />}

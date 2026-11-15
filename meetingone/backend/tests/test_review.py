@@ -95,6 +95,7 @@ def test_review_confirm_and_my_tasks(done):
     assert all(t["work_status"] == "todo" and t["meeting"]["meeting_id"] == mid for t in mine)
     assert mine[0]["deadline"] == "2026-11-20T23:59" or mine[0]["deadline"] < "2026-11-20T23:59"  # sorted, nulls last
     assert host.get(f"{A}/me/tasks").json()["items"] == []
+    assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 409  # already confirmed
     assert host.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "done"}).status_code == 404  # not assignee
     r = vy.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "in_progress"})
     assert r.status_code == 200 and r.json()["work_status"] == "in_progress"
@@ -118,3 +119,25 @@ def test_delete_meeting(done):
     assert host.delete(f"{A}/meetings/{mid}").status_code == 204
     assert not folder.exists()
     assert host.get(f"{A}/meetings/{mid}").status_code == 404
+
+
+def test_confirm_approves_kept_drafts(done):
+    """v2 review (D13): the host removes what is wrong, assigns the rest, and confirming approves the kept drafts."""
+    host, vy, mid, vy_id = done["host"], done["vy"], done["mid"], done["vy_id"]
+    ids = [t["task_id"] for t in tasks(host, mid)["tasks"]]
+    host.patch(f"{A}/meetings/{mid}/tasks/{ids[0]}", json={"status": "rejected"})
+    for tid in ids[1:]:
+        host.patch(f"{A}/meetings/{mid}/tasks/{tid}", json={"assignee": None})
+    r = host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True})
+    assert r.status_code == 409 and r.json()["error"]["details"]["draft_task_ids"] == []
+    assert r.json()["error"]["details"]["unassigned_task_ids"] == ids[1:]
+    for tid in ids[1:]:
+        host.patch(f"{A}/meetings/{mid}/tasks/{tid}", json={"assignee": {"user_id": vy_id}})
+    assert vy.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 403
+    assert host.post(f"{A}/meetings/{mid}/confirm", json={"unknown": 1}).status_code == 422
+    r = host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True})
+    assert r.status_code == 200 and r.json()["review_state"] == "confirmed"
+    after = {t["task_id"]: t for t in tasks(host, mid)["tasks"]}
+    assert after[ids[0]]["status"] == "rejected" and after[ids[0]]["work_status"] is None
+    assert all(after[t]["status"] == "approved" and after[t]["work_status"] == "todo" for t in ids[1:])
+    assert {t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]} == set(ids[1:])

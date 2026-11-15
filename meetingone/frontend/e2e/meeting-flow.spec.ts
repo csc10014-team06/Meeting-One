@@ -23,7 +23,7 @@ async function memberWithVoice(request: APIRequestContext, base: string) {
 }
 
 async function playFirstEvidence(page: Page) {
-  await page.locator(".task-row .evidence").first().click();
+  await page.locator(".my-task .ev-chip").first().click();
   await expect.poll(() => page.evaluate(() => (document.querySelector("[data-testid=player-audio]") as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
   expect(await page.evaluate(() => (document.querySelector("[data-testid=player-audio]") as HTMLAudioElement).src)).toContain("/audio");
 }
@@ -54,7 +54,8 @@ test("upload → name speakers → review → confirm → My tasks with evidence
   await page.getByLabel(/Tìm theo tên/).fill("vy");
   await page.getByRole("button", { name: /vy@e2e\.test/ }).click();
   await page.locator("input[type=file]").setInputFiles({ name: "kichban3.wav", mimeType: "audio/wav", buffer: wav(30, 200) });
-  await page.getByRole("button", { name: "Tải lên và xử lý" }).click();
+  await page.getByRole("checkbox", { name: /đồng ý cho ghi âm/ }).check(); // v2: recording consent
+  await page.getByRole("button", { name: "Tạo & bắt đầu xử lý" }).click();
   await expect(page).toHaveURL(/\/processing$/);
 
   // checkpoint 1: speakers pre-named from the two voice samples
@@ -65,7 +66,7 @@ test("upload → name speakers → review → confirm → My tasks with evidence
   await page.getByRole("button", { name: /Xác nhận và tạo danh sách việc/ }).click();
   await expect(page).toHaveURL(/\/meetings\/mtg_[a-z0-9]+(\?.*)?$/, { timeout: 30_000 });
 
-  // checkpoint 2: give every task an owner, approve all, confirm
+  // checkpoint 2 (v2, D13): give every kept task an owner, then one confirm approves them
   await page.getByRole("link", { name: "Duyệt & xác nhận" }).click();
   const rows = page.locator(".rv-row");
   await expect(rows.first()).toBeVisible();
@@ -79,16 +80,14 @@ test("upload → name speakers → review → confirm → My tasks with evidence
     }
     await expect(select).not.toHaveAttribute("data-value", "");
     await expect(row.locator(".sel.warn")).toHaveCount(0);
-    await row.getByRole("button", { name: "Duyệt", exact: true }).click();
-    await expect(row.getByRole("button", { name: "Hoàn tác" })).toBeVisible();
   }
-  await page.getByRole("button", { name: "Xác nhận cuộc họp" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Xác nhận cuộc họp" }).click();
-  await expect(page.getByText(/Cuộc họp đã được xác nhận/)).toBeVisible();
+  await page.locator(".confirm-bar").getByRole("button", { name: /Xác nhận & giao/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Xác nhận & giao/ }).click();
+  await expect(page.locator(".m-meta").getByText("Đã xác nhận", { exact: true })).toBeVisible();
 
   // each person sees their tasks and hears the evidence
   await page.goto("/tasks");
-  await expect(page.locator(".task-row").first()).toBeVisible();
+  await expect(page.locator(".my-task").first()).toBeVisible();
   await playFirstEvidence(page);
 
   const vy = await browser.newContext({ baseURL });
@@ -99,7 +98,7 @@ test("upload → name speakers → review → confirm → My tasks with evidence
   await vyPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(vyPage).toHaveURL(/\/$/); // signed in (cookie set) before leaving the page
   await vyPage.goto("/tasks");
-  await expect(vyPage.locator(".task-row").first()).toBeVisible();
+  await expect(vyPage.locator(".my-task").first()).toBeVisible();
   await playFirstEvidence(vyPage);
   await vy.close();
 });

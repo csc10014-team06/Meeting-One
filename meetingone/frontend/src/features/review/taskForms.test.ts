@@ -23,13 +23,17 @@ describe("task form schemas", () => {
 });
 
 describe("new meeting schema", () => {
-  const base = { title: "Họp tuần 3", meeting_date: "2026-11-16", people: [] };
+  const base = { title: "Họp tuần 3", meeting_date: "2026-11-16", people: [], consent: true };
   const file = (name: string, size = 10) => new File([new Uint8Array(size)], name);
 
   it("needs a supported audio file", () => {
     expect(newMeetingSchema.safeParse({ ...base, file: null }).success).toBe(false);
     expect(newMeetingSchema.safeParse({ ...base, file: file("notes.txt") }).success).toBe(false);
     expect(newMeetingSchema.safeParse({ ...base, file: file("hop.m4a") }).success).toBe(true);
+  });
+
+  it("needs everyone's consent to the recording (v2)", () => {
+    expect(newMeetingSchema.safeParse({ ...base, consent: false, file: file("hop.wav") }).success).toBe(false);
   });
 
   it("needs a meeting date", () => {

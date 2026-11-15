@@ -24,7 +24,8 @@ Integration branch: **`mnhat/demo-integration`** (cut from `main`; every task br
 | T15 | `mnhat/playwright-e2e` | 4 Harden | Done | `npm run e2e`: 1 passed (Edge, fake microphone) |
 | T16 | `mnhat/demo-runbook` | 4 Harden | Done | `pytest`: 97 passed incl. the runs report |
 | T17 | `mnhat/progress-phase4` | Report | Done | this update |
-| T18 | `mnhat/plan-gaps` | 4 Harden | Done, not committed yet | `pytest`: 97 passed; typecheck, 23 frontend tests, build; `npm run e2e`: 1 passed |
+| T18 | `mnhat/plan-gaps` | 4 Harden | Done | `pytest`: 97 passed; typecheck, 23 frontend tests, build; `npm run e2e`: 1 passed |
+| T19 | `mnhat/v2-ui` | 4 Harden | Done, not committed yet | `pytest`: 98 passed; typecheck, 24 frontend tests, build; `npm run e2e`: 1 passed; 12 screens compared with the v2 prototype in VI and EN, 375 px checked |
 
 Final state of `mnhat/demo-integration`: **97 Python tests pass** (52 AI package + 45 backend), frontend typecheck clean, **16 frontend tests pass**, production build succeeds, and the **Playwright end-to-end flow passes** in Edge. With T18 (branch `mnhat/plan-gaps`, not merged yet): 97 Python tests, **23 frontend tests**, build and the Playwright flow pass. The clean-clone check in the last section was run after T12 (96 / 13 tests at that point).
 
@@ -82,6 +83,13 @@ Files: `meetingone/backend/{runs.py,tests/test_runs.py}`, `meetingone/docs/{demo
 Tests: `Select.test.tsx` (empty label, pick, back to empty) and `taskForms.test.ts` (the three schemas); the Playwright flow now drives the Radix selects.
 Files: `meetingone/frontend/src/ui/{Select.tsx,Select.test.tsx,index.ts}`, `src/features/review/{TaskDialogs.tsx,ReviewPage.tsx,taskForms.test.ts}`, `src/features/meetings/{NewMeetingPage,SpeakersPage}.tsx`, `src/features/tasks/MyTasksPage.tsx`, `src/player/PlayerProvider.tsx`, `src/styles/index.css`, `src/strings.vi.ts`, `src/test/setup.ts`, `e2e/meeting-flow.spec.ts`, `package.json`, `meetingone/.env.example`, `meetingone/CLAUDE.md`.
 
+**T19 `mnhat/v2-ui`.** Code review of everything built so far, the v2 look on the 12 in-scope screens, and English.
+- *Review fixes.* (1) Status pills, "Hoàn tác"/"Xóa" buttons and other styles were missing in the build: the prototype CSS sat inside Tailwind's `@layer components`, and Tailwind removes classes it cannot see in the source (`p-${tone}`, `btn-${variant}`). The prototype CSS is now plain CSS. (2) The "unknown speaker" label overflowed the speaker card. (3) Changing the password now signs out the user's other browsers. (4) The same person had two avatar colors in the transcript. (5) Profile and voice pages no longer request a voice sample that does not exist (404 in the console). The rest of the backend (auth, permissions, uploads, jobs, Range audio, repo, confirm rules) was read and needed no change.
+- *v2 look* (`prototype/meetingone-v2.html`; projects, flags, Kanban and the bell stay out as the plan says): home with dated greeting, tinted day boxes, colored status pills and task status pills; meeting header "date · host · length · status" with participants on the right; tabs Summary, Transcript, Tasks; Key points card; tasks as a table; processing with step states, current-step card and the error under the steps; speakers with the "Who spoke when" timeline; review with the summary card, the "Tasks found by AI" table (Edit, Remove/Keep, Low confidence) and a sticky "Confirm & send N tasks" bar; My tasks as v2's List table; new meeting with numbered sections and recording consent; profile with the identity in the card, voice sample on file with Play, and confirm-new-password; logo dot, My tasks count badge, player bar always shown with -10s/+10s.
+- *Confirm approves kept drafts (D13).* `POST /meetings/{id}/confirm` takes `{"approve_drafts": true}`: every task the host kept is approved by that confirm; it is still refused while a kept task has no assignee. Without the flag the old flow is unchanged. Contract and types updated.
+- *English (D14).* `strings.en.ts` (same shape as `strings.vi.ts`, checked by TypeScript), `i18n.ts`, a VI/EN switch in the sidebar and on the sign-in pages; dates follow the language.
+Files: `meetingone/backend/api/{tasks,auth}.py`, tests; `docs/{openapi.yaml,decisions.md,demo-runbook.md,test-checklist.md}`; `meetingone/frontend/src/**` (pages, `i18n.ts`, `strings.en.ts`, `ui/LangSwitch.tsx`, `styles/*.css`), `e2e/meeting-flow.spec.ts`.
+
 ## Install and run the demo locally
 
 Requirements: Python 3.11 and Node 20+ with npm. ffmpeg does not need to be installed (the `imageio-ffmpeg` package ships one).
@@ -130,6 +138,7 @@ Tests: `.venv\Scripts\python -m pytest -q` from `meetingone/`; in `meetingone/fr
 - **Styling:** the prototype's component CSS is used through Tailwind's `@layer components` rather than rewritten as utility classes, so screens match the Figma capture exactly.
 - **Playwright** runs locally with the installed Edge (`channel: msedge`, no browser download) and is not in CI yet, as the plan says (Playwright stays local until it is stable).
 - **Not verified here:** recording with a physical microphone (the Playwright test records through Chromium's fake microphone, so `getUserMedia` → `MediaRecorder` → upload → ffmpeg is exercised, but not a real voice); a run with real DeepInfra/Gemini keys (`PIPELINE=real` is tested with only the HTTP calls faked); speaker-matching quality and `SPEAKER_THRESHOLD` tuning (needs real voices and the `[voice]` extra); LLM eval numbers on `Kịch bản 3` (needs a key).
+- **Not possible on this machine (T19):** the Python 3.9 install check (only 3.11 and 3.14 are installed) and any run with real keys (there is no `.env` with DeepInfra/Gemini keys).
 - **Checked against the plan on 15 Nov (T18):** nothing else in the plan's Scope, API, Database, Evidence playback, Frontend, Security or Testing sections is missing in code. What remains is only the "Not verified here" list above and the team tasks below.
 - **Team tasks the executor cannot do:** marking the final Figma frames and renaming Figma blocks (the shared design file is the designer's), checking the ground truth, recording `Kịch bản 1`/`2`, the weekly real run with keys, and the rehearsal on the demo laptop (follow `docs/demo-runbook.md` and `docs/test-checklist.md`).
 

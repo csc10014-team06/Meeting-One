@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLogin } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { Button, Field, Input } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { AuthLayout, AuthTabs } from "./AuthLayout";
 
 const schema = z.object({ email: z.string().trim().min(1), password: z.string().min(1) });

@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useMe } from "@/api/auth";
 import type { User } from "@/api/types";
 import { ErrorBox, Spinner } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 
 const Ctx = createContext<User | null>(null);
 

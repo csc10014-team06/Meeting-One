@@ -24,14 +24,14 @@ that is labelled as such.** Everything runs on the demo laptop (localhost); noth
 ## Script (about 10 minutes)
 
 **A. Real flow (host: Long)**
-1. "Cuộc họp mới": title, add the participants (they show "có mẫu giọng"), drop the recording, "Tải lên và xử lý".
+1. "Cuộc họp mới": title, add the participants (they show "có mẫu giọng"), drop the recording, tick the recording consent, "Tạo & bắt đầu xử lý".
 2. Processing page: point at the steps (tách người nói → chuyển giọng nói → gán tên). It stops at checkpoint 1.
 3. "Gán tên người nói": speakers are pre-filled from voice samples with a match score (display only, rule 2).
    Play one speaker, correct one name if needed, "Xác nhận và tạo danh sách việc".
 4. Meeting page: "Biên bản" (minutes), "Danh sách việc" (drafts, rule 1), click an evidence chip → the audio plays from
    that moment and stops after the sentence; "Xem trong bản ghi" shows the exact quote marked in the transcript.
-5. "Duyệt & xác nhận": assign one unassigned task, reject one, approve the rest, try to confirm with a draft left
-   (refused, explains why), then "Xác nhận cuộc họp".
+5. "Duyệt & xác nhận": point at the summary, play one evidence chip, remove ("Bỏ") one wrong task, show that the
+   confirm bar stays blocked while a kept task has no assignee, assign it, then "Xác nhận & giao N việc" (D13).
 6. Sign in as a member (second browser profile): "Việc của tôi" lists their tasks with the evidence; change one to
    "Đang làm".
 

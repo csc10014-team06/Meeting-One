@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useDeleteMeeting, useMeeting, useTranscript } from "@/api/meetings";
 import { Banner, Button, ErrorBox, Icon, Modal, Spinner, TabPanel, Tabs, useToast } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { MeetingHead, isProcessing } from "./common";
 import { TranscriptView } from "./TranscriptView";
 import { SummaryTab, TasksTab } from "./DetailTabs";
@@ -25,12 +25,12 @@ export function MeetingPage() {
   if (isProcessing(m.status) && m.status !== "summarizing") return <Navigate to={`/meetings/${id}/processing`} replace />;
   if (m.status === "failed") return <Navigate to={`/meetings/${id}/processing`} replace />;
 
+  // v2 order: Summary, Transcript, Tasks
+  const done = m.status === "done";
   const tabs = [
-    ...(m.status === "done" ? [
-      { value: "summary", label: t.meeting.tabs.summary },
-      { value: "tasks", label: t.meeting.tabs.tasks, count: m.task_counts?.total },
-    ] : []),
-    { value: "transcript", label: t.meeting.tabs.transcript, count: transcript.data?.segments.length },
+    ...(done ? [{ value: "summary", label: t.meeting.tabs.summary }] : []),
+    { value: "transcript", label: t.meeting.tabs.transcript },
+    ...(done ? [{ value: "tasks", label: t.meeting.tabs.tasks, count: m.task_counts ? (m.task_counts.total ?? 0) - (m.task_counts.rejected ?? 0) : undefined }] : []),
   ];
   const wanted = params.get("tab");
   const tab = tabs.some((x) => x.value === wanted) ? wanted! : tabs[0].value;
@@ -41,8 +41,8 @@ export function MeetingPage() {
         m={m}
         right={m.my_role === "host" ? (
           <div className="flex gap-2">
-            <Button variant="danger-outline" onClick={() => setAskDelete(true)}><Icon name="trash" size={14} /> {t.meeting.delete}</Button>
-            {m.review_state === "in_review" && <Link className="btn btn-dark" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
+            <Button variant="danger-outline" size="sm" onClick={() => setAskDelete(true)}><Icon name="trash" size={14} /> {t.meeting.delete}</Button>
+            {m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
           </div>
         ) : undefined}
       />
@@ -56,14 +56,13 @@ export function MeetingPage() {
              </>}>
         {del.error ? <ErrorBox error={del.error} /> : null}
       </Modal>
-      {m.review_state === "confirmed" && <Banner kind="ok">{t.meeting.confirmedBanner}</Banner>}
       {m.review_state === "in_review" && <Banner kind="info">{t.meeting.inReviewBanner}</Banner>}
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>
-        {m.status === "done" && <TabPanel value="summary"><SummaryTab m={m} /></TabPanel>}
-        {m.status === "done" && <TabPanel value="tasks"><TasksTab m={m} transcript={transcript.data} /></TabPanel>}
+        {done && <TabPanel value="summary"><SummaryTab m={m} /></TabPanel>}
+        {done && <TabPanel value="tasks"><TasksTab m={m} transcript={transcript.data} /></TabPanel>}
         <TabPanel value="transcript">
           {transcript.isLoading ? <Spinner label={t.common.loading} /> : transcript.isError ? <ErrorBox error={transcript.error} onRetry={() => transcript.refetch()} />
-            : transcript.data ? <TranscriptView meetingId={id} transcript={transcript.data}
+            : transcript.data ? <TranscriptView meetingId={id} transcript={transcript.data} readOnly={m.review_state === "confirmed"}
                                                  editable={m.my_role === "host" && m.review_state !== "confirmed" && (m.status === "done" || m.status === "awaiting_speakers")} /> : null}
         </TabPanel>
       </Tabs>

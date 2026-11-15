@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { useState } from "react";
 import { Icon } from "./Icon";
 
@@ -15,7 +16,7 @@ export function TagsInput({ id, value, onChange, placeholder }: {
       {value.map((tag) => (
         <span key={tag} className="tag">
           {tag}
-          <button type="button" aria-label={"Bỏ " + tag} onClick={() => onChange(value.filter((x) => x !== tag))}>
+          <button type="button" aria-label={t.a11y.removeTag(tag)} onClick={() => onChange(value.filter((x) => x !== tag))}>
             <Icon name="x" size={12} />
           </button>
         </span>

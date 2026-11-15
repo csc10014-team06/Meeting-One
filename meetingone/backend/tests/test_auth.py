@@ -69,7 +69,11 @@ def test_update_me(client):
     assert r.status_code == 200 and r.json()["full_name"] == "An Trần" and r.json()["nicknames"] == ["An T"]
     assert client.patch("/api/v1/me", json={"display_name": "bo"}).status_code == 409
     assert client.patch("/api/v1/me", json={"new_password": "new-pass-99"}).status_code == 422
+    other = new_client(client.app)  # the same person signed in on a second browser
+    assert other.post("/api/v1/auth/login", json={"email": "a@b.vn", "password": PASSWORD}).status_code == 200
     assert client.patch("/api/v1/me", json={"new_password": "new-pass-99", "current_password": PASSWORD}).status_code == 200
+    assert client.get("/api/v1/me").status_code == 200       # this browser stays signed in
+    assert other.get("/api/v1/me").status_code == 401        # the other one is signed out
     client.post("/api/v1/auth/logout")
     assert client.post("/api/v1/auth/login", json={"email": "a@b.vn", "password": "new-pass-99"}).status_code == 200
 

@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useMeeting, useTranscript } from "@/api/meetings";
-import { confirmBlockers, localBlockers, useConfirmMeeting, useTasks, useUpdateTask, type TaskPatch } from "@/api/tasks";
+import { confirmBlockers, localBlockers, useConfirmMeeting, useSummary, useTasks, useUpdateTask, type TaskPatch } from "@/api/tasks";
 import type { Meeting, Task } from "@/api/types";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Select, Spinner, useToast } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
-import { reviewTone } from "@/features/meetings/TaskCard";
 import { AddTaskDialog, TaskEditDialog, participantOptions } from "./TaskDialogs";
+
+/** Below this the row shows "Low confidence". Display only (rule 2): it never approves, assigns or hides anything. */
+const LOW_CONFIDENCE = 0.6;
 
 function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speakerName: (s?: string | null) => string | null; onEdit: () => void }) {
   const update = useUpdateTask(m.meeting_id);
@@ -18,25 +20,26 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
   const patch = (p: TaskPatch) => update.mutate({ taskId: task.task_id, patch: p }, {
     onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
   });
-  const rejected = task.status === "rejected";
+  const removed = task.status === "rejected";
   return (
-    <div className="rv-row">
+    <div className={`rv-row ${removed ? "removed" : ""}`}>
       <div>
-        <div className="t" style={rejected ? { textDecoration: "line-through", color: "var(--ink-600)" } : undefined}>{task.title}</div>
+        <div className="t">{task.title}</div>
         <div className="t-sub">
-          <Pill tone={reviewTone[task.status]}>{t.tasks[task.status]}</Pill>
-          {task.source === "manual" && <Pill tone="info">{t.tasks.manual}</Pill>}
           {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={m.meeting_id} ev={e} speaker={speakerName(e.speaker_id)} />)}
-          {task.confidence != null && <span className="hint">{t.tasks.confidence(Math.round(task.confidence * 100))}</span>}
+          {removed && <Pill>{t.review.removed}</Pill>}
+          {task.source === "manual" && <Pill tone="info">{t.tasks.manual}</Pill>}
+          {!removed && task.confidence != null && task.confidence < LOW_CONFIDENCE && <Pill tone="warning">{t.review.lowConfidence}</Pill>}
+          {task.deadline_text && <span className="hint">“{task.deadline_text}”</span>}
         </div>
       </div>
       <Select
         aria-label={`${t.review.assignee}: ${task.title}`}
-        className={!task.assignee.user_id && !rejected ? "warn" : ""}
+        className={!task.assignee.user_id && !removed ? "warn" : ""}
         value={task.assignee.user_id ? String(task.assignee.user_id) : ""}
-        disabled={update.isPending}
+        disabled={update.isPending || removed}
         onChange={(v) => patch({ assignee: v ? { user_id: Number(v) } : null })}
-        emptyLabel={task.assignee.display_name && !task.assignee.user_id ? `${task.assignee.display_name} (?)` : t.common.unassigned}
+        emptyLabel={task.assignee.display_name && !task.assignee.user_id ? `${task.assignee.display_name} (?)` : t.review.choosePerson}
         options={participantOptions(m)}
       />
       <input
@@ -44,26 +47,34 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
         aria-label={`${t.review.deadline}: ${task.title}`}
         defaultValue={task.deadline ?? ""}
         key={task.deadline ?? "none"}
+        disabled={removed}
         title={task.deadline_text ?? undefined}
         onBlur={(e) => (e.target.value || null) !== task.deadline && patch({ deadline: e.target.value || null })}
       />
       <div className="acts">
-        <button type="button" className="icon-btn" title={t.review.edit} aria-label={`${t.review.edit}: ${task.title}`} onClick={onEdit}><Icon name="edit" size={14} /></button>
-        {task.status === "draft" ? (
-          <>
-            <Button size="sm" variant="outline" onClick={() => patch({ status: "rejected" })} disabled={update.isPending}>{t.review.reject}</Button>
-            <Button size="sm" onClick={() => patch({ status: "approved" })} disabled={update.isPending}>{t.review.approve}</Button>
-          </>
-        ) : (
-          <Button size="sm" variant="soft" onClick={() => patch({ status: "draft" })} disabled={update.isPending}>{t.review.undo}</Button>
-        )}
+        <Button size="sm" variant="soft" onClick={onEdit} disabled={removed}>{t.common.edit}</Button>
+        {removed
+          ? <Button size="sm" variant="outline" onClick={() => patch({ status: "draft" })} disabled={update.isPending}>{t.review.keep}</Button>
+          : <Button size="sm" variant="soft" onClick={() => patch({ status: "rejected" })} disabled={update.isPending}>{t.review.remove}</Button>}
       </div>
-      {!task.assignee.user_id && !rejected && <div className="ai-hint"><Icon name="warn" size={14} /> {t.review.hint}</div>}
     </div>
   );
 }
 
-/** 16 · Host review & confirm (checkpoint 2). */
+function SummaryCard({ meetingId }: { meetingId: string }) {
+  const summary = useSummary(meetingId);
+  const points = (summary.data ?? "").split(/(?<=\.)\s+/).map((p) => p.trim()).filter(Boolean);
+  if (!points.length) return null;
+  return (
+    <Card className="panel">
+      <h2>{t.meeting.tabs.summary}</h2>
+      <ul className="sum-list">{points.map((p, i) => <li key={i}>{p}</li>)}</ul>
+    </Card>
+  );
+}
+
+/** 16 · Host review & confirm (checkpoint 2 of 2, v2): keep or remove each AI draft, fix owner and deadline, add what
+ *  the AI missed, then confirm once. Confirming approves the kept drafts (D13); nothing reaches anyone before that. */
 export function ReviewPage() {
   const { id = "" } = useParams();
   const nav = useNavigate();
@@ -85,43 +96,32 @@ export function ReviewPage() {
   if (tasks.isError) return <ErrorBox error={tasks.error} onRetry={() => tasks.refetch()} />;
 
   const list = tasks.data?.tasks ?? [];
-  const handled = list.filter((x) => x.status !== "draft").length;
-  const approved = list.filter((x) => x.status === "approved").length;
+  const kept = list.filter((x) => x.status !== "rejected").length;
   const local = localBlockers(list);
   const server = confirm.error instanceof ApiError && confirm.error.status === 409 ? confirmBlockers(confirm.error.details) : null;
-  const block = server ?? local;
+  const unassigned = (server ?? local).unassigned;
   const title = (tid: string) => list.find((x) => x.task_id === tid)?.title ?? tid;
+  const ready = kept > 0 && local.unassigned.length === 0;
 
   return (
     <>
-      <MeetingHead m={m} right={<Link className="btn btn-outline" to={`/meetings/${id}`}>{t.meeting.tabs.transcript}</Link>} />
-      <div className="review-head">
-        <div>
-          <h2 className="page-title" style={{ fontSize: 22 }}>{t.review.title}</h2>
-          <p>{t.review.sub}</p>
+      <MeetingHead m={m} heading={t.review.title} lead={t.review.lead} />
+      <SummaryCard meetingId={id} />
+      <Card className="panel">
+        <div className="panel-head">
+          <h2>{t.review.found} <span className="count">{list.length}</span></h2>
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t.review.addShort}</Button>
         </div>
-        <Button variant="outline" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t.review.add}</Button>
-      </div>
-      <div className="review-grid">
-        <Card className="panel">
-          <div className="rv-head"><span>{t.review.titleLabel}</span><span>{t.review.assignee}</span><span>{t.review.deadline}</span><span /></div>
-          {list.length ? list.map((x) => <Row key={x.task_id} m={m} task={x} speakerName={speakerName} onEdit={() => setEditing(x)} />)
-            : <p className="empty">{t.tasks.none}</p>}
-        </Card>
-        <Card className="panel">
-          <div className="prog-big"><b>{handled}/{list.length}</b><span>{t.review.progress(handled, list.length)}</span></div>
-          <div className="bar"><i style={{ width: `${list.length ? (handled / list.length) * 100 : 0}%` }} /></div>
-          {block.drafts.length > 0 && <Banner kind="warn">{t.review.blockedDraft(block.drafts.length)}</Banner>}
-          {block.unassigned.length > 0 && (
-            <div className="wait-box">
-              <b>{t.review.blockedUnassigned(block.unassigned.length)}</b>
-              <ol>{block.unassigned.map((tid) => <li key={tid}>{title(tid)}</li>)}</ol>
-            </div>
-          )}
-          <Button className="wide" disabled={!list.length} onClick={() => { confirm.reset(); setConfirmOpen(true); }}>
-            <Icon name="check" size={14} /> {t.review.confirm}
-          </Button>
-        </Card>
+        <div className="rv-head"><span>{t.cols.task}</span><span>{t.cols.assignee}</span><span>{t.cols.deadline}</span><span /></div>
+        {list.length ? list.map((x) => <Row key={x.task_id} m={m} task={x} speakerName={speakerName} onEdit={() => setEditing(x)} />)
+          : <p className="empty">{t.tasks.none}</p>}
+      </Card>
+
+      <div className={`confirm-bar sticky-bar ${ready ? "ok" : ""}`}>
+        <span>{unassigned.length ? t.review.barUnassigned(unassigned.length) : kept ? t.review.barReady(kept) : t.review.barNothing}</span>
+        <Button disabled={!ready} onClick={() => { confirm.reset(); setConfirmOpen(true); }}>
+          {t.review.confirmSend(kept)}
+        </Button>
       </div>
 
       {editing && <TaskEditDialog m={m} task={editing} onClose={() => setEditing(null)} />}
@@ -130,23 +130,24 @@ export function ReviewPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t.review.confirmTitle}
-        description={t.review.confirmText(approved)}
+        description={t.review.confirmText(kept)}
         footer={<>
           <Button variant="outline" onClick={() => setConfirmOpen(false)}>{t.common.cancel}</Button>
-          <Button busy={confirm.isPending} disabled={local.drafts.length > 0 || local.unassigned.length > 0}
+          <Button busy={confirm.isPending} disabled={!ready}
                   onClick={() => confirm.mutate(undefined, { onSuccess: () => { setConfirmOpen(false); toast(t.review.confirmed); nav(`/meetings/${id}?tab=summary`); } })}>
-            {t.review.confirm}
+            {t.review.confirmSend(kept)}
           </Button>
         </>}
       >
-        {(local.drafts.length > 0 || local.unassigned.length > 0) && (
-          <div className="flex flex-col gap-2">
-            {local.drafts.length > 0 && <Banner kind="warn">{t.review.blockedDraft(local.drafts.length)}</Banner>}
-            {local.unassigned.length > 0 && <Banner kind="warn">{t.review.blockedUnassigned(local.unassigned.length)}</Banner>}
+        {unassigned.length > 0 && (
+          <div className="wait-box">
+            <b>{t.review.blockedUnassigned(unassigned.length)}</b>
+            <ol>{unassigned.map((tid) => <li key={tid}>{title(tid)}</li>)}</ol>
           </div>
         )}
         {confirm.error && !(confirm.error instanceof ApiError && confirm.error.status === 409) && <ErrorBox error={confirm.error} />}
       </Modal>
+      {!list.length && <Banner kind="info">{t.tasks.none}</Banner>}
     </>
   );
 }
