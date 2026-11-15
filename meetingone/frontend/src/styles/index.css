@@ -119,3 +119,5 @@
   .m-head-side { justify-content: flex-start; }
 }
 .tl-row .who { width: 96px; white-space: nowrap; }
+.fake-banner { display: flex; align-items: flex-start; gap: 10px; border: 1px dashed var(--warning-line); }
+.fake-banner .icon { flex-shrink: 0; margin-top: 2px; }

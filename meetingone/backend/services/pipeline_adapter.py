@@ -1,4 +1,4 @@
-"""The only module that imports ai.pipeline. PIPELINE=fake (default) replays data/samples so the whole app runs
+"""The only module that imports ai.pipeline. The fake adapter (PIPELINE=fake, or auto without keys) replays data/samples so the whole app runs
 without API keys or cost (labelled fallback for the demo, D07); PIPELINE=real calls DeepInfra + Gemini.
 
 Both adapters have two phases (the host names speakers in between):

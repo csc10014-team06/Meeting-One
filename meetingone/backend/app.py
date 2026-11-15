@@ -31,6 +31,7 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         upgrade(settings.db_url)
+        log.warning("AI pipeline: %s (%s)", app.state.adapter.name.upper(), settings.pipeline_reason or "set in code")
         with app.state.db.session() as s:
             s.execute(delete(m.SessionRow).where(m.SessionRow.expires_at < m.now_iso()))
         app.state.jobs.recover()  # meetings interrupted by a restart -> failed, the host can retry
@@ -58,7 +59,7 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
 
     @api.get("/health", tags=["Meetings"])
     def health():
-        return {"ok": True, "pipeline": app.state.adapter.name}
+        return {"ok": True, "pipeline": app.state.adapter.name, "pipeline_reason": settings.pipeline_reason}
 
     for r in routers():
         api.include_router(r)

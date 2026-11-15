@@ -96,4 +96,19 @@ def test_cross_site_post_refused(client):
 
 
 def test_health(client):
-    assert client.get("/api/v1/health").json() == {"ok": True, "pipeline": "fake"}
+    h = client.get("/api/v1/health").json()
+    assert h["ok"] is True and h["pipeline"] == "fake" and "pipeline_reason" in h
+
+
+def test_pipeline_mode_follows_the_keys():
+    """PIPELINE=auto (default) uses the real AI once both keys are set; the old .env said fake forever."""
+    from backend.settings import resolve_pipeline
+    keys = {"DEEPINFRA_API_KEY": "x", "LLM_API_KEY": "y"}
+    assert resolve_pipeline({})[0] == "fake"
+    assert resolve_pipeline({"DEEPINFRA_API_KEY": "x"})[0] == "fake" and "LLM_API_KEY" in resolve_pipeline({"DEEPINFRA_API_KEY": "x"})[1]
+    assert resolve_pipeline(keys)[0] == "real"
+    assert resolve_pipeline({**keys, "PIPELINE": "auto"})[0] == "real"
+    assert resolve_pipeline({"DEEPINFRA_API_KEY": "x", "GEMINI_API_KEY": "y"})[0] == "real"
+    assert resolve_pipeline({**keys, "PIPELINE": "fake"})[0] == "fake"
+    mode, why = resolve_pipeline({"PIPELINE": "real"})
+    assert mode == "real" and "missing" in why

@@ -21,6 +21,7 @@ export const en: Strings = {
     member: "Participant",
     demoLabel: "Pre-processed data (demo)",
     fakeLabel: "Test mode: simulated AI, no real API calls",
+    fakeBanner: "Test mode: the AI is simulated. Every upload gives the same sample result. To use the real AI, set DEEPINFRA_API_KEY and LLM_API_KEY in meetingone/.env and restart the server.",
     networkError: "Cannot reach the server. Check that the backend is running.",
   },
   lang: { label: "Language", vi: "Tiếng Việt", en: "English" },

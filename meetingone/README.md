@@ -41,7 +41,8 @@ powershell -ExecutionPolicy Bypass -File meetingone\scripts\demo.ps1    # build 
 
 Khi phát triển: `scripts/dev.ps1` (hoặc `dev.sh`) chạy backend có reload ở :8000 và Vite ở :3000 → mở http://localhost:3000.
 
-- `PIPELINE=fake` (mặc định trong `.env`): AI giả lập từ `data/samples`, không cần API key, không tốn phí. Dùng làm phương án dự phòng **có ghi rõ** khi demo (D07).
+- `PIPELINE=auto` (mặc định trong `.env`): dùng AI thật (DeepInfra + Gemini) khi đã điền **cả** `DEEPINFRA_API_KEY` và `LLM_API_KEY`; thiếu key thì dùng AI giả lập và app hiện dải cảnh báo "Chế độ thử". Log lúc khởi động ghi rõ đang dùng chế độ nào.
+- `PIPELINE=fake`: luôn dùng AI giả lập từ `data/samples` (mọi file đều cho **cùng một** kết quả mẫu), không cần key, không tốn phí. Dùng làm phương án dự phòng **có ghi rõ** khi demo (D07). `PIPELINE=real`: luôn gọi API thật.
 - `PIPELINE=real`: điền `DEEPINFRA_API_KEY`, `LLM_API_KEY` trong `.env`. Muốn tự gán tên người nói theo mẫu giọng: `pip install -e ".[voice]"` (torch, nặng); không cài thì chủ trì gán tên ở bước 1.
 - Dữ liệu demo (`python -m backend.seed`): 7 tài khoản `long@`, `nnhat@`, `truyen@`, `mnhat@`, `han@`, `dieu@`, `vy@meetingone.test`, mật khẩu thử mặc định ghi trong `backend/seed.py` (`--password` để đổi), và một cuộc họp **xử lý sẵn** có nhãn "[Demo xử lý sẵn]".
 - `FAKE_FAIL=llm` (hoặc `speech`): AI giả lập lỗi một lần để demo nút Thử lại.
