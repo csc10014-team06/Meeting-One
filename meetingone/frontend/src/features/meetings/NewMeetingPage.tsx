@@ -1,0 +1,190 @@
+import { useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Link, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { useUserSearch } from "@/api/auth";
+import { ApiError } from "@/api/client";
+import { keys, uploadMeeting } from "@/api/meetings";
+import type { UserBrief } from "@/api/types";
+import { useUser } from "@/app/AuthProvider";
+import { Avatar, Button, Card, Field, Icon, Input } from "@/ui";
+import { t } from "@/i18n";
+
+const EXT = [".wav", ".mp3", ".m4a", ".webm"];
+const MAX_MB = 200;
+
+function checkFile(f: File): string | null {
+  const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
+  if (!EXT.includes(ext)) return t.newMeeting.badType;
+  if (f.size > MAX_MB * 1024 * 1024) return t.newMeeting.tooBig;
+  return null;
+}
+
+// The backend checks again (check_audio_file): 415 for the type, 413 for the size.
+export const newMeetingSchema = z.object({
+  title: z.string().trim().max(200, t.newMeeting.errTitle),
+  meeting_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.newMeeting.errDate),
+  people: z.array(z.custom<UserBrief>()),
+  file: z.custom<File | null>().superRefine((f, ctx) => {
+    const e = f ? checkFile(f) : t.newMeeting.needFile;
+    if (e) ctx.addIssue({ code: z.ZodIssueCode.custom, message: e });
+  }),
+  // v2: everyone in the recording agreed to be recorded (the audio goes to DeepInfra and Gemini)
+  consent: z.boolean().refine((v) => v, t.newMeeting.errConsent),
+});
+type Form = z.infer<typeof newMeetingSchema>;
+
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+/** 03 · New meeting (v2 sections, without the project, start time, Google Meet and keyword fields). */
+export function NewMeetingPage() {
+  const me = useUser();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
+    resolver: zodResolver(newMeetingSchema),
+    defaultValues: { title: "", meeting_date: new Date().toLocaleDateString("sv-SE"), people: [], file: null, consent: false },
+  });
+  const people = watch("people");
+  const file = watch("file");
+  const consent = watch("consent");
+  const [q, setQ] = useState("");
+  const [pickErr, setPickErr] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const search = useUserSearch(q);
+  const results = (search.data ?? []).filter((u) => u.user_id !== me.user_id && !people.some((p) => p.user_id === u.user_id));
+
+  const setPeople = (v: UserBrief[]) => setValue("people", v);
+  const pick = (f: File | undefined) => {
+    if (!f) return;
+    const e = checkFile(f);
+    setPickErr(e);
+    if (e) return;
+    setValue("file", f, { shouldValidate: true });
+    if (!getValues("title")) setValue("title", f.name.replace(/\.[^.]+$/, "").slice(0, 200));
+  };
+  const fileErr = pickErr ?? errors.file?.message ?? null;
+
+  const submit = handleSubmit(async (v) => {
+    if (!v.file) return;
+    const form = new FormData();
+    form.append("file", v.file);
+    form.append("title", v.title);
+    form.append("meeting_date", v.meeting_date);
+    form.append("participant_ids", v.people.map((p) => p.user_id).join(","));
+    setErr(null);
+    setProgress(0);
+    try {
+      const m = await uploadMeeting(form, setProgress);
+      qc.invalidateQueries({ queryKey: keys.meetings });
+      nav(`/meetings/${m.meeting_id}/processing`);
+    } catch (e) {
+      setProgress(null);
+      setErr(e instanceof ApiError ? (e.code === "unsupported_media_type" ? t.newMeeting.badType : e.code === "file_too_large" ? t.newMeeting.tooBig : e.message) : t.common.networkError);
+    }
+  });
+
+  const uploading = progress !== null;
+  return (
+    <form className="form-col" noValidate onSubmit={submit}>
+      <div>
+        <h1 className="page-title">{t.newMeeting.title}</h1>
+        <p className="lead">{t.newMeeting.sub}</p>
+      </div>
+
+      <Card className="form-card">
+        <h3>{t.newMeeting.secDetails}</h3>
+        <div className="grid2">
+          <Field label={t.newMeeting.meetingTitle} htmlFor="nmTitle" error={errors.title?.message}>
+            <Input id="nmTitle" placeholder={t.newMeeting.meetingTitlePh} maxLength={200} {...register("title")} />
+          </Field>
+          <Field label={t.newMeeting.date} htmlFor="nmDate" error={errors.meeting_date?.message}>
+            <Input id="nmDate" type="date" {...register("meeting_date")} />
+          </Field>
+        </div>
+        <span className="hint">{t.newMeeting.dateHint}</span>
+      </Card>
+
+      <Card className="form-card">
+        <h3>{t.newMeeting.secPeople}</h3>
+        <span className="hint">{t.newMeeting.peopleHint}</span>
+        <Input aria-label={t.newMeeting.peopleSearch} placeholder={t.newMeeting.peopleSearch} value={q} onChange={(e) => setQ(e.target.value)}
+               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
+        {results.length > 0 && (
+          <div className="people-results">
+            {results.map((u) => (
+              <button key={u.user_id} type="button" onClick={() => { setPeople([...people, u]); setQ(""); }}>
+                <Avatar name={u.display_name} id={u.user_id} />
+                <span className="flex-1"><b>{u.display_name}</b> <small>{u.full_name} · {u.email}</small></span>
+                <small>{u.has_voice_sample ? t.newMeeting.hasVoice : t.newMeeting.noVoice}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="chips">
+          <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} size={24} /> {me.display_name} <span className="hint">· {t.common.host}</span></span>
+          {people.map((p) => (
+            <span key={p.user_id} className="person-chip">
+              <Avatar name={p.display_name} id={p.user_id} size={24} /> {p.display_name}
+              <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
+                <Icon name="x" size={10} />
+              </button>
+            </span>
+          ))}
+        </div>
+      </Card>
+
+      <Card className="form-card">
+        <h3>{t.newMeeting.secAudio}</h3>
+        {!file ? (
+          <div
+            className={`dropzone ${over ? "over" : ""}`}
+            role="button"
+            tabIndex={0}
+            onClick={() => input.current?.click()}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.current?.click()}
+            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files[0]); }}
+          >
+            <span className="ic"><Icon name="upload" size={22} /></span>
+            <b>{t.newMeeting.drop}</b>
+            <span className="hint">{t.newMeeting.dropHint}</span>
+          </div>
+        ) : (
+          <div className="file-row">
+            <Icon name="file" size={22} />
+            <div className="meta">
+              <b>{file.name}</b>
+              <span className="hint">{mb(file.size)}{uploading ? ` · ${t.newMeeting.uploading(Math.round((progress ?? 0) * 100))}` : ""}</span>
+              {uploading && <div className="bar"><i style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} /></div>}
+            </div>
+            {!uploading && <Button variant="outline" size="sm" onClick={() => setValue("file", null)}>{t.newMeeting.remove}</Button>}
+          </div>
+        )}
+        <input ref={input} type="file" accept={EXT.join(",")} hidden onChange={(e) => pick(e.target.files?.[0])} />
+        {fileErr && <p className="err-text" role="alert">{fileErr}</p>}
+      </Card>
+
+      <Card className="form-card consent-card">
+        <label className="check-row">
+          <input type="checkbox" {...register("consent")} />
+          <span><b>{t.newMeeting.consent}</b><small className="hint">{t.auth.privacy}</small></span>
+        </label>
+        {errors.consent?.message && <p className="err-text" role="alert">{errors.consent.message}</p>}
+      </Card>
+
+      <div className="form-foot">
+        <span className="hint">{!file || !consent ? t.newMeeting.needBoth : ""}</span>
+        {err && <p className="err-text" role="alert">{err}</p>}
+        <Link className="btn btn-outline" to="/">{t.common.cancel}</Link>
+        <Button type="submit" busy={uploading} disabled={!file || !consent}>{t.newMeeting.submit}</Button>
+      </div>
+    </form>
+  );
+}

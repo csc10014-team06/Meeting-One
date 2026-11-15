@@ -1,0 +1,42 @@
+import { addSchema, editSchema } from "./TaskDialogs";
+import { newMeetingSchema } from "@/features/meetings/NewMeetingPage";
+
+describe("task form schemas", () => {
+  const edit = { title: "Gửi bảng đối chiếu", deadline: "2026-11-20T23:59", deadline_text: "thứ sáu", assignee: "3" };
+
+  it("accepts a valid edit and an empty deadline", () => {
+    expect(editSchema.safeParse(edit).success).toBe(true);
+    expect(editSchema.safeParse({ ...edit, deadline: "" }).success).toBe(true);
+  });
+
+  it("refuses an empty title and a deadline without a time (D10)", () => {
+    expect(editSchema.safeParse({ ...edit, title: "   " }).success).toBe(false);
+    expect(editSchema.safeParse({ ...edit, deadline: "2026-11-20" }).success).toBe(false);
+  });
+
+  it("needs one to five evidence lines for a manual task (rule 5)", () => {
+    const base = { title: "Việc AI bỏ sót", deadline: "", assignee: "" };
+    expect(addSchema.safeParse({ ...base, evidence: [] }).success).toBe(false);
+    expect(addSchema.safeParse({ ...base, evidence: ["seg_0001"] }).success).toBe(true);
+    expect(addSchema.safeParse({ ...base, evidence: ["a", "b", "c", "d", "e", "f"] }).success).toBe(false);
+  });
+});
+
+describe("new meeting schema", () => {
+  const base = { title: "Họp tuần 3", meeting_date: "2026-11-16", people: [], consent: true };
+  const file = (name: string, size = 10) => new File([new Uint8Array(size)], name);
+
+  it("needs a supported audio file", () => {
+    expect(newMeetingSchema.safeParse({ ...base, file: null }).success).toBe(false);
+    expect(newMeetingSchema.safeParse({ ...base, file: file("notes.txt") }).success).toBe(false);
+    expect(newMeetingSchema.safeParse({ ...base, file: file("hop.m4a") }).success).toBe(true);
+  });
+
+  it("needs everyone's consent to the recording (v2)", () => {
+    expect(newMeetingSchema.safeParse({ ...base, consent: false, file: file("hop.wav") }).success).toBe(false);
+  });
+
+  it("needs a meeting date", () => {
+    expect(newMeetingSchema.safeParse({ ...base, meeting_date: "", file: file("hop.wav") }).success).toBe(false);
+  });
+});

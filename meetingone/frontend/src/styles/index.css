@@ -1,0 +1,121 @@
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+@import "@fontsource/be-vietnam-pro/800.css";
+@import "@fontsource/be-vietnam-pro/400-italic.css";
+@import "@fontsource/literata/700.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/700.css";
+@import "./tokens.css";
+@import "./prototype.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* app-only additions (not in the prototype) */
+@layer components {
+  .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-default); border-top-color: var(--ink-900); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .q-hl { background: var(--highlight); border-radius: 3px; padding: 0 2px; }
+  .t-line.playing { background: var(--highlight-soft); }
+  .demo-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--rec-strong); background: var(--rec-tint); border: 1px dashed var(--rec); padding: 3px 8px; border-radius: 8px; }
+  .auth-privacy { font-size: 12px; line-height: 1.5; color: var(--ink-600); }
+  .segmented a { flex: 1; padding: 10px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--ink-600); text-align: center; text-decoration: none; }
+  .segmented a[aria-current="page"] { background: #fff; color: var(--ink-900); box-shadow: 0 1px 1.5px rgba(28,27,24,.08); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+  /* phone layout for 06 (meeting) and 07 (My tasks): the Figma mobile frames */
+  @media (max-width: 820px) {
+    .task-row { padding: 16px; gap: 12px; align-items: flex-start; }
+    .task-row .task-body { flex: 1 1 calc(100% - 46px); min-width: 0; }
+    .task-row > .mini-select { margin-left: 46px; padding: 8px 10px; font-size: 13px; }
+    .tasks-intro .progress-box .bar { width: 100%; }
+    .m-head > div:last-child { width: 100%; }
+    .tcard { padding: 14px; }
+    .evidence { width: 100%; }
+    .t-line { padding: 8px; gap: 8px; }
+    .player { gap: 10px; padding: 10px 12px; }
+    .big-play { width: 38px; height: 38px; }
+  }
+  .select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; }
+
+  /* Radix Select (ui/Select.tsx): the trigger takes the prototype's select classes (.select, .mini-select,
+     .rv-row / .voice-pick context, .warn, .unset); these rules add what a native <select> drew by itself. */
+  .sel { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; min-width: 0; }
+  .sel:disabled { cursor: default; opacity: .6; }
+  .sel:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+  .sel .sel-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sel .sel-chev { display: grid; color: var(--ink-400); flex-shrink: 0; }
+  .sel[data-placeholder] { color: var(--ink-400); font-weight: 400; }
+  .voice-pick .sel { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; }
+  .voice-pick .sel.unset { border-style: dashed; border-color: var(--warning-line); color: var(--ink-400); font-weight: 400; }
+  .rv-row .sel { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; font-size: 13px; width: 100%; }
+  .rv-row .sel.warn { border: 1.5px solid #e39a3b; background: #fff8ec; color: var(--warning); }
+  .sel-content { z-index: 95; min-width: var(--radix-select-trigger-width); max-height: min(320px, var(--radix-select-content-available-height));
+    background: #fff; border: 1px solid var(--border-default); border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,24,.14); overflow: hidden; }
+  .sel-viewport { padding: 4px; }
+  .sel-item { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px;
+    border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--ink-900); cursor: pointer; outline: none; user-select: none; }
+  .sel-item[data-highlighted] { background: var(--bg-sunken); }
+  .sel-item[data-state="checked"] { font-weight: 700; }
+  .sel-item[data-disabled] { color: var(--ink-400); cursor: default; }
+  .sel-check { display: grid; color: var(--success); }
+  .sel-scroll { display: grid; place-items: center; height: 24px; color: var(--ink-400); cursor: default; }
+}
+
+/* v2 look (prototype/meetingone-v2.html), app-side glue. Plain CSS (not a Tailwind layer) so nothing is purged. */
+.list-row .row-main { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.day.pill { padding: 0; border-radius: 12px; width: 40px; height: 40px; justify-content: center; font-size: 13px; font-weight: 800; flex-shrink: 0; }
+.box > h2 .search { font-size: 13px; font-weight: 400; width: 220px; }
+.m-head-main { min-width: 0; flex: 1; }
+.m-head-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+.m-head .page-title { margin: 6px 0 6px; }
+.proc-info { display: flex; align-items: center; gap: 10px; max-width: 760px; }
+.fail-card p { margin-top: 4px; }
+.fail-card code { font-size: 12px; opacity: .8; }
+.voice-main .v { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.v-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; align-self: center; }
+.voice-pick .no-sugg { color: var(--ink-400); }
+.sticky-bar { position: sticky; bottom: 12px; z-index: 6; box-shadow: 0 6px 20px rgba(28,27,24,.08); }
+.player-wrap ~ .sticky-bar, .content .sticky-bar { bottom: 104px; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.panel h2 .count { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--bg-sunken); font-size: 12px; font-weight: 700; color: var(--ink-700); }
+.rv-head, .rv-row { grid-template-columns: minmax(0, 1fr) 200px 196px auto; }
+.rv-row.removed .t { text-decoration: line-through; color: var(--ink-600); }
+.rv-row input[type="datetime-local"] { min-width: 0; }
+.sum-list { margin: 0; padding-left: 18px; gap: 10px; }
+.sum-list li { line-height: 1.5; }
+.tbl-card { padding: 8px 12px; overflow-x: auto; }
+.tbl .t > small.ev-line, .tbl td small.ev-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
+.ev-go { font-size: 12px; }
+.tbl.my-tasks td:nth-child(2) small { margin-top: 2px; }
+.tbl.my-tasks .status-cell { width: 170px; }
+.tbl.my-tasks .status-cell .sel { width: 150px; }
+.my-task.done td.t > span:first-child { text-decoration: line-through; color: var(--ink-600); }
+.ro-pill { white-space: nowrap; }
+.check-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.check-row input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--ink-900); flex-shrink: 0; }
+.check-row b { display: block; font-size: 15px; }
+.check-row small { display: block; margin-top: 4px; }
+.consent-card { padding: 18px 22px; }
+.voice-file.ok { color: var(--success); }
+.voice-file.ok b { color: var(--ink-900); }
+.lang-switch { width: 108px; flex: none; }
+.lang-switch button { padding: 6px 4px; }
+.sidebar-foot { display: flex; flex-direction: column; gap: 10px; }
+.auth-right { position: relative; }
+.auth-lang { position: absolute; top: 20px; right: 24px; }
+.player .big-play:disabled, .player .skip:disabled { opacity: .45; cursor: default; }
+@media (max-width: 1080px) {
+  .rv-head, .rv-row { grid-template-columns: minmax(0, 1fr) 180px 180px; }
+  .rv-row .acts { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 820px) {
+  .rv-head { display: none; }
+  .rv-row { grid-template-columns: 1fr; }
+  .tbl.my-tasks .status-cell, .tbl.my-tasks .status-cell .sel { width: 100%; }
+  .sticky-bar, .content .sticky-bar { bottom: 90px; }
+  .m-head-side { justify-content: flex-start; }
+}
+.tl-row .who { width: 96px; white-space: nowrap; }

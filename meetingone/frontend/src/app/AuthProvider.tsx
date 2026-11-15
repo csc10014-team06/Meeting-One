@@ -1,0 +1,33 @@
+import { createContext, useContext, type ReactNode } from "react";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useMe } from "@/api/auth";
+import type { User } from "@/api/types";
+import { ErrorBox, Spinner } from "@/ui";
+import { t } from "@/i18n";
+
+const Ctx = createContext<User | null>(null);
+
+/** The signed-in user. Only use below <RequireAuth>. */
+export function useUser(): User {
+  const u = useContext(Ctx);
+  if (!u) throw new Error("useUser outside RequireAuth");
+  return u;
+}
+
+/** Route guard: GET /me returns 401 -> /login (and come back afterwards). */
+export function RequireAuth({ children }: { children?: ReactNode }) {
+  const me = useMe();
+  const loc = useLocation();
+  if (me.isLoading) return <Spinner label={t.common.loading} />;
+  if (me.isError) return <div className="p-10"><ErrorBox error={new Error(t.common.networkError)} onRetry={() => me.refetch()} /></div>;
+  if (!me.data) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
+  return <Ctx.Provider value={me.data}>{children ?? <Outlet />}</Ctx.Provider>;
+}
+
+/** Login / sign-up pages: an already signed-in user goes home. */
+export function PublicOnly({ children }: { children?: ReactNode }) {
+  const me = useMe();
+  if (me.isLoading) return <Spinner label={t.common.loading} />;
+  if (me.data) return <Navigate to="/" replace />;
+  return <>{children ?? <Outlet />}</>;
+}

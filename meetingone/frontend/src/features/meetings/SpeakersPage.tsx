@@ -1,0 +1,134 @@
+import { useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { useConfirmSpeakers, useMeeting, useNameSpeaker, useSpeakers, useTranscript } from "@/api/meetings";
+import { ApiError } from "@/api/client";
+import type { Meeting, Segment, Speaker } from "@/api/types";
+import { fmtClock, fmtMinutes } from "@/lib/time";
+import { usePlayer } from "@/player/PlayerProvider";
+import { Banner, Button, Card, ErrorBox, Input, PlayIcon, PauseIcon, Pill, Select, Spinner, useToast } from "@/ui";
+import { t } from "@/i18n";
+import { MeetingHead } from "./common";
+
+const OTHER = "__other__";
+// one colour per voice, as in the v2 "Who spoke when" chart
+export const VOICE_COLORS = ["#2d5ba8", "#1f7a4d", "#c93a22", "#1b7a8c", "#a33a7d", "#a35f00", "#5a574f", "#6b4fbb"];
+
+/** v2 "Who spoke when": one row per voice, a bar wherever that voice speaks. */
+export function SpeakerTimeline({ speakers, segments, durationMs }: { speakers: Speaker[]; segments: Segment[]; durationMs: number }) {
+  const total = Math.max(durationMs, ...segments.map((g) => g.end_ms), 1);
+  return (
+    <Card className="timeline">
+      <h3>{t.speakers.whoSpoke} <span>· {fmtMinutes(total)} · {t.speakers.oneColor}</span></h3>
+      {speakers.map((sp, i) => (
+        <div key={sp.speaker_id} className="tl-row" style={{ "--c": VOICE_COLORS[i % VOICE_COLORS.length] } as React.CSSProperties}>
+          <span className="who">{t.speakers.voice(i + 1)}</span>
+          <span className="tl-track" aria-hidden="true">
+            {segments.filter((g) => g.speaker_id === sp.speaker_id).map((g) => (
+              <i key={g.segment_id} style={{ left: `${(g.start_ms / total) * 100}%`, width: `max(4px, ${((g.end_ms - g.start_ms) / total) * 100}%)` }} />
+            ))}
+          </span>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number }) {
+  const name = useNameSpeaker(m.meeting_id);
+  const toast = useToast();
+  const { playSegment, toggle, state } = usePlayer();
+  const [otherOpen, setOtherOpen] = useState(!sp.user_id && !!sp.display_name);
+  const [other, setOther] = useState(sp.user_id ? "" : sp.display_name ?? "");
+  const seg = sp.sample_segment;
+  const playing = state.playing && state.clip?.segmentId === seg?.segment_id;
+  const value = sp.user_id ? String(sp.user_id) : otherOpen ? OTHER : "";
+  const editable = m.my_role === "host";
+  const voice = t.speakers.voice(index + 1);
+
+  const choose = (v: string) => {
+    if (v === OTHER) return setOtherOpen(true);
+    setOtherOpen(false);
+    name.mutate({ speakerId: sp.speaker_id, body: v ? { user_id: Number(v) } : { display_name: null } },
+                { onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError) });
+  };
+
+  const score = sp.match_score != null ? Math.round(sp.match_score * 100) : null;
+  return (
+    <Card className={`voice ${sp.display_name ? "" : "low"}`}>
+      <button
+        type="button"
+        className="round-play"
+        disabled={!seg}
+        aria-label={t.speakers.listen(voice)}
+        onClick={() => (playing ? toggle() : seg && playSegment({ meetingId: m.meeting_id, segmentId: seg.segment_id, startMs: seg.start_ms ?? 0, endMs: seg.end_ms, speaker: sp.display_name ?? voice, quote: seg.text }))}
+      >
+        {playing ? <PauseIcon size={14} color="#1c1b18" /> : <PlayIcon size={14} color="#1c1b18" />}
+      </button>
+      <div className="voice-main">
+        <div className="v">
+          <i className="v-dot" style={{ background: VOICE_COLORS[index % VOICE_COLORS.length] }} />
+          {voice} <span>· {t.speakers.spoke(fmtClock(sp.talk_time_ms ?? 0), sp.n_segments ?? 0)}</span>
+        </div>
+        {seg && <q>{seg.text}</q>}
+      </div>
+      <div className="voice-pick">
+        <div className="sugg">
+          {sp.named_by === "voice_profile" && sp.display_name ? (
+            <>
+              <span>{t.speakers.suggested}: <b>{sp.display_name}</b></span>
+              {score != null && <Pill tone={score >= 60 ? "success" : "warning"}>{score >= 60 ? t.speakers.high(score) : t.speakers.low(score)}</Pill>}
+            </>
+          ) : sp.named_by === "reviewer" ? <Pill tone="success">{t.speakers.chosen}</Pill> : <span className="no-sugg">{t.speakers.noSuggestion}</span>}
+        </div>
+        <Select className={value ? "" : "unset"} value={value} disabled={!editable || name.isPending}
+                aria-label={t.speakers.nameOf(voice)} onChange={choose} emptyLabel={t.speakers.pick}
+                options={[
+                  ...m.participants.map((p) => ({ value: String(p.user_id), label: `${p.display_name} · ${p.full_name}`, text: p.display_name })),
+                  { value: OTHER, label: t.speakers.other },
+                ]} />
+        {otherOpen && editable && (
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); name.mutate({ speakerId: sp.speaker_id, body: { display_name: other.trim() || null } }); }}>
+            <Input value={other} placeholder={t.speakers.otherPh} aria-label={t.speakers.otherPh} onChange={(e) => setOther(e.target.value)} style={{ padding: "8px 10px" }} />
+            <Button type="submit" size="sm" busy={name.isPending}>{t.common.save}</Button>
+          </form>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** 05 · Name speakers (checkpoint 1 of 2). */
+export function SpeakersPage() {
+  const { id = "" } = useParams();
+  const nav = useNavigate();
+  const meeting = useMeeting(id);
+  const speakers = useSpeakers(id);
+  const transcript = useTranscript(id);
+  const confirm = useConfirmSpeakers(id);
+  if (meeting.isError) return <Navigate to="/" replace />;
+  if (!meeting.data || speakers.isLoading) return <Spinner label={t.common.loading} />;
+  const m = meeting.data;
+  if (speakers.isError) return <ErrorBox error={speakers.error} onRetry={() => speakers.refetch()} />;
+  const list = speakers.data ?? [];
+  const unnamed = list.filter((s) => !s.display_name).length;
+  const canConfirm = m.my_role === "host" && m.status === "awaiting_speakers";
+
+  return (
+    <>
+      <MeetingHead m={m} heading={t.speakers.title} lead={t.speakers.lead(list.length)} />
+      {m.my_role !== "host" && <Banner kind="info">{t.speakers.hostOnly}</Banner>}
+      {transcript.data && <SpeakerTimeline speakers={list} segments={transcript.data.segments} durationMs={m.audio?.duration_ms ?? 0} />}
+      <div className="flex flex-col gap-3">
+        {list.map((sp, i) => <SpeakerCard key={sp.speaker_id} m={m} sp={sp} index={i} />)}
+      </div>
+      {canConfirm && (
+        <div className={`confirm-bar sticky-bar ${unnamed ? "" : "ok"}`}>
+          <span>{unnamed ? t.speakers.unnamed(unnamed) : t.speakers.allNamed}</span>
+          <Button busy={confirm.isPending} onClick={() => confirm.mutate(undefined, { onSuccess: () => nav(`/meetings/${id}/processing`) })}>
+            {t.speakers.confirm}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
