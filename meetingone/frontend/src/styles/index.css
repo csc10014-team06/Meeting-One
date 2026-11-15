@@ -156,3 +156,4 @@
 .lang-field .lang-switch { min-width: 120px; }
 .list-row small.bad { color: var(--danger); }
 .flag-card .actions .btn { white-space: nowrap; }
+.rematch-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

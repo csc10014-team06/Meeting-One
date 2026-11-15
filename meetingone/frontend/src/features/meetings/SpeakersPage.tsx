@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import { useConfirmSpeakers, useMeeting, useNameSpeaker, useSpeakers, useTranscript } from "@/api/meetings";
+import { useConfirmSpeakers, useMeeting, useNameSpeaker, useRematchSpeakers, useSpeakers, useTranscript } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import type { Meeting, Segment, Speaker } from "@/api/types";
 import { fmtClock, fmtMinutes } from "@/lib/time";
@@ -105,6 +105,8 @@ export function SpeakersPage() {
   const speakers = useSpeakers(id);
   const transcript = useTranscript(id);
   const confirm = useConfirmSpeakers(id);
+  const rematch = useRematchSpeakers(id);
+  const toast = useToast();
   if (meeting.isError) return <Navigate to="/" replace />;
   if (!meeting.data || speakers.isLoading) return <Spinner label={t.common.loading} />;
   const m = meeting.data;
@@ -112,11 +114,30 @@ export function SpeakersPage() {
   const list = speakers.data ?? [];
   const unnamed = list.filter((s) => !s.display_name).length;
   const canConfirm = m.my_role === "host" && m.status === "awaiting_speakers";
+  const recognised = list.filter((s) => s.named_by === "voice_profile" && s.display_name).length;
+  const noSample = m.participants.filter((p) => !p.has_voice_sample).map((p) => p.display_name);
 
   return (
     <>
       <MeetingHead m={m} heading={t.speakers.title} lead={t.speakers.lead(list.length)} />
       {m.my_role !== "host" && <Banner kind="info">{t.speakers.hostOnly}</Banner>}
+      {canConfirm && (
+        <div className={`banner ${recognised === list.length && list.length ? "ok" : "info"} rematch-bar`} role="status">
+          <span>
+            <b>{t.speakers2.recognised(recognised, list.length)}</b>
+            {noSample.length > 0 && <small className="hint" style={{ display: "block" }}>{t.speakers2.noSamples(noSample.join(", "))}</small>}
+          </span>
+          {recognised < list.length && (
+            <Button variant="outline" size="sm" busy={rematch.isPending}
+                    onClick={() => rematch.mutate(undefined, {
+                      onSuccess: (r) => toast(t.speakers2.rematched(r.matched)),
+                      onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+                    })}>
+              {rematch.isPending ? t.speakers2.rematching : t.speakers2.rematch}
+            </Button>
+          )}
+        </div>
+      )}
       {transcript.data && <SpeakerTimeline speakers={list} segments={transcript.data.segments} durationMs={m.audio?.duration_ms ?? 0} />}
       <div className="flex flex-col gap-3">
         {list.map((sp, i) => <SpeakerCard key={sp.speaker_id} m={m} sp={sp} index={i} />)}
