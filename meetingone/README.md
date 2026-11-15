@@ -47,7 +47,9 @@ Khi phát triển: `scripts/dev.ps1` (hoặc `dev.sh`) chạy backend có reload
 - `FAKE_FAIL=llm` (hoặc `speech`): AI giả lập lỗi một lần để demo nút Thử lại.
 - Dữ liệu (database, file họp, mẫu giọng) nằm trong `var/` (không đưa lên Git).
 
-Kiểm thử: `.venv\Scripts\python -m pytest -q` (AI + backend, không gọi API thật) và trong `frontend/`: `npm run typecheck`, `npm test`, `npm run build`.
+- Demo: thứ tự và kịch bản trong `docs/demo-runbook.md`; danh sách kiểm thử tay `docs/test-checklist.md`; thời gian + chi phí từng bước AI: `python -m backend.runs`.
+
+Kiểm thử: `.venv\Scripts\python -m pytest -q` (AI + backend, không gọi API thật) và trong `frontend/`: `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e` (Playwright với Edge đã cài, toàn bộ luồng với AI giả lập).
 
 ## Quy tắc chung
 - Làm trên **branch riêng**, tạo Pull Request, không đẩy thẳng lên `main`.
