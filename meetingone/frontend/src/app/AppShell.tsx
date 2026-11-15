@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "@/api/auth";
 import { useHealth } from "@/api/meetings";
-import { useFlags, useMyTasks } from "@/api/work";
+import { useMyTasks, useProjects } from "@/api/work";
 import { Avatar, Icon, Logo } from "@/ui";
 import { t } from "@/i18n";
 import { useUser } from "./AuthProvider";
 import { Bell } from "./Bell";
 import { DemoViewAs } from "./DemoViewAs";
+import { useViewAs } from "./viewAs";
 
 // v2 sidebar: Home · Projects · Task manager · New meeting · Profile ("Flags to resolve" shows for hosts with flags)
 const NAV: [string, string, string][] = [
@@ -25,8 +26,10 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
   const mine = useMyTasks();
   const counts = mine.data?.counts;
   const open = counts ? counts.todo + counts.in_progress : 0;
-  const flags = useFlags();
-  const nFlags = flags.data?.items.length ?? 0;
+  const view = useViewAs();
+  const projects = useProjects(false);
+  const owner = (projects.data?.items ?? []).some((p) => p.my_role === "owner");
+  const { pathname } = useLocation();
   const health = useHealth();
   return (
     <div className="app">
@@ -41,19 +44,14 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         </div>
         <nav className="nav">
           {NAV.map(([to, icon, label]) => (
-            <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
+            <NavLink key={to} to={to} end={to === "/"}
+                     className={({ isActive }) => `nav-item ${isActive || (to === "/projects" && pathname === "/flags") ? "active" : ""}`}>
               <span className="nav-icon"><Icon name={icon} size={14} /></span>
               <span className="nav-label">{label}</span>
               {to === "/tasks" && open > 0 && <span className="count-badge" aria-label={`${open}`}>{open}</span>}
             </NavLink>
           ))}
-          {nFlags > 0 && (
-            <NavLink to="/flags" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
-              <span className="nav-icon"><Icon name="flag" size={14} /></span>
-              <span className="nav-label">{t.nav2.flags}</span>
-              <span className="count-badge" aria-label={`${nFlags}`}>{nFlags}</span>
-            </NavLink>
-          )}
+
         </nav>
         {sidebarExtra}
         <div className="sidebar-foot">
@@ -62,7 +60,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
             <Avatar name={user.display_name} id={user.user_id} />
             <div className="user-meta">
               <div className="user-name">{user.display_name}</div>
-              <div className="user-role">{user.email}</div>
+              <div className="user-role" title={user.email}>{view === "host" ? (owner ? t.nav2.roleOwner : t.nav2.roleHost) : t.nav2.roleMember}</div>
             </div>
             <button
               type="button"

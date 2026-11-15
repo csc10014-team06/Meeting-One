@@ -219,7 +219,7 @@ function FlagDialog({ task, onClose }: { task: MyTask; onClose: () => void }) {
       </div>
       <div className="field">
         <span className="field-label">{t.tm.suggest} <span className="opt">{t.tm.optional}</span></span>
-        <Select aria-label={t.tm.suggest} value={sugg} onChange={setSugg} emptyLabel={t.tm.noSuggestion} options={people} />
+        <Select className="input-sel" aria-label={t.tm.suggest} value={sugg} onChange={setSugg} emptyLabel={t.tm.noSuggestion} options={people} />
       </div>
       <p className="hint">{t.tm.stays}</p>
     </Modal>

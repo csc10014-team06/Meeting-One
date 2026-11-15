@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useMeeting } from "@/api/meetings";
 import type { FlagItem } from "@/api/types";
@@ -68,7 +67,7 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
       {mode === "reassign" && (
         <div className="field">
           <span className="field-label">{t.flags.giveTo}</span>
-          <Select aria-label={t.flags.giveTo} value={who} onChange={setWho} placeholder={t.review.choosePerson} options={people} />
+          <Select className="input-sel" aria-label={t.flags.giveTo} value={who} onChange={setWho} placeholder={t.review.choosePerson} options={people} />
         </div>
       )}
       {mode !== "edit" && (
@@ -97,7 +96,7 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
       <div className="tbox">
         <b>{tk.title}</b>
         <div>
-          {tk.project?.name ?? t.project.noProject} · <Link className="link-btn" to={`/meetings/${tk.meeting.meeting_id}?tab=tasks`}>{tk.meeting.title || tk.meeting.meeting_date}</Link>
+          {tk.project?.name ?? t.project.noProject} · {tk.meeting.title || tk.meeting.meeting_date}
           {" · "}{t.flags.assignedTo(tk.assignee.display_name ?? t.flags.nobody)}
           {" · "}{t.flags.due(fmtDeadline(tk.deadline))}
           {tk.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={tk.meeting.meeting_id} ev={e} />)}

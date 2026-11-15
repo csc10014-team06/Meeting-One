@@ -6,7 +6,7 @@ const s = (v: unknown) => String(v ?? "");
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const workEn: typeof workVi = {
-  nav2: { projects: "Projects", taskManager: "Task manager", flags: "Flags to resolve", projectsLabel: "Projects" },
+  nav2: { projects: "Projects", taskManager: "Task manager", flags: "Flags to resolve", projectsLabel: "Projects", roleOwner: "Host · project owner", roleHost: "Host", roleMember: "Member" },
   projects: {
     title: "Projects",
     counts: (a: number, b: number) => `${a} active · ${b} archived`,
@@ -238,11 +238,18 @@ export const workEn: typeof workVi = {
     autoUpdate: "Status updates automatically",
   },
   nm2: {
+    secProject: "1 · Project",
+    secDetails: "2 · Meeting details",
+    secPeople: "3 · Participants",
+    secAudio: "4 · Recording",
+    fromProject: "From project",
+    projectHint: "Members are filled in from the project. Tasks will count toward its progress.",
+    oneOff: "A one-off meeting has no project overview. You can still assign tasks.",
+    noProject: "No project (one-off meeting)",
     project: "Project",
-    projectHint: "The project’s members are added to the meeting; you can remove people.",
-    noProject: "No project",
     needProject: "Choose a project (or “No project”).",
   },
+
   speakers2: {
     recognised: (a: number, n: number) => `${a} of ${n} voices recognised from voice samples — check and confirm`,
     rematch: "Match voices again",

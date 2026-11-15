@@ -5,7 +5,7 @@ const s = (v: unknown) => String(v ?? "");
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const workVi = {
-  nav2: { projects: "Dự án", taskManager: "Quản lý công việc", flags: "Cờ cần xử lý", projectsLabel: "Dự án" },
+  nav2: { projects: "Dự án", taskManager: "Quản lý công việc", flags: "Cờ cần xử lý", projectsLabel: "Dự án", roleOwner: "Chủ trì · chủ dự án", roleHost: "Chủ trì", roleMember: "Thành viên" },
   projects: {
     title: "Dự án",
     counts: (a: number, b: number) => `${a} đang hoạt động · ${b} đã lưu trữ`,
@@ -237,11 +237,18 @@ export const workVi = {
     autoUpdate: "Trạng thái tự cập nhật",
   },
   nm2: {
+    secProject: "1 · Dự án",
+    secDetails: "2 · Thông tin cuộc họp",
+    secPeople: "3 · Người tham gia",
+    secAudio: "4 · File ghi âm",
+    fromProject: "Từ dự án",
+    projectHint: "Thành viên được lấy từ dự án. Việc của cuộc họp sẽ tính vào tiến độ dự án.",
+    oneOff: "Cuộc họp lẻ không có trang tổng quan dự án. Bạn vẫn giao việc được.",
+    noProject: "Không thuộc dự án (cuộc họp lẻ)",
     project: "Dự án",
-    projectHint: "Thành viên của dự án được thêm vào cuộc họp; bạn có thể bớt người.",
-    noProject: "Không thuộc dự án",
     needProject: "Chọn dự án (hoặc “Không thuộc dự án”).",
   },
+
   speakers2: {
     recognised: (a: number, n: number) => `Nhận ra ${a}/${n} giọng từ mẫu giọng — kiểm tra rồi xác nhận`,
     rematch: "Khớp giọng lại",

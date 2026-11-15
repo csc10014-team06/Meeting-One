@@ -157,3 +157,5 @@
 .list-row small.bad { color: var(--danger); }
 .flag-card .actions .btn { white-space: nowrap; }
 .rematch-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.kcard .kact > .sel { flex: 1 1 100%; }
+.sel.input-sel { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-default); background: #fff; font-weight: 500; }

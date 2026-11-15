@@ -11,11 +11,11 @@ export function Pbar({ pct, blue }: { pct: number; blue?: boolean }) {
   return <span className={`pbar ${blue ? "blue" : ""}`}><i style={{ width: `${Math.round(pct * 100)}%` }} /></span>;
 }
 
-export function Avatars({ people, size = 26, max = 6 }: { people: { user_id: number; display_name: string }[]; size?: number; max?: number }) {
+/** v2 avs(): avatars side by side (not stacked). */
+export function Avatars({ people, size = 26 }: { people: { user_id: number; display_name: string }[]; size?: number }) {
   return (
-    <span className="stack" title={people.map((p) => p.display_name).join(", ")}>
-      {people.slice(0, max).map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} size={size} />)}
-      {people.length > max && <span className="avatar av-none" style={{ width: size, height: size }}>+{people.length - max}</span>}
+    <span className="avs" title={people.map((p) => p.display_name).join(", ")}>
+      {people.map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} size={size} />)}
     </span>
   );
 }
