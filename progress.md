@@ -25,7 +25,7 @@ Integration branch: **`mnhat/demo-integration`** (cut from `main`; every task br
 | T16 | `mnhat/demo-runbook` | 4 Harden | Done | `pytest`: 97 passed incl. the runs report |
 | T17 | `mnhat/progress-phase4` | Report | Done | this update |
 | T18 | `mnhat/plan-gaps` | 4 Harden | Done | `pytest`: 97 passed; typecheck, 23 frontend tests, build; `npm run e2e`: 1 passed |
-| T19 | `mnhat/v2-ui` | 4 Harden | Done, not committed yet | `pytest`: 98 passed; typecheck, 24 frontend tests, build; `npm run e2e`: 1 passed; 12 screens compared with the v2 prototype in VI and EN, 375 px checked |
+| T19 | `mnhat/v2-ui` | 4 Harden | Done | `pytest`: 98 passed; typecheck, 24 frontend tests, build; `npm run e2e`: 1 passed; 12 screens compared with the v2 prototype in VI and EN, 375 px checked |
 
 Final state of `mnhat/demo-integration`: **97 Python tests pass** (52 AI package + 45 backend), frontend typecheck clean, **16 frontend tests pass**, production build succeeds, and the **Playwright end-to-end flow passes** in Edge. With T18 (branch `mnhat/plan-gaps`, not merged yet): 97 Python tests, **23 frontend tests**, build and the Playwright flow pass. The clean-clone check in the last section was run after T12 (96 / 13 tests at that point).
 
