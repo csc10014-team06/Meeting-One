@@ -27,4 +27,4 @@ include = ["ai*"]
 exclude = ["ai.*.tests", "ai.tests"]
 
 [tool.pytest.ini_options]
-testpaths = ["ai"]
+testpaths = ["ai", "backend"]
