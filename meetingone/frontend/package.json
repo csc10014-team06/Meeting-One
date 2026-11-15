@@ -9,7 +9,8 @@
     "preview": "vite preview --port 3000",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
-    "gen:api": "openapi-typescript ../docs/openapi.yaml -o src/api/schema.d.ts"
+    "gen:api": "openapi-typescript ../docs/openapi.yaml -o src/api/schema.d.ts",
+    "e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.1.0",
@@ -26,6 +27,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@types/react": "^18.3.12",
@@ -42,6 +44,8 @@
     "vitest": "^2.1.8"
   },
   "msw": {
-    "workerDirectory": ["public"]
+    "workerDirectory": [
+      "public"
+    ]
   }
 }
