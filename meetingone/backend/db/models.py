@@ -87,12 +87,14 @@ class Meeting(Base):
     review_state: Mapped[str | None] = mapped_column(String)
     confirmed_at: Mapped[str | None] = mapped_column(String)
     is_demo: Mapped[int] = mapped_column(Integer, default=0)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.project_id", ondelete="SET NULL"))
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
     started_at: Mapped[str | None] = mapped_column(String)
     finished_at: Mapped[str | None] = mapped_column(String)
 
     host: Mapped[User | None] = relationship(lazy="joined")
+    project: Mapped["Project | None"] = relationship(lazy="joined")
     participants: Mapped[list["Participant"]] = relationship(cascade="all, delete-orphan", lazy="selectin",
                                                              passive_deletes=True)
     speakers: Mapped[list["Speaker"]] = relationship(cascade="all, delete-orphan", order_by="Speaker.speaker_id",
@@ -157,6 +159,8 @@ class Task(Base):
     reviewed_at: Mapped[str | None] = mapped_column(String)
     work_status: Mapped[str | None] = mapped_column(String)
     work_updated_at: Mapped[str | None] = mapped_column(String)
+    progress_note: Mapped[str | None] = mapped_column(Text)
+    progress_note_at: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
@@ -186,3 +190,62 @@ class PipelineRun(Base):
     finished_at: Mapped[str | None] = mapped_column(String)
     ok: Mapped[int] = mapped_column(Integer)
     info: Mapped[str | None] = mapped_column(Text)
+
+
+class Project(Base):
+    __tablename__ = "projects"
+    project_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String)
+    description: Mapped[str | None] = mapped_column(Text)
+    start_date: Mapped[str | None] = mapped_column(String)
+    end_date: Mapped[str | None] = mapped_column(String)
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    archived: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
+
+    owner: Mapped[User | None] = relationship(lazy="joined")
+    members: Mapped[list["ProjectMember"]] = relationship(cascade="all, delete-orphan", lazy="selectin",
+                                                          passive_deletes=True)
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.project_id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    role: Mapped[str] = mapped_column(String, default="member")
+    added_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class TaskFlag(Base):
+    __tablename__ = "task_flags"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
+                                           ondelete="CASCADE"),)
+    flag_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meeting_id: Mapped[str] = mapped_column(String)
+    task_id: Mapped[str] = mapped_column(String)
+    by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    reason: Mapped[str] = mapped_column(String)
+    note: Mapped[str | None] = mapped_column(Text)
+    suggested_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    resolved_at: Mapped[str | None] = mapped_column(String)
+    resolved_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    resolution: Mapped[str | None] = mapped_column(String)
+    reply: Mapped[str | None] = mapped_column(Text)
+
+    by: Mapped[User | None] = relationship(foreign_keys=[by_user_id], lazy="joined")
+    suggested: Mapped[User | None] = relationship(foreign_keys=[suggested_user_id], lazy="joined")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    notification_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String)
+    params: Mapped[str] = mapped_column(Text, default="{}")
+    href: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    read_at: Mapped[str | None] = mapped_column(String)

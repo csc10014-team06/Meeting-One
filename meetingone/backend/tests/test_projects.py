@@ -1,0 +1,169 @@
+"""Projects, task manager (4 columns, note, flag), host resolving flags and the notification bell (D15)."""
+import pytest
+
+from backend.tests.conftest import new_client, signup
+from backend.tests.test_meetings_flow import upload, voice
+
+A = "/api/v1"
+
+
+def kinds(c):
+    return [n["kind"] for n in c.get(f"{A}/me/notifications").json()["items"]]
+
+
+@pytest.fixture
+def team(app, client):
+    host = client
+    h = signup(host, "long@b.vn", "Long")
+    vy, an, out = new_client(app), new_client(app), new_client(app)
+    vy_u, an_u = signup(vy, "vy@b.vn", "Vy"), signup(an, "an@b.vn", "An")
+    signup(out, "x@b.vn", "Xa")
+    for c in (host, vy, an):
+        voice(c)
+    return {"host": host, "vy": vy, "an": an, "out": out, "h": h, "vy_id": vy_u["user_id"], "an_id": an_u["user_id"]}
+
+
+def test_projects_crud_and_access(team):
+    host, vy, out = team["host"], team["vy"], team["out"]
+    r = host.post(f"{A}/projects", json={"name": "Library app", "description": "Sprint work",
+                                         "start_date": "2026-11-01", "end_date": "2026-12-20",
+                                         "member_ids": [team["vy_id"]]})
+    assert r.status_code == 201, r.text
+    p = r.json()
+    pid = p["project_id"]
+    assert p["my_role"] == "owner" and [x["display_name"] for x in p["members"]] == ["Long", "Vy"]
+    assert p["stats"] == {"meetings": 0, "tasks": 0, "done": 0, "open": 0, "flagged": 0, "progress": 0.0,
+                          "last_meeting_date": None}
+    assert host.post(f"{A}/projects", json={"name": "x", "start_date": "2026-12-01", "end_date": "2026-11-01"}).status_code == 422
+    assert host.post(f"{A}/projects", json={"name": ""}).status_code == 422
+    assert "project_added" in kinds(vy)
+
+    assert vy.get(f"{A}/projects/{pid}").json()["my_role"] == "member"
+    assert out.get(f"{A}/projects/{pid}").status_code == 404           # not a member: 404, no leak
+    assert out.get(f"{A}/projects").json()["items"] == []
+    assert vy.patch(f"{A}/projects/{pid}", json={"name": "Mine"}).status_code == 403   # owner only
+    assert host.patch(f"{A}/projects/{pid}", json={"name": "Library management app"}).json()["name"] == \
+        "Library management app"
+
+    r = host.post(f"{A}/projects/{pid}/members", json={"user_id": team["an_id"]})
+    assert r.status_code == 201 and len(r.json()["members"]) == 3
+    assert host.post(f"{A}/projects/{pid}/members", json={"user_id": team["an_id"]}).status_code == 409
+    assert host.delete(f"{A}/projects/{pid}/members/{team['h']['user_id']}").status_code == 409  # owner stays
+    assert len(host.delete(f"{A}/projects/{pid}/members/{team['an_id']}").json()["members"]) == 2
+
+    host.patch(f"{A}/projects/{pid}", json={"archived": True})
+    lst = host.get(f"{A}/projects").json()
+    assert lst["items"] == [] and lst["archived"] == 1 and lst["active"] == 0
+    assert [x["project_id"] for x in host.get(f"{A}/projects", params={"archived": True}).json()["items"]] == [pid]
+    r = host.post(f"{A}/meetings", files={"file": ("a.wav", b"RIFF", "audio/wav")}, data={"project_id": str(pid)})
+    assert r.status_code == 422  # no new meetings in an archived project
+
+
+@pytest.fixture
+def confirmed(app, team):
+    """A confirmed meeting in project 'Library app' (members Long, Vy, An); every task assigned to Vy."""
+    host, vy = team["host"], team["vy"]
+    pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [team["vy_id"], team["an_id"]]}).json()["project_id"]
+    r = host.post(f"{A}/meetings", files={"file": ("hop.wav", open_wav(), "audio/wav")},
+                  data={"title": "Sprint 3", "meeting_date": "2026-11-16", "project_id": str(pid)})
+    assert r.status_code == 202, r.text
+    mt = r.json()
+    assert mt["project"]["name"] == "Library app"
+    assert {p["display_name"] for p in mt["participants"]} == {"Long", "Vy", "An"}  # default: the project members
+    mid = mt["meeting_id"]
+    app.state.jobs.wait_idle()
+    assert "speakers_waiting" in kinds(host)
+    host.post(f"{A}/meetings/{mid}/speakers/confirm")
+    app.state.jobs.wait_idle()
+    assert "review_waiting" in kinds(host)
+    ids = [t["task_id"] for t in host.get(f"{A}/meetings/{mid}/tasks").json()["tasks"]]
+    for tid in ids:
+        host.patch(f"{A}/meetings/{mid}/tasks/{tid}", json={"assignee": {"user_id": team["vy_id"]}})
+    assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 200
+    return {**team, "pid": pid, "mid": mid, "ids": ids}
+
+
+def open_wav():
+    from backend.tests.conftest import wav_bytes
+    return wav_bytes(6)
+
+
+def test_task_manager_flag_and_resolve(confirmed):
+    host, vy, an = confirmed["host"], confirmed["vy"], confirmed["an"]
+    mid, pid, ids = confirmed["mid"], confirmed["pid"], confirmed["ids"]
+    n = vy.get(f"{A}/me/notifications").json()
+    assert n["unread"] >= 1 and n["items"][0]["kind"] == "tasks_assigned" and n["items"][0]["params"]["count"] == len(ids)
+
+    tm = vy.get(f"{A}/me/tasks").json()
+    assert tm["counts"] == {"todo": len(ids), "in_progress": 0, "done": 0, "flagged": 0}
+    assert tm["projects"] == [{"project_id": pid, "name": "Library app", "archived": False}]
+    first = tm["items"][0]
+    assert first["column"] == "todo" and first["project"]["project_id"] == pid and first["meeting"]["title"] == "Sprint 3"
+    assert vy.get(f"{A}/me/tasks", params={"project_id": pid + 99}).json()["items"] == []
+
+    t0, t1 = ids[0], ids[1]
+    r = vy.patch(f"{A}/me/tasks/{mid}/{t0}", json={"work_status": "done", "progress_note": "  UI done, API next "})
+    assert r.status_code == 200 and r.json()["column"] == "done" and r.json()["progress_note"] == "UI done, API next"
+    assert "task_done" in kinds(host)
+
+    # flag: column Flagged, status cannot change meanwhile, host notified
+    assert vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "made_up"}).status_code == 422
+    assert vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task",
+                                                             "suggested_user_id": confirmed["vy_id"]}).status_code == 422
+    r = vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task", "note": "An has access",
+                                                          "suggested_user_id": confirmed["an_id"]})
+    assert r.status_code == 201 and r.json()["column"] == "flagged" and r.json()["flag"]["suggested"]["display_name"] == "An"
+    assert vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "other"}).status_code == 409
+    assert vy.patch(f"{A}/me/tasks/{mid}/{t1}", json={"work_status": "done"}).status_code == 409
+    assert vy.get(f"{A}/me/tasks").json()["counts"]["flagged"] == 1
+    assert "flag_sent" in kinds(host)
+
+    # withdraw gives the task back its own status
+    assert vy.delete(f"{A}/me/tasks/{mid}/{t1}/flag").json()["column"] == "todo"
+    assert vy.delete(f"{A}/me/tasks/{mid}/{t1}/flag").status_code == 404
+    vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task", "suggested_user_id": confirmed["an_id"]})
+
+    # only the host / project owner sees and resolves flags
+    assert an.get(f"{A}/flags").json()["items"] == []
+    flags = host.get(f"{A}/flags").json()
+    assert len(flags["items"]) == 1 and flags["items"][0]["task"]["task_id"] == t1
+    fid = flags["items"][0]["flag_id"]
+    assert an.post(f"{A}/flags/{fid}/resolve", json={"action": "keep"}).status_code == 404
+    assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "reassign"}).status_code == 422
+    r = host.post(f"{A}/flags/{fid}/resolve", json={"action": "reassign", "user_id": confirmed["an_id"],
+                                                    "reply": "An takes it"})
+    assert r.status_code == 200 and r.json()["resolution"] == "reassigned"
+    assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "keep"}).status_code == 409
+    assert [t["task_id"] for t in an.get(f"{A}/me/tasks").json()["items"]] == [t1]
+    assert "task_reassigned" in kinds(an) and "flag_resolved" in kinds(vy)
+    assert t1 not in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
+    assert host.get(f"{A}/flags").json()["resolved"][0]["resolution"] == "reassigned"
+
+    # edit and remove
+    t2 = ids[2]
+    vy.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "wrong_deadline"})
+    fid = host.get(f"{A}/flags").json()["items"][0]["flag_id"]
+    assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "edit", "deadline": "2026-11-20"}).status_code == 422
+    r = host.post(f"{A}/flags/{fid}/resolve", json={"action": "edit", "deadline": "2026-11-20T17:00"})
+    assert r.status_code == 200 and r.json()["task"]["deadline"] == "2026-11-20T17:00"
+    t3 = ids[3] if len(ids) > 3 else None
+    if t3:
+        vy.post(f"{A}/me/tasks/{mid}/{t3}/flag", json={"reason": "not_a_task"})
+        fid = host.get(f"{A}/flags").json()["items"][0]["flag_id"]
+        host.post(f"{A}/flags/{fid}/resolve", json={"action": "remove"})
+        assert t3 not in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
+
+    # project overview
+    ov = vy.get(f"{A}/projects/{pid}/overview").json()
+    assert ov["project"]["stats"]["meetings"] == 1 and ov["project"]["stats"]["done"] == 1
+    by = {x["display_name"]: x for x in ov["by_member"]}
+    assert by["Vy"]["done"] == 1 and by["An"]["total"] == 1
+    assert ov["meetings"][0]["meeting_id"] == mid and ov["summaries"][0]["summary"]
+    assert ov["can_resolve_flags"] is False and host.get(f"{A}/projects/{pid}/overview").json()["can_resolve_flags"]
+    assert [x["meeting_id"] for x in host.get(f"{A}/meetings", params={"project_id": pid}).json()["items"]] == [mid]
+
+    # bell: mark read
+    n = vy.post(f"{A}/me/notifications/read").json()
+    assert n["unread"] == 0 and all(x["read"] for x in n["items"])
+    one = host.get(f"{A}/me/notifications").json()["items"][0]["notification_id"]
+    assert host.post(f"{A}/me/notifications/read", json={"ids": [one]}).json()["items"][0]["read"] is True

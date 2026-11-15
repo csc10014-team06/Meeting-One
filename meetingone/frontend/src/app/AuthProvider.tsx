@@ -7,6 +7,9 @@ import { t } from "@/i18n";
 
 const Ctx = createContext<User | null>(null);
 
+/** Tests and stories: provide a signed-in user without GET /me. */
+export const UserProvider = Ctx.Provider;
+
 /** The signed-in user. Only use below <RequireAuth>. */
 export function useUser(): User {
   const u = useContext(Ctx);

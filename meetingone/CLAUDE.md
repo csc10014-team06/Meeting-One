@@ -64,8 +64,8 @@ Accounts (email + password), voice samples recorded in the browser (consent requ
 host review in two checkpoints (name speakers, confirm tasks), a personal "My tasks" page.
 
 ## Out of scope for the MVP (do later)
-Real-time transcription, bots or extensions that join Google Meet, email sending, projects/flag/notification
-features of the v2 prototype.
+Real-time transcription, bots or extensions that join Google Meet, email sending. (Projects, task manager, flags
+and in-app notifications moved into scope with D15, 16/11.)
 
 ## Links
 - Figma: https://www.figma.com/design/ZiIV98qzBmq3PadP64COnm/Untitled?node-id=0-1

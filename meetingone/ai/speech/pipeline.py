@@ -37,6 +37,33 @@ def member_centroids(embedder, sample_map: dict[str, list[Path]]) -> tuple[list[
     return names, np.stack(cents)
 
 
+_EMBEDDER = None
+
+
+def embedder():
+    """The ECAPA model, loaded once per process (a few seconds; torch/speechbrain only needed here)."""
+    global _EMBEDDER
+    if _EMBEDDER is None:
+        from .embeddings import EcapaEmbedder
+        _EMBEDDER = EcapaEmbedder()
+    return _EMBEDDER
+
+
+def name_speakers(wav: np.ndarray, turns: list[tuple[int, int, str]], sample_map: dict[str, list[Path]],
+                  threshold: float = 0.35, emb=None):
+    """ECAPA centroid per diarized speaker (2 s windows inside its turns) vs per member (voice samples), Hungarian 1:1,
+    below threshold -> unknown (P02). turns = [(start_ms, end_ms, label)]. -> (labels, member names, sim, assignments)."""
+    emb = emb or embedder()
+    labels = list(dict.fromkeys(spk for _, _, spk in turns))
+    names, mcent = member_centroids(emb, sample_map)
+    wins = diarize.make_windows(turns)
+    wemb = emb.embed([audio.slice_ms(wav, b, c) for _, b, c in wins])
+    wlab = np.array([labels.index(spk) for spk, _, _ in wins])
+    ccent = np.stack([labeling.centroid(wemb[wlab == i]) for i in range(len(labels))])
+    sim = labeling.similarity_matrix(ccent, mcent)
+    return labels, names, sim, labeling.assign(sim, names, threshold)
+
+
 def transcribe(audio_path: str | Path, *, meeting_id: str, meeting_date: str, workdir: str | Path, api_key: str,
                voice_samples: str | Path | None = None, threshold: float = 0.35,
                asr_model: str = deepinfra.MODEL, diar_model: str = deepinfra.DIAR_MODEL, language: str = "vi",
@@ -136,15 +163,7 @@ def transcribe(audio_path: str | Path, *, meeting_id: str, meeting_date: str, wo
     sim, names, assignments, label_names = None, [], [], {}
     if sample_map:
         progress("naming_speakers", 0.0, f"matching {len(labels)} speakers with {len(sample_map)} voice profiles")
-        from .embeddings import EcapaEmbedder  # torch/speechbrain only needed here
-        emb = EcapaEmbedder()
-        names, mcent = member_centroids(emb, sample_map)
-        wins = diarize.make_windows(turns)
-        wemb = emb.embed([audio.slice_ms(wav, b, c) for _, b, c in wins])
-        wlab = np.array([labels.index(spk) for spk, _, _ in wins])
-        ccent = np.stack([labeling.centroid(wemb[wlab == i]) for i in range(len(labels))])
-        sim = labeling.similarity_matrix(ccent, mcent)
-        assignments = labeling.assign(sim, names, threshold)
+        labels, names, sim, assignments = name_speakers(wav, turns, sample_map, threshold)
         label_names = {labels[x.cluster]: x.member for x in assignments}
         tick("speaker_naming")
 

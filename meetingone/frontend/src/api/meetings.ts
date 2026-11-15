@@ -82,6 +82,19 @@ export function useConfirmSpeakers(id: string) {
   return useMutation({ mutationFn: () => api<Meeting>(`/meetings/${id}/speakers/confirm`, { method: "POST" }), onSettled: inv });
 }
 
+/** Match the voices again with the participants' current voice samples (no paid API call; up to a minute). */
+export function useRematchSpeakers(id: string) {
+  const qc = useQueryClient();
+  const inv = useInvalidateMeeting(id);
+  return useMutation({
+    mutationFn: () => api<{ speakers: Speaker[]; matched: number; without_sample: string[] }>(`/meetings/${id}/speakers/rematch`, { method: "POST" }),
+    onSuccess: (r) => {
+      qc.setQueryData(keys.speakers(id), r.speakers);
+      inv();
+    },
+  });
+}
+
 export function useRetry(id: string) {
   const inv = useInvalidateMeeting(id);
   return useMutation({ mutationFn: () => api<Meeting>(`/meetings/${id}/retry`, { method: "POST" }), onSettled: inv });

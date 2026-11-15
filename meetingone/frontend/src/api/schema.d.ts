@@ -150,7 +150,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** My approved tasks from confirmed meetings (sorted by deadline, nulls last) */
+        /** Task manager - my approved tasks from confirmed meetings, with board column (sorted by deadline, nulls last) */
         get: operations["listMyTasks"];
         put?: never;
         post?: never;
@@ -176,8 +176,195 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update the work status of one of my tasks (assignee only) */
+        /** Update the work status and/or progress note of one of my tasks (assignee only; not while flagged) */
         patch: operations["updateMyTask"];
+        trace?: never;
+    };
+    "/me/tasks/{meeting_id}/{task_id}/flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Flag one of my tasks for the host (the task shows as Flagged until resolved or withdrawn) */
+        post: operations["flagMyTask"];
+        /** Withdraw my open flag (the task gets its own status back) */
+        delete: operations["withdrawFlag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My projects (member or owner), newest first */
+        get: operations["listProjects"];
+        put?: never;
+        /** Create a project; the caller becomes its owner */
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** One project (members only, else 404) */
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit or archive a project (owner only) */
+        patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/projects/{project_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a member (owner only) */
+        post: operations["addProjectMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member (owner only; the owner cannot be removed) */
+        delete: operations["removeProjectMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** Project page - progress, tasks by member, task list, meetings and latest summaries */
+        get: operations["projectOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Flags to resolve - open flags on meetings I host or projects I own, plus the last 20 resolved */
+        get: operations["listFlags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flags/{flag_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flag_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve a flag - keep (with reply), edit, reassign or remove the task; the people involved are notified */
+        post: operations["resolveFlag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My notifications (the bell), newest first */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark notifications read (the given ids, or all) */
+        post: operations["markNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/meetings": {
@@ -454,6 +641,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/speakers/rematch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checkpoint 1 helper - match the voices again with the participants' current voice samples (host only)
+         * @description ECAPA + Hungarian on the stored audio, no paid API call (D15). Names the host picked (`named_by: reviewer`)
+         *     are kept; a voice that is no longer recognised loses its old suggestion. Only while `awaiting_speakers`.
+         *     Can take up to a minute on a long meeting.
+         */
+        post: operations["rematchSpeakers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/speakers/{speaker_id}": {
         parameters: {
             query?: never;
@@ -567,6 +778,7 @@ export interface components {
             };
             /** @description Pre-processed meeting, labelled as such in the UI (D07) */
             is_demo?: boolean;
+            project?: components["schemas"]["ProjectBrief"] | null;
             /** @description Transcript and tasks are sample data, not the AI reading this audio: the demo meeting or a meeting processed by the fake pipeline (no API keys) */
             simulated?: boolean;
             /** Format: date-time */
@@ -645,15 +857,139 @@ export interface components {
             /** @enum {string} */
             source?: "ai" | "manual";
             work_status?: components["schemas"]["WorkStatus"] | null;
+            progress_note?: string | null;
             /** Format: date-time */
             updated_at?: string;
         };
+        /**
+         * @description flagged = the task has an open flag (it keeps its own work_status underneath)
+         * @enum {string}
+         */
+        TaskColumn: "todo" | "in_progress" | "done" | "flagged";
+        /** @enum {string} */
+        FlagReason: "not_my_task" | "wrong_description" | "wrong_deadline" | "not_a_task" | "blocked" | "other";
         MyTask: components["schemas"]["Task"] & {
             meeting: {
                 meeting_id: string;
                 title: string | null;
                 meeting_date: string;
+                host?: components["schemas"]["PersonRef"] | null;
             };
+            project: components["schemas"]["ProjectBrief"] | null;
+            flag: components["schemas"]["Flag"] | null;
+            column: components["schemas"]["TaskColumn"];
+        };
+        PersonRef: {
+            user_id: number;
+            display_name: string;
+        };
+        Flag: {
+            flag_id: number;
+            reason: components["schemas"]["FlagReason"];
+            note?: string | null;
+            by: components["schemas"]["PersonRef"] | null;
+            suggested?: components["schemas"]["PersonRef"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            /** @enum {string|null} */
+            resolution?: "kept" | "edited" | "reassigned" | "removed" | "withdrawn" | null;
+            reply?: string | null;
+        };
+        FlagItem: components["schemas"]["Flag"] & {
+            task: components["schemas"]["MyTask"];
+        };
+        ProjectBrief: {
+            project_id: number;
+            name: string;
+            archived: boolean;
+        };
+        ProjectStats: {
+            meetings: number;
+            tasks: number;
+            done: number;
+            open: number;
+            flagged: number;
+            progress: number;
+            /** Format: date */
+            last_meeting_date: string | null;
+        };
+        ProjectMember: components["schemas"]["UserBrief"] & {
+            /** @enum {string} */
+            role: "owner" | "member";
+        };
+        Project: {
+            project_id: number;
+            name: string;
+            description: string | null;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            archived: boolean;
+            owner: components["schemas"]["UserBrief"] | null;
+            /** @enum {string|null} */
+            my_role: "owner" | "member" | null;
+            members: components["schemas"]["ProjectMember"][];
+            stats: components["schemas"]["ProjectStats"];
+            /** Format: date-time */
+            created_at?: string;
+        };
+        ProjectCreate: {
+            name: string;
+            description?: string | null;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            member_ids?: number[];
+        };
+        ProjectUpdate: {
+            name?: string;
+            description?: string | null;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            archived?: boolean;
+        };
+        MemberLoad: components["schemas"]["ProjectMember"] & {
+            total: number;
+            done: number;
+            open: number;
+            flagged: number;
+        };
+        ProjectOverview: {
+            project: components["schemas"]["Project"];
+            by_member: components["schemas"]["MemberLoad"][];
+            tasks: components["schemas"]["MyTask"][];
+            meetings: components["schemas"]["Meeting"][];
+            summaries: {
+                meeting_id: string;
+                title: string | null;
+                meeting_date: string;
+                summary: string;
+            }[];
+            can_resolve_flags: boolean;
+        };
+        /** @enum {string} */
+        NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "project_added";
+        Notification: {
+            notification_id: number;
+            kind: components["schemas"]["NotificationKind"];
+            params: {
+                [key: string]: unknown;
+            };
+            /** @description app route to open */
+            href: string | null;
+            /** Format: date-time */
+            created_at: string;
+            read: boolean;
+        };
+        NotificationList: {
+            items: components["schemas"]["Notification"][];
+            unread: number;
         };
         TasksDocument: {
             /** @constant */
@@ -754,6 +1090,7 @@ export interface components {
     };
     parameters: {
         MeetingId: string;
+        ProjectId: number;
         TaskId: string;
         Limit: number;
         Offset: number;
@@ -1024,7 +1361,9 @@ export interface operations {
     listMyTasks: {
         parameters: {
             query?: {
-                status?: components["schemas"]["WorkStatus"];
+                /** @description board column */
+                status?: components["schemas"]["TaskColumn"];
+                project_id?: number;
             };
             header?: never;
             path?: never;
@@ -1040,9 +1379,18 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["MyTask"][];
+                        counts: {
+                            todo?: number;
+                            in_progress?: number;
+                            done?: number;
+                            flagged?: number;
+                        };
+                        /** @description projects that have my tasks */
+                        projects: components["schemas"]["ProjectBrief"][];
                     };
                 };
             };
+            422: components["responses"]["Error"];
         };
     };
     updateMyTask: {
@@ -1058,7 +1406,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    work_status: components["schemas"]["WorkStatus"];
+                    work_status?: components["schemas"]["WorkStatus"];
+                    progress_note?: string | null;
                 };
             };
         };
@@ -1073,6 +1422,363 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    flagMyTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: components["schemas"]["FlagReason"];
+                    note?: string | null;
+                    /** @description another participant of the meeting */
+                    suggested_user_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Flagged */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTask"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTask"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Project"][];
+                        active: number;
+                        archived: number;
+                    };
+                };
+            };
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    addProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    user_id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    removeProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    projectOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOverview"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listFlags: {
+        parameters: {
+            query?: {
+                project_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["FlagItem"][];
+                        resolved: components["schemas"]["FlagItem"][];
+                        projects: components["schemas"]["ProjectBrief"][];
+                    };
+                };
+            };
+        };
+    };
+    resolveFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flag_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "keep" | "edit" | "reassign" | "remove";
+                    reply?: string | null;
+                    /** @description edit */
+                    title?: string;
+                    /** @description edit; local YYYY-MM-DDTHH:MM */
+                    deadline?: string | null;
+                    /** @description reassign; a participant of the meeting */
+                    user_id?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlagItem"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationList"];
+                };
+            };
+        };
+    };
+    markNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    ids?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationList"];
+                };
+            };
         };
     };
     listMeetings: {
@@ -1081,6 +1787,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
                 status?: components["schemas"]["MeetingStatus"];
+                project_id?: number;
             };
             header?: never;
             path?: never;
@@ -1124,8 +1831,10 @@ export interface operations {
                      * @default vi-VN
                      */
                     language?: string;
-                    /** @description Comma-separated user ids (the host is always added) */
+                    /** @description Comma-separated user ids (the host is always added); default with project_id: every project member */
                     participant_ids?: string;
+                    /** @description Project the meeting belongs to (member, not archived) */
+                    project_id?: number;
                 };
             };
         };
@@ -1546,6 +2255,38 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    rematchSpeakers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Speakers after matching */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        speakers: components["schemas"]["Speaker"][];
+                        /** @description voices recognised */
+                        matched: number;
+                        /** @description participants with no voice sample */
+                        without_sample: string[];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     nameSpeaker: {

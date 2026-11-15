@@ -1,6 +1,9 @@
 // Vietnamese UI strings (the demo language, and the default). English is strings.en.ts with the same shape;
 // i18n.ts picks one. Keep N.Nhật / M.Nhật, never just "Nhật".
+import { workVi } from "./strings.work.vi";
+
 export const vi = {
+  ...workVi,
   app: "MeetingOne",
   nav: { home: "Trang chủ", newMeeting: "Cuộc họp mới", myTasks: "Việc của tôi", profile: "Hồ sơ", meetings: "Cuộc họp gần đây" },
   common: {

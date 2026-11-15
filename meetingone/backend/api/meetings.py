@@ -39,7 +39,8 @@ def _ids(raw: str | None) -> list[int]:
 @router.post("/meetings", status_code=202)
 def create_meeting(request: Request, file: UploadFile = File(...), title: str | None = Form(None),
                    meeting_date: str | None = Form(None), language: str = Form("vi-VN"),
-                   participant_ids: str | None = Form(None), s: Session = Depends(db),
+                   participant_ids: str | None = Form(None), project_id: int | None = Form(None),
+                   s: Session = Depends(db),
                    user: m.User = Depends(current_user), cfg: Settings = Depends(settings)):
     ext = storage.extension(file, storage.MEETING_EXT)
     date = (meeting_date or "").strip() or dt.date.today().isoformat()
@@ -47,7 +48,16 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
         dt.date.fromisoformat(date)
     except ValueError:
         raise invalid("meeting_date must be YYYY-MM-DD", {"field": "meeting_date"})
+    project = None
+    if project_id is not None:
+        project = s.get(m.Project, project_id)
+        if project is None or not any(x.user_id == user.user_id for x in project.members):
+            raise invalid("unknown project", {"field": "project_id"})
+        if project.archived:
+            raise invalid("the project is archived", {"field": "project_id"})
     ids = [i for i in _ids(participant_ids) if i != user.user_id]
+    if project is not None and participant_ids is None:  # default: everyone in the project
+        ids = [x.user_id for x in project.members if x.user_id != user.user_id]
     members = list(s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars()) if ids else []
     if len(members) != len(ids):
         raise invalid("unknown participant", {"field": "participant_ids",
@@ -63,7 +73,7 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
     mt = m.Meeting(meeting_id=meeting_id, title=(title or "").strip()[:200] or None, meeting_date=date,
                    audio_path=str(original), audio_file_name=(file.filename or f"upload{ext}")[:255],
                    language=language or "vi-VN", status="queued", host_user_id=user.user_id,
-                   status_message="queued")
+                   status_message="queued", project_id=project.project_id if project else None)
     mt.participants = [m.Participant(user_id=user.user_id, role="host")] + \
                       [m.Participant(user_id=u.user_id, role="member") for u in members]
     s.add(mt)
@@ -75,10 +85,12 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
 
 @router.get("/meetings")
 def list_meetings(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), status: str | None = None,
-                  s: Session = Depends(db), user: m.User = Depends(current_user)):
+                  project_id: int | None = None, s: Session = Depends(db), user: m.User = Depends(current_user)):
     mine = select(m.Participant.meeting_id).where(m.Participant.user_id == user.user_id)
     cond = or_(m.Meeting.host_user_id == user.user_id, m.Meeting.meeting_id.in_(mine))
     q = select(m.Meeting).where(cond)
+    if project_id is not None:
+        q = q.where(m.Meeting.project_id == project_id)
     if status:
         if status not in STATUSES:
             raise invalid("unknown status", {"allowed": list(STATUSES)})

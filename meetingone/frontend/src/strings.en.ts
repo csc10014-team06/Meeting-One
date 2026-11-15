@@ -1,8 +1,10 @@
 // English UI strings, same shape as strings.vi.ts (the type checker keeps them in step). Wording follows the
 // English pages of the v2 prototype. Keep N.Nhật / M.Nhật, never just "Nhật".
 import type { Strings } from "./strings.vi";
+import { workEn } from "./strings.work.en";
 
 export const en: Strings = {
+  ...workEn,
   app: "MeetingOne",
   nav: { home: "Home", newMeeting: "New meeting", myTasks: "My tasks", profile: "Profile", meetings: "Recent meetings" },
   common: {

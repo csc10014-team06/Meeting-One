@@ -93,6 +93,18 @@ export const handlers = [
     Object.assign(t, b, { updated_at: now() });
     return HttpResponse.json(t);
   }),
-  http.get(`${A}/me/tasks`, () => HttpResponse.json({ items: tasks.filter((t) => t.assignee.user_id === me?.user_id && t.status === "approved").map((t) => ({ ...t, work_status: t.work_status ?? "todo", meeting: { meeting_id: tr.meeting_id, title: meeting().title, meeting_date: tr.meeting_date } })) })),
+  http.get(`${A}/me/tasks`, () => {
+    const items = tasks.filter((t) => t.assignee.user_id === me?.user_id && t.status === "approved").map((t) => ({
+      ...t, work_status: t.work_status ?? "todo", column: t.work_status ?? "todo", flag: null, project: null, progress_note: null,
+      meeting: { meeting_id: tr.meeting_id, title: meeting().title, meeting_date: tr.meeting_date, host: null },
+    }));
+    const counts = { todo: 0, in_progress: 0, done: 0, flagged: 0 } as Record<string, number>;
+    items.forEach((x) => { counts[x.column] += 1; });
+    return HttpResponse.json({ items, counts, projects: [] });
+  }),
+  // projects, flags and the bell are not mocked in detail: empty lists keep VITE_MOCK screens working
+  http.get(`${A}/projects`, () => HttpResponse.json({ items: [], active: 0, archived: 0 })),
+  http.get(`${A}/flags`, () => HttpResponse.json({ items: [], resolved: [], projects: [] })),
+  http.get(`${A}/me/notifications`, () => HttpResponse.json({ items: [], unread: 0 })),
   http.get(`${A}/me/voice-sample`, () => (me?.has_voice_sample ? HttpResponse.json({ sample_id: 1, duration_ms: 31000, consent_at: now(), created_at: now() }) : err(404, "not_found", "no voice sample"))),
 ];

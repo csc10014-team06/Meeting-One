@@ -1,15 +1,16 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUserSearch } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { keys, uploadMeeting } from "@/api/meetings";
 import type { UserBrief } from "@/api/types";
+import { useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
-import { Avatar, Button, Card, Field, Icon, Input } from "@/ui";
+import { Avatar, Button, Card, Field, Icon, Input, Select } from "@/ui";
 import { t } from "@/i18n";
 
 const EXT = [".wav", ".mp3", ".m4a", ".webm"];
@@ -24,6 +25,7 @@ function checkFile(f: File): string | null {
 
 // The backend checks again (check_audio_file): 415 for the type, 413 for the size.
 export const newMeetingSchema = z.object({
+  project: z.string(), // "" = no project, else a project_id
   title: z.string().trim().max(200, t.newMeeting.errTitle),
   meeting_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.newMeeting.errDate),
   people: z.array(z.custom<UserBrief>()),
@@ -38,16 +40,34 @@ type Form = z.infer<typeof newMeetingSchema>;
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 
-/** 03 · New meeting (v2 sections, without the project, start time, Google Meet and keyword fields). */
+/** 03 · New meeting (v2 sections with the project picker; without start time, Google Meet and keyword fields).
+ *  Picking a project adds its members as participants (the host can remove people). */
 export function NewMeetingPage() {
   const me = useUser();
   const nav = useNavigate();
   const qc = useQueryClient();
+  const [params] = useSearchParams();
+  const projects = useProjects(false);
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(newMeetingSchema),
-    defaultValues: { title: "", meeting_date: new Date().toLocaleDateString("sv-SE"), people: [], file: null, consent: false },
+    defaultValues: { project: params.get("project") ?? "", title: "", meeting_date: new Date().toLocaleDateString("sv-SE"), people: [], file: null, consent: false },
   });
   const people = watch("people");
+  const project = watch("project");
+  const projectOptions = (projects.data?.items ?? []).map((p) => ({ value: String(p.project_id), label: p.name }));
+  const chooseProject = (v: string) => {
+    setValue("project", v);
+    const p = projects.data?.items.find((x) => String(x.project_id) === v);
+    if (p) setValue("people", p.members.filter((x) => x.user_id !== me.user_id));
+  };
+  // preselected from a project page (?project=ID): fill its members once the list is loaded
+  const filled = useRef(false);
+  useEffect(() => {
+    if (filled.current || !projects.data) return;
+    filled.current = true;
+    const pre = getValues("project") || String(projects.data.items[0]?.project_id ?? "");
+    if (pre) chooseProject(pre);
+  }, [projects.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const file = watch("file");
   const consent = watch("consent");
   const [q, setQ] = useState("");
@@ -77,6 +97,7 @@ export function NewMeetingPage() {
     form.append("title", v.title);
     form.append("meeting_date", v.meeting_date);
     form.append("participant_ids", v.people.map((p) => p.user_id).join(","));
+    if (v.project) form.append("project_id", v.project);
     setErr(null);
     setProgress(0);
     try {
@@ -98,7 +119,16 @@ export function NewMeetingPage() {
       </div>
 
       <Card className="form-card">
-        <h3>{t.newMeeting.secDetails}</h3>
+        <h3>{t.nm2.secProject}</h3>
+        <Field label={t.nm2.project} htmlFor="nmProject">
+          <Select id="nmProject" className="input-sel" aria-label={t.nm2.project} value={project} onChange={chooseProject}
+                  emptyLabel={t.nm2.noProject} options={projectOptions} />
+        </Field>
+        <div className="note-hl">{project ? t.nm2.projectHint : t.nm2.oneOff}</div>
+      </Card>
+
+      <Card className="form-card">
+        <h3>{t.nm2.secDetails}</h3>
         <div className="grid2">
           <Field label={t.newMeeting.meetingTitle} htmlFor="nmTitle" error={errors.title?.message}>
             <Input id="nmTitle" placeholder={t.newMeeting.meetingTitlePh} maxLength={200} {...register("title")} />
@@ -111,11 +141,11 @@ export function NewMeetingPage() {
       </Card>
 
       <Card className="form-card">
-        <h3>{t.newMeeting.secPeople}</h3>
+        <h3>{t.nm2.secPeople} {project && <span className="pill p-info" style={{ marginLeft: 6 }}>{t.nm2.fromProject}</span>}</h3>
         <span className="hint">{t.newMeeting.peopleHint}</span>
         <Input aria-label={t.newMeeting.peopleSearch} placeholder={t.newMeeting.peopleSearch} value={q} onChange={(e) => setQ(e.target.value)}
                onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
-        {results.length > 0 && (
+        {q.trim() && results.length > 0 && (
           <div className="people-results">
             {results.map((u) => (
               <button key={u.user_id} type="button" onClick={() => { setPeople([...people, u]); setQ(""); }}>
@@ -140,7 +170,7 @@ export function NewMeetingPage() {
       </Card>
 
       <Card className="form-card">
-        <h3>{t.newMeeting.secAudio}</h3>
+        <h3>{t.nm2.secAudio}</h3>
         {!file ? (
           <div
             className={`dropzone ${over ? "over" : ""}`}

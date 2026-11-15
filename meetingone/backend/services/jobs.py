@@ -23,6 +23,7 @@ from ..db import repo
 from ..db.session import Database
 from ..settings import Settings
 from . import storage
+from .notify import notify
 from .pipeline_adapter import PipelineAdapter
 
 log = logging.getLogger("meetingone.jobs")
@@ -154,6 +155,8 @@ class JobRunner:
                 repo.save_transcript(s, row, transcript, report)
                 row.status, row.progress, row.stage_progress = "awaiting_speakers", 75, None
                 row.review_state, row.status_message = "naming_speakers", "waiting for the host to name speakers"
+                notify(s, row.host_user_id, "speakers_waiting", {"meeting_title": row.title or row.meeting_date},
+                       f"/meetings/{meeting_id}/speakers")
                 repo.save_run(s, meeting_id, "speech", (report.get("params") or {}).get("transcription_model")
                               or self.adapter.name, started, True, report)
         except PipelineError as e:
@@ -184,6 +187,8 @@ class JobRunner:
                 repo.save_tasks(s, row, tasks)
                 row.status, row.progress, row.stage_progress = "done", 100, 100
                 row.review_state, row.status_message, row.finished_at = "in_review", None, m.now_iso()
+                notify(s, row.host_user_id, "review_waiting", {"meeting_title": row.title or row.meeting_date},
+                       f"/meetings/{meeting_id}/review")
                 repo.save_run(s, meeting_id, "llm", info.get("model"), started, True, info)
         except PipelineError as e:
             self._fail(meeting_id, e.to_dict(), "llm", started)

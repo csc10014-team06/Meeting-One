@@ -1,5 +1,6 @@
 import { Link, NavLink } from "react-router-dom";
-import { PROCESSING, useMeetings } from "@/api/meetings";
+import { PROCESSING } from "@/api/meetings";
+import { useProjects } from "@/api/work";
 import type { Meeting } from "@/api/types";
 import { fmtLongDate, fmtMinutes } from "@/lib/time";
 import { Avatar, Icon, Pill, type Tone } from "@/ui";
@@ -69,18 +70,15 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
   );
 }
 
-/** Sidebar: recent meetings. */
-export function RecentMeetings() {
-  const q = useMeetings(6);
+/** Sidebar: my active projects (v2 "PROJECTS" list). This list scrolls inside the fixed left column. */
+export function SidebarProjects() {
+  const q = useProjects(false);
   const items = q.data?.items ?? [];
-  if (!items.length) return null;
   return (
     <div className="recent">
-      <div className="section-label">{t.nav.meetings}</div>
-      {items.map((m) => (
-        <NavLink key={m.meeting_id} to={meetingLink(m)} title={m.title ?? m.meeting_id}>
-          {m.title || m.audio?.file_name || m.meeting_id}
-        </NavLink>
+      <div className="section-label">{t.nav2.projectsLabel}</div>
+      {items.map((p) => (
+        <NavLink key={p.project_id} to={`/projects/${p.project_id}`} title={p.name}>{p.name}</NavLink>
       ))}
     </div>
   );

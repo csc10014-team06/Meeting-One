@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { usePlayer } from "./PlayerProvider";
 
 // v2 shows the player on every screen that has audio evidence, even before anything is played
-const PLAYER_ROUTES = [/^\/meetings\/[^/]+\/(speakers|review)$/, /^\/meetings\/[^/]+$/, /^\/tasks$/];
+const PLAYER_ROUTES = [/^\/meetings\/[^/]+\/(speakers|review)$/, /^\/meetings\/[^/]+$/, /^\/tasks$/, /^\/flags$/];
 
 /** Bottom player bar (prototype .player): play/pause, scrubber, mm:ss / mm:ss, "now playing: speaker + quote", ±10 s. */
 export function PlayerBar() {

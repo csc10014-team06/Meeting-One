@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import { useVoiceSample, voiceAudioUrl } from "@/api/meetings";
 import { useUser } from "@/app/AuthProvider";
 import { fmtClock, fmtDate } from "@/lib/time";
-import { Avatar, Button, Card, Field, Icon, Input, PauseIcon, PlayIcon, TagsInput, useToast } from "@/ui";
+import { Avatar, Button, Card, Field, Icon, Input, LangSwitch, PauseIcon, PlayIcon, TagsInput, useToast } from "@/ui";
 import { t } from "@/i18n";
 
 function err(e: unknown) {
@@ -53,7 +53,10 @@ export function ProfilePage() {
 
   return (
     <div className="profile-col">
-      <h1 className="page-title">{t.profile.title}</h1>
+      <header className="page-head">
+        <h1 className="page-title">{t.profile.title}</h1>
+        <div className="lang-field"><span className="field-label">{t.lang.label}</span><LangSwitch /></div>
+      </header>
       <Card className="form-card">
         <div className="profile-id">
           <Avatar name={me.display_name} id={me.user_id} size={56} />

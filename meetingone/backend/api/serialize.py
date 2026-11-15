@@ -55,9 +55,34 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "has_playback": bool(mt.playback_path),
         "task_counts": counts or {"total": 0, "draft": 0, "approved": 0, "rejected": 0},
         "is_demo": bool(mt.is_demo),
+        "project": project_brief(mt.project) if mt.project else None,
         "simulated": simulated(mt),
         "created_at": mt.created_at, "updated_at": mt.updated_at, "confirmed_at": mt.confirmed_at,
     }
+
+
+def project_brief(p: m.Project) -> dict:
+    return {"project_id": p.project_id, "name": p.name, "archived": bool(p.archived)}
+
+
+def project(p: m.Project, me: m.User, stats: dict | None = None) -> dict:
+    members = sorted(p.members, key=lambda x: (x.role != "owner", x.user.display_name.lower()))
+    mine = next((x.role for x in p.members if x.user_id == me.user_id), None)
+    return {"project_id": p.project_id, "name": p.name, "description": p.description, "start_date": p.start_date,
+            "end_date": p.end_date, "archived": bool(p.archived),
+            "owner": user_brief(p.owner) if p.owner else None, "my_role": mine,
+            "members": [{**user_brief(x.user), "role": x.role} for x in members],
+            "stats": stats or {}, "created_at": p.created_at}
+
+
+def brief_or_none(u: m.User | None) -> dict | None:
+    return {"user_id": u.user_id, "display_name": u.display_name} if u else None
+
+
+def flag(f: m.TaskFlag) -> dict:
+    return {"flag_id": f.flag_id, "reason": f.reason, "note": f.note, "by": brief_or_none(f.by),
+            "suggested": brief_or_none(f.suggested), "created_at": f.created_at, "resolved_at": f.resolved_at,
+            "resolution": f.resolution, "reply": f.reply}
 
 
 def status(mt: m.Meeting) -> dict:
@@ -91,4 +116,5 @@ def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
             "assignee": {"speaker_id": t.assignee_speaker_id, "display_name": t.assignee_display_name,
                          "user_id": t.assignee_user_id},
             "deadline": t.deadline, "deadline_text": t.deadline_text, "evidence": ev, "confidence": t.confidence,
-            "status": t.review_status, "source": t.source, "work_status": t.work_status, "updated_at": t.updated_at}
+            "status": t.review_status, "source": t.source, "work_status": t.work_status,
+            "progress_note": t.progress_note, "updated_at": t.updated_at}

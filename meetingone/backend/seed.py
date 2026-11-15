@@ -31,12 +31,13 @@ TEAM = [  # display_name, full name, email key, nicknames
 ]
 SAMPLE = "meetingone_demo_003"
 DEMO_ID = "mtg_demo_003"
+DEMO_PROJECT = "MeetingOne – CS252"
 
 
 def seed(settings: Settings, password: str = DEMO_PASSWORD) -> dict:
     upgrade(settings.db_url)
     db = Database(settings.db_url)
-    out = {"users": [], "meeting": None}
+    out = {"users": [], "meeting": None, "project": None}
     with db.session() as s:
         users = {}
         for display, full, key, nicks in TEAM:
@@ -49,6 +50,19 @@ def seed(settings: Settings, password: str = DEMO_PASSWORD) -> dict:
                 s.flush()
                 out["users"].append(email)
             users[display] = u
+        project = s.query(m.Project).filter(m.Project.name == DEMO_PROJECT).one_or_none()
+        if project is None:
+            project = m.Project(name=DEMO_PROJECT, description="CS252 course project, team of 7",
+                                start_date="2026-10-20", end_date="2026-12-20", owner_user_id=users["Long"].user_id)
+            s.add(project)
+            s.flush()
+            out["project"] = DEMO_PROJECT
+        have = {x.user_id for x in project.members}
+        for u in users.values():
+            if u.user_id not in have:
+                project.members.append(m.ProjectMember(user_id=u.user_id,
+                                                       role="owner" if u.user_id == project.owner_user_id else "member"))
+        s.flush()
         if s.get(m.Meeting, DEMO_ID) is None:
             tr = json.loads((ROOT / "data" / "samples" / f"{SAMPLE}.transcript.json").read_text(encoding="utf-8"))
             tk = json.loads((ROOT / "data" / "samples" / f"{SAMPLE}.tasks.json").read_text(encoding="utf-8"))
@@ -65,6 +79,7 @@ def seed(settings: Settings, password: str = DEMO_PASSWORD) -> dict:
                            audio_path=str(audio), playback_path=str(audio), audio_file_name=tr["audio"]["file_name"],
                            audio_duration_ms=tr["audio"]["duration_ms"], status="done", progress=100,
                            review_state="in_review", host_user_id=host.user_id, is_demo=1, started_at=m.now_iso(),
+                           project_id=project.project_id,
                            finished_at=m.now_iso())
             mt.participants = [m.Participant(user_id=u.user_id, role="host" if u is host else "member") for u in users.values()]
             s.add(mt)
@@ -84,7 +99,7 @@ def main(argv=None) -> int:
     if len(a.password) < 8:
         ap.error("password must have at least 8 characters")
     r = seed(Settings.from_env(), a.password)
-    print(f"created {len(r['users'])} account(s): {', '.join(r['users']) or '-'}; demo meeting: {r['meeting'] or 'already there'}")
+    print(f"created {len(r['users'])} account(s): {', '.join(r['users']) or '-'}; project: {r['project'] or 'already there'}; demo meeting: {r['meeting'] or 'already there'}")
     return 0
 
 
