@@ -1,0 +1,120 @@
+# MeetingOne – Progress report
+
+Plan: *MeetingOne – Technical plan (backend, database, frontend)*, 15 Nov 2026. Executor prompts: [`prompts/EXECUTOR_PROMPTS.md`](prompts/EXECUTOR_PROMPTS.md).
+Integration branch: **`mnhat/demo-integration`** (cut from `main`; every task branch was cut from it and merged back with `--no-ff` once its checks passed). Nothing has been pushed.
+
+## Status
+
+| # | Branch | Phase | Status | Checks at merge |
+|---|---|---|---|---|
+| T01 | `mnhat/task-plan` | 1 Foundations | Done | `var/` ignored; draft DB schema merged from `origin/long/ai-pipeline` |
+| T02 | `mnhat/api-contract` | 1 Foundations | Done | `openapi.yaml` parses (24 paths) |
+| T03 | `mnhat/ai-participants` | 1 Foundations | Done | `pytest ai`: 52 passed (45 old + 7 new) |
+| T04 | `mnhat/backend-foundation` | 1 Foundations | Done | `pytest backend`: 24 passed; uvicorn starts, `/health` 200 |
+| T05 | `mnhat/frontend-foundation` | 1 Foundations | Done | typecheck, 4 tests, build; sign-up checked in the browser |
+| T06 | `mnhat/backend-core-flow` | 2 Core flow | Done | `pytest backend`: 33 passed (Range 206, retry, restart recovery) |
+| T07 | `mnhat/frontend-core-flow` | 2 Core flow | Done | typecheck, 11 tests, build; upload → speakers → playback checked in the browser |
+| T08 | `mnhat/backend-review` | 3 Review + My tasks | Done | `pytest backend`: 39 passed incl. contract test |
+| T09 | `mnhat/frontend-review` | 3 Review + My tasks | Done | typecheck, 13 tests, build; review → confirm → My tasks checked in the browser |
+| T10 | `mnhat/integration-ci` | 4 Harden | Done | `pytest backend`: 41 passed; single-server demo smoke test |
+| T11 | `mnhat/e2e-hardening` | 4 Harden | Done | definition-of-done test, real-adapter test; error + Retry checked in the browser |
+| T12 | `mnhat/progress-report` | Report | Done | this file |
+
+Final state of `mnhat/demo-integration`: **96 Python tests pass** (52 AI package + 44 backend), frontend typecheck clean, **13 frontend tests pass**, production build succeeds. The same checks pass from a clean clone of the branch (see the last section).
+
+## What each branch changed
+
+**T01 `mnhat/task-plan`.** Decisions D11 (accounts, voice samples, My tasks in scope), D12 (backend stores and serves, `ai.pipeline` merges timestamps) and P01/P02/P04 resolved in `docs/decisions.md`. Scope lines updated in `CLAUDE.md`. `var/` added to `.gitignore`. The draft DB (`backend/db/schema.sql`, `store.py`, 9 tests) merged from `origin/long/ai-pipeline`. Executor prompts added.
+Files: `meetingone/docs/decisions.md`, `meetingone/CLAUDE.md`, `meetingone/.gitignore`, `meetingone/backend/db/*`, `prompts/EXECUTOR_PROMPTS.md`.
+
+**T02 `mnhat/api-contract`.** OpenAPI 0.2.0 covering cookie auth, `/me`, `/users`, voice samples, participants, `awaiting_speakers`, both checkpoints, manual tasks, segment edit, retry, delete, Range audio and `/me/tasks`. New error codes: `unauthenticated`, `forbidden`, `conflict`, `rate_limited`.
+Files: `meetingone/docs/openapi.yaml`, `meetingone/docs/api-contract.md`.
+
+**T03 `mnhat/ai-participants`.** `transcribe_meeting`, `extract_tasks` and `process_meeting` accept `participants=[{display_name, aliases, sample_paths}]`, which replaces the hard-coded `ROSTER` and the voice-sample folder (`None` keeps the old behaviour). A name that fits two participants (a bare "Nhật") stays unassigned. Speaker naming is skipped when the `[voice]` extra is missing. ffmpeg is found via `FFMPEG_BINARY`, then `PATH`, then `imageio-ffmpeg`.
+Files: `meetingone/ai/pipeline.py`, `ai/llm/{prompt,extract,pipeline}.py`, `ai/speech/{audio,members,pipeline}.py`, `ai/tests/test_participants.py`.
+
+**T04 `mnhat/backend-foundation`.** FastAPI app factory with a lifespan (migrate, purge expired sessions). Settings come from `.env`. SQLAlchemy 2 models. Alembic `0001` runs the draft `schema.sql`; `0002` adds users, nicknames, sessions, voice samples and participants, rebuilds `meetings` with the new columns and `awaiting_speakers`, links speakers and tasks to users, and extends the rename trigger. Error bodies follow the contract. Security: Origin check, Argon2id, HttpOnly SameSite=Lax session cookie storing only the SHA-256 of the token, and a sign-in rate limit. Includes `/auth/*`, `/me`, `/users`, and the fake/real pipeline adapters.
+Files: `meetingone/backend/{app,settings}.py`, `backend/db/{models,session}.py`, `backend/db/migrations/**`, `backend/api/{auth,users,deps,errors,serialize}.py`, `backend/services/{security,pipeline_adapter}.py`, `backend/schemas/auth.py`, `backend/tests/*`, `pyproject.toml` (extra `backend`), `.env.example`.
+
+**T05 `mnhat/frontend-foundation`.** Vite + React + TypeScript on port 3000, proxying `/api` to 8000. Tailwind is mapped to the prototype tokens and the prototype's component CSS is ported. Fonts come from `@fontsource`, so they work offline. UI kit (`ui/`), app shell, router with an auth guard, TanStack Query, `ApiError` client with XHR upload progress, types generated from the OpenAPI file, `strings.vi.ts`, MSW mocks (`VITE_MOCK=1`), and the sign-in and sign-up pages.
+Files: `meetingone/frontend/**` (config, `src/api`, `src/app`, `src/ui`, `src/styles`, `src/features/auth`, `src/mocks`, `src/lib`).
+
+**T06 `mnhat/backend-core-flow`.** Voice samples: consent required, converted to 16 kHz WAV, under 20 s rejected, a new sample replaces the old file, only the owner can listen. Upload with participants: streamed, with 415/413/422 checks. One-thread job runner: playback copy (AAC m4a), speech phase until `awaiting_speakers`, then the LLM phase after checkpoint 1. Progress writes are throttled; failures record `failed_stage`; Retry re-uses raw API responses; restart recovery marks interrupted meetings failed. Endpoints: speakers (name by account or free text), status, transcript, Range audio, and the permission matrix (stranger gets 404, participant gets 403 on host actions).
+Files: `meetingone/backend/api/{voice,meetings,transcript}.py`, `backend/services/{jobs,storage}.py`, `backend/db/repo.py`, tests.
+
+**T07 `mnhat/frontend-core-flow`.** Voice recorder (`MediaRecorder`, live bars, auto-stop at 45 s, "too short" under 20 s, consent). New meeting page (participant picker, upload progress). Processing page (2.5 s polling, error and Retry). Name speakers page (voice-matched suggestions with score). One shared `<audio>` player that starts 300 ms early and stops at `end_ms` + 300 ms, with Space to toggle. Player bar, evidence chips, Transcript tab with click-to-play, recent meetings in the sidebar.
+Files: `meetingone/frontend/src/{player,features/auth,features/meetings,api/meetings.ts}`.
+
+**T08 `mnhat/backend-review`.** Task list and edit (host only, before confirm). Manual tasks with evidence quoted exactly. Segment text edit, refused when a quote would stop matching. Summary endpoint. Confirm returns 409 with the draft and unassigned tasks; on success approved tasks get `work_status = todo` and the meeting becomes read-only. Delete removes rows and files. `/me/tasks` with a status filter. Contract test against `openapi.yaml`.
+Files: `meetingone/backend/api/{tasks,my_tasks}.py`, `backend/tests/{test_review,test_contract}.py`. This branch also removed a Vite cache folder that T07 had committed by mistake.
+
+**T09 `mnhat/frontend-review`.** Summary and Tasks tabs. Review page with assign, deadline, approve/reject/undo, an edit dialog, an add-missed-task dialog with a transcript line picker, and a confirm dialog listing the blockers. My tasks list with status filter and evidence playback across meetings. Home and Profile pages.
+Files: `meetingone/frontend/src/features/{review,tasks,profile}/**`, `features/meetings/{HomePage,DetailTabs,TaskCard}.tsx`, `src/api/tasks.ts`.
+
+**T10 `mnhat/integration-ci`.** FastAPI serves `frontend/dist`, with deep links falling back to the app, so one server runs the demo. `backend.seed` creates seven demo accounts and one labelled pre-processed meeting (D07). Setup, dev and demo scripts for PowerShell and bash. GitHub Actions CI. README run instructions.
+Files: `meetingone/backend/{app,seed}.py`, `meetingone/scripts/*`, `.github/workflows/ci.yml`, READMEs.
+
+**T11 `mnhat/e2e-hardening`.** An end-to-end test of the plan's definition of done, and a `PIPELINE=real` test that runs the real `ai.pipeline` through the backend with only the HTTP calls faked. `.gitattributes` keeps LF line endings in shell scripts.
+Files: `meetingone/backend/tests/{test_e2e_flow,test_real_adapter}.py`, `.gitattributes`, `meetingone/frontend/README.md`.
+
+## Install and run the demo locally
+
+Requirements: Python 3.11 and Node 20+ with npm. ffmpeg does not need to be installed (the `imageio-ffmpeg` package ships one).
+
+**Windows (PowerShell)**, from the repository root:
+```powershell
+powershell -ExecutionPolicy Bypass -File meetingone\scripts\setup.ps1   # once: venv, pip install, npm ci, .env, demo data
+powershell -ExecutionPolicy Bypass -File meetingone\scripts\demo.ps1    # builds the UI, serves everything on http://127.0.0.1:8000
+```
+**macOS / Linux:**
+```bash
+bash meetingone/scripts/setup.sh
+bash meetingone/scripts/demo.sh
+```
+For development (hot reload): `meetingone/scripts/dev.ps1` or `dev.sh`, then open http://localhost:3000.
+
+Manual equivalent (from `meetingone/`):
+```bash
+py -3.11 -m venv .venv                                  # macOS/Linux: python3.11 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev,backend]" # macOS/Linux: .venv/bin/python
+copy .env.example .env                                  # PIPELINE=fake: no API keys needed
+.venv\Scripts\python -m backend.seed                    # demo accounts + labelled demo meeting
+npm --prefix frontend ci
+npm --prefix frontend run build
+.venv\Scripts\python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+```
+
+- **Demo accounts:** `long@`, `nnhat@`, `truyen@`, `mnhat@`, `han@`, `dieu@`, `vy@meetingone.test`. The default test password is in `meetingone/backend/seed.py`; change it with `python -m backend.seed --password ...`.
+- **`PIPELINE=fake`** (default) replays `data/samples`: no keys and no cost. It is the labelled fallback for the demo (D07). **`PIPELINE=real`** calls DeepInfra and Gemini; set `DEEPINFRA_API_KEY` and `LLM_API_KEY` in `.env`. Pre-naming speakers from voice samples with the real pipeline also needs `pip install -e ".[voice]"` (torch, a large download); without it the host names every speaker at checkpoint 1.
+- **`FAKE_FAIL=llm`** (or `speech`) makes the fake pipeline fail once, to demo the error and Retry path.
+- All data (database, meeting audio, voice samples) lives in `meetingone/var/`, which is git-ignored.
+
+Tests: `.venv\Scripts\python -m pytest -q` from `meetingone/`; in `meetingone/frontend/`: `npm run typecheck`, `npm test`, `npm run build`.
+
+## Verification
+
+- Automated: 96 Python tests (AI package, migrations, auth, voice samples, upload validation, two-phase jobs, permissions, Range audio, retry, restart recovery, review/confirm rules, My tasks, contract, SPA serving, seed, definition of done, real adapter) and 13 frontend unit tests (`msToSeconds`, 23:59 deadline display, player reducer, quote highlight, recorder states, confirm blockers).
+- By hand in the browser (fake pipeline): sign-up redirect to the voice step; upload with a participant; processing to checkpoint 1; speakers pre-named from voice samples with scores; speaker playback started 300 ms before `start_ms` and paused at `end_ms` + 300 ms; naming an unknown speaker; checkpoint 1; transcript click-to-play; host review (assign, reject, approve, add a missed task); confirm; My tasks with evidence playback and status change; Home; Profile; error + Retry with `FAKE_FAIL=llm`.
+- Clean clone of `mnhat/demo-integration`: see the last section.
+
+## Deviations from the plan, and what is left
+
+- **No `agents/` folder exists** in the repository, so the workflow (plan, branch, implement, verify, commit, merge) is written at the top of `prompts/EXECUTOR_PROMPTS.md`.
+- **Branching:** each task branch was cut from `mnhat/demo-integration`, not from `main`, because tasks depend on each other. `main` is unchanged.
+- **Python 3.11** for the backend venv (the plan allows it when 3.9 is not suitable; the AI package still runs on 3.9).
+- **Styling:** the prototype's component CSS is used through Tailwind's `@layer components` rather than rewritten as utility classes, so screens match the Figma capture exactly.
+- **Playwright** was not added (it downloads browser binaries). The end-to-end flow is covered by `backend/tests/test_e2e_flow.py` against the real app, plus the manual browser run above.
+- **Not verified here:** microphone recording in a real browser (the preview pane has no microphone; voice samples were uploaded as generated WAV files, the recorder state machine is unit-tested, and the backend conversion of a browser-style webm/opus file is tested); a run with real DeepInfra/Gemini keys (`PIPELINE=real` is tested with only the HTTP calls faked); the GitHub Actions workflow (written, not run, since nothing was pushed).
+- **Team tasks the executor cannot do:** marking the final Figma frames, renaming Figma blocks, checking the ground truth, recording `Kịch bản 1`/`2`, and the weekly real run with keys.
+
+## Clean-clone check (final)
+
+`git clone --branch mnhat/demo-integration` into an empty folder, then a new Python 3.11 venv and `pip install -e ".[dev,backend]"`:
+
+| Step | Result |
+|---|---|
+| `python -m pytest -q` | 96 passed |
+| `npm ci` | 353 packages installed |
+| `npm run typecheck` | 0 errors |
+| `npm test` | 13 passed |
+| `npm run build` | built |
