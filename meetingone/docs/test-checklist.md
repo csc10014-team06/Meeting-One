@@ -82,4 +82,7 @@ Mark each line: ✅ ok · ❌ bug (write the issue) · — not run.
 | 43 | `git status` after a session | nothing under `var/`, no `.env`, no audio | |
 | 44 | Open `/api/v1/me/voice-sample/audio` as another user | 404 | pytest |
 | 45 | Sign-up page and new meeting | say where audio and voice are sent (DeepInfra, Gemini); new meeting needs recording consent | unit (consent) |
-| 46 | Language switch (sidebar, sign-in page) | VI ↔ EN, every screen translated, choice kept after reload (D14) | |
+| 47 | Import voices: `python -m backend.import_voices data/audio/voices --dry-run` | every file shows a person or a reason it was skipped | pytest |
+| 48 | Task manager: drag a card to Done, flag a task, host resolves it on Flags | columns move, host and member get a bell notification | e2e + pytest |
+| 49 | Project: create, add a member, start a meeting from the project page | members filled in, progress counts the project's tasks | pytest |
+| 46 | Language switch (Profile, sign-in page) | VI ↔ EN, every screen translated, choice kept after reload (D14) | |

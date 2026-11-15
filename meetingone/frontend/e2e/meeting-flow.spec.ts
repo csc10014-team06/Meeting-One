@@ -23,12 +23,12 @@ async function memberWithVoice(request: APIRequestContext, base: string) {
 }
 
 async function playFirstEvidence(page: Page) {
-  await page.locator(".my-task .ev-chip").first().click();
+  await page.locator("[data-testid=kcard] .ev-chip").first().click();
   await expect.poll(() => page.evaluate(() => (document.querySelector("[data-testid=player-audio]") as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
   expect(await page.evaluate(() => (document.querySelector("[data-testid=player-audio]") as HTMLAudioElement).src)).toContain("/audio");
 }
 
-test("upload → name speakers → review → confirm → My tasks with evidence playback", async ({ page, browser, request, baseURL }) => {
+test("upload → name speakers → review → confirm → task manager with evidence playback and a flag", async ({ page, browser, request, baseURL }) => {
   await memberWithVoice(request, baseURL!);
 
   // host signs up in the UI and records a voice sample with the (fake) microphone
@@ -87,7 +87,7 @@ test("upload → name speakers → review → confirm → My tasks with evidence
 
   // each person sees their tasks and hears the evidence
   await page.goto("/tasks");
-  await expect(page.locator(".my-task").first()).toBeVisible();
+  await expect(page.locator("[data-testid=kcard]").first()).toBeVisible();
   await playFirstEvidence(page);
 
   const vy = await browser.newContext({ baseURL });
@@ -98,7 +98,20 @@ test("upload → name speakers → review → confirm → My tasks with evidence
   await vyPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(vyPage).toHaveURL(/\/$/); // signed in (cookie set) before leaving the page
   await vyPage.goto("/tasks");
-  await expect(vyPage.locator(".my-task").first()).toBeVisible();
+  await expect(vyPage.locator("[data-testid=kcard]").first()).toBeVisible();
   await playFirstEvidence(vyPage);
+
+  // task manager (D15): Vy flags a task for the host; it moves to the "Gắn cờ" column
+  await vyPage.locator("[data-testid=kcard]").first().getByRole("button", { name: /Gắn cờ/ }).click();
+  await vyPage.getByRole("radio", { name: "Không phải việc của tôi" }).click();
+  await vyPage.getByRole("button", { name: "Gửi cờ cho chủ trì" }).click();
+  await expect(vyPage.getByRole("region", { name: "Gắn cờ" }).locator("[data-testid=kcard]")).toHaveCount(1);
   await vy.close();
+
+  // the host sees it on "Cờ cần xử lý" and keeps the task as is
+  await page.goto("/flags");
+  await expect(page.locator("[data-testid=flag-card]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Giữ nguyên" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Giữ việc" }).click();
+  await expect(page.locator("[data-testid=flag-card]")).toHaveCount(0);
 });
