@@ -21,13 +21,31 @@ def _float(name: str, default: float) -> float:
     return float(v) if v else default
 
 
+def resolve_pipeline(env) -> tuple[str, str]:
+    """PIPELINE=auto (default): the real AI when both API keys are set, else the fake replay of data/samples.
+    PIPELINE=fake / real force a mode. Before this, an .env copied from .env.example said PIPELINE=fake, so the app
+    kept replaying the sample meeting even after keys were added."""
+    asked = (env.get("PIPELINE", "") or "auto").strip().lower()
+    have_speech = bool(env.get("DEEPINFRA_API_KEY", "").strip())
+    have_llm = bool((env.get("LLM_API_KEY", "") or env.get("GEMINI_API_KEY", "")).strip())
+    missing = [k for k, ok in (("DEEPINFRA_API_KEY", have_speech), ("LLM_API_KEY", have_llm)) if not ok]
+    if asked == "fake":
+        return "fake", "PIPELINE=fake in .env: every upload replays the sample meeting"
+    if asked == "real":
+        return "real", ("PIPELINE=real" if not missing else f"PIPELINE=real but {', '.join(missing)} missing: jobs will fail")
+    if not missing:
+        return "real", "PIPELINE=auto and both API keys are set"
+    return "fake", f"PIPELINE=auto and {', '.join(missing)} not set in meetingone/.env: every upload replays the sample meeting"
+
+
 @dataclass
 class Settings:
     data_dir: Path = ROOT / "var"
     database_url: str = ""
     session_days: int = 14
     job_workers: int = 1
-    pipeline: str = "fake"          # fake | real
+    pipeline: str = "fake"          # fake | real (from PIPELINE=auto|fake|real, see resolve_pipeline)
+    pipeline_reason: str = ""       # why this mode was chosen (startup log, /health)
     max_upload_mb: int = 200
     cookie_name: str = "mo_session"
     allowed_origins: list[str] = field(default_factory=lambda: [
@@ -58,7 +76,7 @@ class Settings:
             database_url=e.get("MEETINGONE_DATABASE_URL", "").strip(),
             session_days=_int("SESSION_DAYS", 14),
             job_workers=_int("JOB_WORKERS", 1),
-            pipeline=(e.get("PIPELINE", "").strip() or "fake").lower(),
+            pipeline="fake",
             max_upload_mb=_int("MAX_UPLOAD_MB", 200),
             env_file=env_file,
             fake_delay=_float("FAKE_DELAY", 0.4),
@@ -66,6 +84,7 @@ class Settings:
         )
         if origins:
             s.allowed_origins = origins
+        s.pipeline, s.pipeline_reason = resolve_pipeline(e)
         return s
 
 

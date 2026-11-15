@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useLogout } from "@/api/auth";
+import { useHealth } from "@/api/meetings";
 import { useMyTasks } from "@/api/tasks";
 import { Avatar, Icon, LangSwitch, Logo } from "@/ui";
 import { t } from "@/i18n";
@@ -19,6 +20,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
   const nav = useNavigate();
   const mine = useMyTasks();
   const open = (mine.data ?? []).filter((x) => x.work_status !== "done").length;
+  const health = useHealth();
   return (
     <div className="app">
       <aside className="sidebar" aria-label={t.a11y.nav}>
@@ -57,7 +59,14 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         </div>
       </aside>
       <main className="main">
-        <div className="content">{children ?? <Outlet />}</div>
+        <div className="content">
+          {health.data?.pipeline === "fake" && (
+            <div className="banner warn fake-banner" role="status" title={health.data.pipeline_reason}>
+              <Icon name="warn" size={16} /> {t.common.fakeBanner}
+            </div>
+          )}
+          {children ?? <Outlet />}
+        </div>
         {player}
       </main>
     </div>

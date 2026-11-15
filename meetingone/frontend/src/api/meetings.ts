@@ -151,3 +151,12 @@ export function useDeleteVoice() {
     },
   });
 }
+
+/** Which AI the backend runs: "real" (DeepInfra + Gemini) or "fake" (replays data/samples). */
+export function useHealth() {
+  return useQuery({
+    queryKey: ["health"],
+    queryFn: () => api<{ ok: boolean; pipeline: string; pipeline_reason?: string }>("/health"),
+    staleTime: 60_000,
+  });
+}

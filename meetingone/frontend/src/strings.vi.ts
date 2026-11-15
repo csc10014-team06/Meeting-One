@@ -19,6 +19,7 @@ export const vi = {
     member: "Thành viên",
     demoLabel: "Dữ liệu xử lý sẵn (demo)",
     fakeLabel: "Chế độ thử: AI giả lập, không gọi API thật",
+    fakeBanner: "Chế độ thử: AI đang giả lập. Mọi file tải lên đều cho cùng một kết quả mẫu. Để dùng AI thật, điền DEEPINFRA_API_KEY và LLM_API_KEY trong meetingone/.env rồi khởi động lại máy chủ.",
     networkError: "Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa.",
   },
   lang: { label: "Ngôn ngữ", vi: "Tiếng Việt", en: "English" },
