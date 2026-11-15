@@ -63,3 +63,17 @@ def speaker(sp: m.Speaker, segs: list[m.Segment]) -> dict:
             "named_by": sp.named_by, "match_score": sp.match_score,
             "talk_time_ms": sum(g.end_ms - g.start_ms for g in mine), "n_segments": len(mine),
             "sample_segment": segment(sample) if sample else None}
+
+
+def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
+    """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup."""
+    ev = []
+    for e in t.evidence:
+        g = segs.get(e.segment_id)
+        ev.append({"segment_id": e.segment_id, "quote": e.quote,
+                   **({"start_ms": g.start_ms, "end_ms": g.end_ms, "speaker_id": g.speaker_id, "text": g.text} if g else {})})
+    return {"task_id": t.task_id, "title": t.title,
+            "assignee": {"speaker_id": t.assignee_speaker_id, "display_name": t.assignee_display_name,
+                         "user_id": t.assignee_user_id},
+            "deadline": t.deadline, "deadline_text": t.deadline_text, "evidence": ev, "confidence": t.confidence,
+            "status": t.review_status, "source": t.source, "work_status": t.work_status, "updated_at": t.updated_at}
