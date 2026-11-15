@@ -1,6 +1,7 @@
 """PIPELINE=real through the backend: the real ai.pipeline runs (ffmpeg, diarization turns, ASR per turn, prompt,
 validation), only the DeepInfra and Gemini HTTP calls are replaced (fixtures of ai/tests). This is the path the fake
 adapter cannot cover: participants, voice samples without the [voice] extra, two phases, assignee by display name."""
+import sys
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,6 +19,7 @@ def real_app(settings, monkeypatch, fake_apis):  # noqa: F811
     monkeypatch.setenv("DEEPINFRA_API_KEY", "test-key")
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setitem(sys.modules, "speechbrain", None)  # the test must not depend on the optional [voice] extra
     settings.pipeline = "real"
     app = create_app(settings, RealAdapter(settings))
     return app, fake_apis

@@ -50,6 +50,7 @@ voice_samples/
 samples_private/
 ai/speech/out*/
 ai/speech/pretrained_models/
+pretrained_models/
 **/*.raw.chunk*.json
 **/*.16k.wav
 
