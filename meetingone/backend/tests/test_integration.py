@@ -31,7 +31,7 @@ def test_seed_creates_a_labelled_demo_meeting(settings):
     with TestClient(create_app(settings, FakeAdapter(delay=0)), base_url="http://127.0.0.1:8000") as c:
         assert c.post("/api/v1/auth/login", json={"email": "long@meetingone.test", "password": DEMO_PASSWORD}).status_code == 200
         mt = c.get(f"/api/v1/meetings/{DEMO_ID}").json()
-        assert mt["is_demo"] and mt["review_state"] == "in_review" and mt["my_role"] == "host" and len(mt["participants"]) == 7
+        assert mt["is_demo"] and mt["simulated"] and mt["review_state"] == "in_review" and mt["my_role"] == "host" and len(mt["participants"]) == 7
         tasks = c.get(f"/api/v1/meetings/{DEMO_ID}/tasks").json()["tasks"]
         assert tasks and all(t["assignee"]["user_id"] for t in tasks if t["assignee"]["display_name"])
         assert c.get(f"/api/v1/meetings/{DEMO_ID}/audio", headers={"Range": "bytes=0-99"}).status_code == 206

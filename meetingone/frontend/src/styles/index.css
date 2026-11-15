@@ -121,3 +121,8 @@
 .tl-row .who { width: 96px; white-space: nowrap; }
 .fake-banner { display: flex; align-items: flex-start; gap: 10px; border: 1px dashed var(--warning-line); }
 .fake-banner .icon { flex-shrink: 0; margin-top: 2px; }
+.brand-row .brand { padding-right: 0; min-width: 0; }
+.lang-switch.compact { width: auto; padding: 3px; gap: 2px; border-radius: 10px; }
+.lang-switch.compact button { flex: none; padding: 4px 7px; font-size: 11px; border-radius: 7px; }
+.sim-banner { display: flex; align-items: flex-start; gap: 10px; border: 1px dashed var(--warning-line); }
+.sim-banner .icon { flex-shrink: 0; margin-top: 2px; }

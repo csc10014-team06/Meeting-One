@@ -567,6 +567,8 @@ export interface components {
             };
             /** @description Pre-processed meeting, labelled as such in the UI (D07) */
             is_demo?: boolean;
+            /** @description Transcript and tasks are sample data, not the AI reading this audio: the demo meeting or a meeting processed by the fake pipeline (no API keys) */
+            simulated?: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */

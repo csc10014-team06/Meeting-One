@@ -216,6 +216,8 @@ export const vi = {
     editBlocked: "Không sửa được: câu mới không còn chứa trích dẫn làm bằng chứng của việc",
     goTranscript: "Xem trong bản ghi",
     crumb: "Cuộc họp",
+    simDemo: "Cuộc họp demo xử lý sẵn: âm thanh chỉ là tiếng bíp thay cho bản ghi thật (bản ghi thật không đưa lên Git), nội dung là dữ liệu thử.",
+    simFake: "Kết quả do AI giả lập (máy chủ chưa có API key): bản ghi chữ, biên bản và việc là dữ liệu mẫu, không phải nội dung file bạn tải lên, nên âm thanh không khớp với chữ.",
     host: (n: string) => `Chủ trì: ${n}`,
     keyPoints: "Ý chính",
     confirmedByHost: "Chủ trì đã xác nhận",

@@ -565,6 +565,7 @@ components:
         has_playback: { type: boolean }
         task_counts: { type: object, properties: { total: { type: integer }, draft: { type: integer }, approved: { type: integer }, rejected: { type: integer } } }
         is_demo: { type: boolean, description: "Pre-processed meeting, labelled as such in the UI (D07)" }
+        simulated: { type: boolean, description: "Transcript and tasks are sample data, not the AI reading this audio: the demo meeting or a meeting processed by the fake pipeline (no API keys)" }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         confirmed_at: { type: [string, "null"], format: date-time }
