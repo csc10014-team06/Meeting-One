@@ -30,7 +30,7 @@ from .speech import pipeline as _speech
 from .speech.transcript import validate as _validate_transcript
 
 __all__ = ["Config", "PipelineError", "ProgressEvent", "TranscriptResult", "TasksResult", "MeetingResult",
-           "check_audio_file", "transcribe_meeting", "extract_tasks", "process_meeting", "rename_speaker",
+           "check_audio_file", "transcribe_meeting", "match_speakers", "extract_tasks", "process_meeting", "rename_speaker",
            "validate_transcript", "validate_tasks", "ALLOWED_AUDIO_EXTENSIONS",
            "INVALID_REQUEST", "UNSUPPORTED_MEDIA_TYPE", "FILE_TOO_LARGE", "DIARIZATION_FAILED", "ASR_FAILED",
            "LLM_FAILED", "INTERNAL_ERROR"]
@@ -157,6 +157,41 @@ def transcribe_meeting(audio_path: str | Path, *, meeting_id: str, meeting_date:
     if _progress is None:
         prog("done", 1.0, "transcript ready")
     return TranscriptResult(doc, rep)
+
+
+def match_speakers(audio_path: str | Path, segments: list[dict], participants: list[dict],
+                   config: Config | None = None) -> list[dict]:
+    """Names the speakers of an existing transcript from the participants' voice samples, without calling any API
+    (ECAPA + Hungarian on the local audio). segments: [{speaker_id, start_ms, end_ms}]; participants as in
+    transcribe_meeting. -> [{speaker_id, assigned_to (display_name or None), similarity, reason}], one per speaker.
+    reason: assigned | below_threshold | no_member_left | no_voice_samples. Needs the [voice] extra."""
+    from .speech import audio as _audio
+    from .speech import members as _members
+    cfg = config or Config.from_env()
+    labels = list(dict.fromkeys(s["speaker_id"] for s in segments))
+    try:
+        sample_map = _members.samples_from_participants(participants)
+    except (OSError, ValueError) as e:
+        raise PipelineError(INVALID_REQUEST, f"voice samples: {e}") from e
+    if not sample_map:
+        return [{"speaker_id": x, "assigned_to": None, "similarity": None, "reason": "no_voice_samples"} for x in labels]
+    try:
+        import speechbrain  # noqa: F401  (the [voice] extra)
+    except ImportError as e:
+        raise PipelineError(INTERNAL_ERROR, "voice matching needs the [voice] extra (pip install -e \".[voice]\")") from e
+    turns = [(int(s["start_ms"]), int(s["end_ms"]), s["speaker_id"]) for s in segments if s["end_ms"] > s["start_ms"]]
+    with tempfile.TemporaryDirectory(prefix="meetingone_") as tmp:
+        try:
+            wav = _audio.read_wav(_audio.to_working_wav(Path(audio_path), tmp))
+        except Exception as e:
+            raise PipelineError(INVALID_REQUEST, f"cannot read audio: {str(e)[:200]}") from e
+    found, names, sim, assignments = _speech.name_speakers(wav, turns, sample_map, cfg.speaker_threshold)
+    out = {x: {"speaker_id": x, "assigned_to": None, "similarity": None, "reason": "no_turns"} for x in labels}
+    for a in assignments:
+        out[found[a.cluster]] = {"speaker_id": found[a.cluster], "assigned_to": a.member,
+                                 "similarity": None if a.similarity is None else round(a.similarity, 3),
+                                 "reason": a.reason}
+    return list(out.values())
 
 
 def extract_tasks(transcript: dict, *, meeting_date: str | None = None, config: Config | None = None,

@@ -422,6 +422,32 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/speakers/rematch:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    post:
+      tags: [Speakers]
+      summary: Checkpoint 1 helper - match the voices again with the participants' current voice samples (host only)
+      description: |
+        ECAPA + Hungarian on the stored audio, no paid API call (D15). Names the host picked (`named_by: reviewer`)
+        are kept; a voice that is no longer recognised loses its old suggestion. Only while `awaiting_speakers`.
+        Can take up to a minute on a long meeting.
+      operationId: rematchSpeakers
+      responses:
+        "200":
+          description: Speakers after matching
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [speakers, matched, without_sample]
+                properties:
+                  speakers: { type: array, items: { $ref: "#/components/schemas/Speaker" } }
+                  matched: { type: integer, description: voices recognised }
+                  without_sample: { type: array, items: { type: string }, description: participants with no voice sample }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/speakers/{speaker_id}:
     parameters:
       - $ref: "#/components/parameters/MeetingId"

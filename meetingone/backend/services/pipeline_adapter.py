@@ -30,6 +30,8 @@ class PipelineAdapter(Protocol):
     def extract(self, transcript: dict, *, meeting_date: str, participants: list[dict], workdir: Path,
                 reuse_raw: bool, on_progress: Progress) -> tuple[dict, dict]: ...
 
+    def match_speakers(self, audio_path: Path, segments: list[dict], participants: list[dict]) -> list[dict]: ...
+
 
 class FakeAdapter:
     """Replays data/samples/<sample>.transcript.json + .tasks.json. Segment times are scaled to the real length of
@@ -99,6 +101,21 @@ class FakeAdapter:
                              + " ".join(lines))
         return tk, {"model": "fake", "issues": [], "usage": {}, "seconds": 0}
 
+    def match_speakers(self, audio_path, segments, participants):
+        """Same rule as transcribe: speakers in order of first appearance go to the participants with a sample."""
+        labels = list(dict.fromkeys(s["speaker_id"] for s in segments))
+        with_samples = [p["display_name"] for p in participants if p.get("sample_paths")]
+        out = []
+        for i, sid in enumerate(labels):
+            if not with_samples:
+                out.append({"speaker_id": sid, "assigned_to": None, "similarity": None, "reason": "no_voice_samples"})
+            elif i < len(with_samples):
+                out.append({"speaker_id": sid, "assigned_to": with_samples[i], "similarity": round(0.82 - 0.04 * i, 3),
+                            "reason": "assigned"})
+            else:
+                out.append({"speaker_id": sid, "assigned_to": None, "similarity": None, "reason": "no_member_left"})
+        return out
+
 
 class RealAdapter:
     name = "real"
@@ -128,6 +145,10 @@ class RealAdapter:
                                    workdir=workdir, reuse_raw=reuse_raw, on_progress=self._cb(on_progress),
                                    participants=participants)
         return r.tasks, r.info
+
+    def match_speakers(self, audio_path, segments, participants):
+        from ai import pipeline
+        return pipeline.match_speakers(audio_path, segments, participants, config=self._config())
 
 
 def make_adapter(settings: Settings) -> PipelineAdapter:

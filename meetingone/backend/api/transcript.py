@@ -1,9 +1,13 @@
 """Transcript and speakers: GET transcript, GET speakers, PUT speaker name, POST speakers/confirm (checkpoint 1)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
+
+from ai.errors import PipelineError
 
 from ..db import models as m
 from ..db import repo
@@ -67,6 +71,30 @@ def name_speaker(speaker_id: str, body: SpeakerUpdate, a: MeetingAccess = Depend
     s.expire_all()
     segs = repo.segments(s, mt.meeting_id)
     return serialize.speaker(s.get(m.Speaker, (mt.meeting_id, speaker_id)), segs)
+
+
+@router.post("/meetings/{meeting_id}/speakers/rematch", tags=["Speakers"])
+def rematch_speakers(request: Request, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """Checkpoint 1 helper: match the voices again with the participants' current voice samples (ECAPA + Hungarian on
+    the stored audio, no paid API call). Names the host picked stay. Takes up to a minute on a long meeting."""
+    a.require_host()
+    mt = a.meeting
+    if mt.status != "awaiting_speakers":
+        raise conflict("voices can only be matched while the meeting waits for names", {"status": mt.status})
+    segs = _need_transcript(s, mt)
+    people = repo.pipeline_participants(s, mt)
+    audio = mt.playback_path if mt.playback_path and Path(mt.playback_path).exists() else mt.audio_path
+    try:
+        matches = request.app.state.adapter.match_speakers(
+            Path(audio), [{"speaker_id": g.speaker_id, "start_ms": g.start_ms, "end_ms": g.end_ms} for g in segs], people)
+    except PipelineError as e:
+        raise ApiError(422 if e.code == "invalid_request" else 500, e.code, e.message) from e
+    repo.apply_voice_matches(s, mt, matches)
+    s.expire_all()
+    segs = repo.segments(s, mt.meeting_id)
+    return {"speakers": [serialize.speaker(sp, segs) for sp in repo.speakers(s, mt.meeting_id)],
+            "matched": sum(1 for r in matches if r.get("assigned_to")),
+            "without_sample": [p["display_name"] for p in people if not p["sample_paths"]]}
 
 
 @router.post("/meetings/{meeting_id}/speakers/confirm", status_code=202, tags=["Speakers"])

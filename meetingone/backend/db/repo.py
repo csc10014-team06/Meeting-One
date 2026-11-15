@@ -73,6 +73,24 @@ def save_transcript(s: Session, meeting: m.Meeting, transcript: dict, report: di
     s.flush()
 
 
+def apply_voice_matches(s: Session, meeting: m.Meeting, matches: list[dict]) -> None:
+    """Re-match result -> speakers. Names the host chose ("reviewer") are never overwritten; a voice the model no
+    longer recognises loses its old suggestion (never guess, P02). The score is display only (rule 2)."""
+    by_id = {r["speaker_id"]: r for r in matches}
+    for sp in speakers(s, meeting.meeting_id):
+        if sp.named_by == "reviewer" or sp.speaker_id not in by_id:
+            continue
+        r = by_id[sp.speaker_id]
+        user = participant_by_name(s, meeting, r.get("assigned_to"))
+        if user:
+            sp.user_id, sp.display_name, sp.named_by = user.user_id, user.display_name, "voice_profile"
+            sp.match_score = r.get("similarity")
+        else:
+            sp.user_id = sp.display_name = sp.named_by = sp.match_score = None
+        sp.updated_at = m.now_iso()
+    s.flush()
+
+
 def save_tasks(s: Session, meeting: m.Meeting, tasks: dict) -> None:
     """Every AI task starts as draft (rule 1); evidence is mandatory (rule 5)."""
     clear_results(s, meeting.meeting_id, keep_transcript=True)
