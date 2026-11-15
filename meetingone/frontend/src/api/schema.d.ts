@@ -646,9 +646,9 @@ export interface components {
         };
         MyTask: components["schemas"]["Task"] & {
             meeting: {
-                meeting_id?: string;
-                title?: string | null;
-                meeting_date?: string;
+                meeting_id: string;
+                title: string | null;
+                meeting_date: string;
             };
         };
         TasksDocument: {
