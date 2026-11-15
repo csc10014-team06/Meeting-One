@@ -18,3 +18,48 @@ def user_brief(u: m.User) -> dict:
 def voice_sample(v: m.VoiceSample) -> dict:
     return {"sample_id": v.sample_id, "duration_ms": v.duration_ms, "consent_at": v.consent_at,
             "created_at": v.created_at}
+
+
+def _error(mt: m.Meeting) -> dict | None:
+    if mt.status != "failed":
+        return None
+    import json
+    return {"code": mt.error_code, "message": mt.error_message or "", "details": json.loads(mt.error_details or "{}")}
+
+
+def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
+    parts = sorted(mt.participants, key=lambda p: (p.role != "host", p.user.display_name.lower()))
+    my_role = "host" if mt.host_user_id == me.user_id else "member"
+    return {
+        "meeting_id": mt.meeting_id, "title": mt.title, "meeting_date": mt.meeting_date, "status": mt.status,
+        "review_state": mt.review_state, "progress": mt.progress, "status_message": mt.status_message,
+        "error": _error(mt),
+        "host": user_brief(mt.host) if mt.host else None,
+        "participants": [{**user_brief(p.user), "role": p.role} for p in parts],
+        "my_role": my_role,
+        "audio": {"file_name": mt.audio_file_name, "duration_ms": mt.audio_duration_ms or 0, "language": mt.language},
+        "has_playback": bool(mt.playback_path),
+        "task_counts": counts or {"total": 0, "draft": 0, "approved": 0, "rejected": 0},
+        "is_demo": bool(mt.is_demo),
+        "created_at": mt.created_at, "updated_at": mt.updated_at, "confirmed_at": mt.confirmed_at,
+    }
+
+
+def status(mt: m.Meeting) -> dict:
+    return {"meeting_id": mt.meeting_id, "status": mt.status, "review_state": mt.review_state,
+            "progress": mt.progress, "stage_progress": mt.stage_progress, "status_message": mt.status_message,
+            "error": _error(mt), "updated_at": mt.updated_at}
+
+
+def segment(g: m.Segment) -> dict:
+    return {"segment_id": g.segment_id, "speaker_id": g.speaker_id, "start_ms": g.start_ms, "end_ms": g.end_ms,
+            "text": g.text}
+
+
+def speaker(sp: m.Speaker, segs: list[m.Segment]) -> dict:
+    mine = [g for g in segs if g.speaker_id == sp.speaker_id]
+    sample = max(mine, key=lambda g: (g.end_ms - g.start_ms, -g.start_ms), default=None)
+    return {"speaker_id": sp.speaker_id, "display_name": sp.display_name, "user_id": sp.user_id,
+            "named_by": sp.named_by, "match_score": sp.match_score,
+            "talk_time_ms": sum(g.end_ms - g.start_ms for g in mine), "n_segments": len(mine),
+            "sample_segment": segment(sample) if sample else None}
