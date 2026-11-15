@@ -6,6 +6,7 @@ import { useMyTasks } from "@/api/tasks";
 import { Avatar, Icon, LangSwitch, Logo } from "@/ui";
 import { t } from "@/i18n";
 import { useUser } from "./AuthProvider";
+import { DemoViewAs } from "./DemoViewAs";
 
 const NAV: [string, string, string][] = [
   ["/", "home", t.nav.home],
@@ -44,6 +45,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         </nav>
         {sidebarExtra}
         <div className="sidebar-foot">
+          <DemoViewAs />
           <div className="user-card">
             <Avatar name={user.display_name} id={user.user_id} />
             <div className="user-meta">

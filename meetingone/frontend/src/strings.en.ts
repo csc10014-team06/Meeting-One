@@ -25,6 +25,7 @@ export const en: Strings = {
     networkError: "Cannot reach the server. Check that the backend is running.",
   },
   lang: { label: "Language", vi: "Tiếng Việt", en: "English" },
+  demo: { viewAs: "DEMO · VIEW AS", participant: "Participant", host: "Host", hint: "Preview what a participant sees in the meetings you host. It only changes the screen; the server still checks the real role." },
   a11y: { nav: "Navigation", account: "Account", player: "Audio player", removeTag: (x: string) => `Remove ${x}` },
   cols: { task: "TASK", assignee: "ASSIGNEE", deadline: "DEADLINE", status: "STATUS", meeting: "MEETING" },
   auth: {
