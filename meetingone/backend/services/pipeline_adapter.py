@@ -92,6 +92,11 @@ class FakeAdapter:
             t["assignee"] = {"speaker_id": sid if name else None, "display_name": name}
             t["evidence"] = [e for e in t["evidence"] if e["quote"] in seg.get(e["segment_id"], "")]
         tk["tasks"] = [t for t in tk["tasks"] if t["evidence"]]
+        if not tk.get("summary"):  # demo_001 has no minutes: build them from the tasks, labelled as test data
+            lines = [f"{t['assignee']['display_name'] or 'Chưa rõ người phụ trách'}: {t['title']}"
+                     + (f" ({t['deadline_text']})" if t.get("deadline_text") else "") + "." for t in tk["tasks"]]
+            tk["summary"] = ("[Dữ liệu thử, AI giả lập] Nhóm họp để chốt hướng làm MeetingOne và phân công công việc. "
+                             + " ".join(lines))
         return tk, {"model": "fake", "issues": [], "usage": {}, "seconds": 0}
 
 
