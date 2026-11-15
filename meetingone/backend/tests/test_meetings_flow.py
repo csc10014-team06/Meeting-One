@@ -84,6 +84,8 @@ def test_two_phase_flow(app, people):
 
     st = host.get(f"{A}/meetings/{mid}/status").json()
     assert st["status"] == "done" and st["progress"] == 100 and st["review_state"] == "in_review"
+    # the fake pipeline made this content: the UI must say it is sample data, not this audio
+    assert host.get(f"{A}/meetings/{mid}").json()["simulated"] is True
     assert host.post(f"{A}/meetings/{mid}/speakers/confirm").status_code == 409
     with app.state.db.session() as s:
         tasks = s.query(m.Task).filter_by(meeting_id=mid).all()

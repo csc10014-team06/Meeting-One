@@ -217,6 +217,8 @@ export const en: Strings = {
     editBlocked: "Cannot save: the new text no longer contains the quote used as evidence for task",
     goTranscript: "Show in transcript",
     crumb: "Meeting",
+    simDemo: "Pre-processed demo meeting: the sound is only a tone standing in for the real recording (real recordings never go to Git); the content is test data.",
+    simFake: "Simulated AI result (the server has no API keys): the transcript, minutes and tasks are sample data, not what is in your file, so the audio does not match the text.",
     host: (n: string) => `Host: ${n}`,
     keyPoints: "Key points",
     confirmedByHost: "Confirmed by host",

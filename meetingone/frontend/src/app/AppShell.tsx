@@ -24,10 +24,15 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
   return (
     <div className="app">
       <aside className="sidebar" aria-label={t.a11y.nav}>
-        <Link to="/" className="brand">
-          <Logo size={32} />
-          <span className="brand-name">{t.app}</span>
-        </Link>
+        {/* v2 brand row: the language switch sits where the prototype has its notification bell; the bottom-left
+            corner stays as in v2 (the prototype's "Demo · view as" box is a click-through device, not app UI) */}
+        <div className="brand-row">
+          <Link to="/" className="brand">
+            <Logo size={32} />
+            <span className="brand-name">{t.app}</span>
+          </Link>
+          <LangSwitch compact />
+        </div>
         <nav className="nav">
           {NAV.map(([to, icon, label]) => (
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
@@ -39,7 +44,6 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         </nav>
         {sidebarExtra}
         <div className="sidebar-foot">
-          <LangSwitch />
           <div className="user-card">
             <Avatar name={user.display_name} id={user.user_id} />
             <div className="user-meta">

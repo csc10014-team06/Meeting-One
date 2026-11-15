@@ -2,7 +2,7 @@ import { Link, NavLink } from "react-router-dom";
 import { PROCESSING, useMeetings } from "@/api/meetings";
 import type { Meeting } from "@/api/types";
 import { fmtLongDate, fmtMinutes } from "@/lib/time";
-import { Avatar, Pill, type Tone } from "@/ui";
+import { Avatar, Icon, Pill, type Tone } from "@/ui";
 import { t } from "@/i18n";
 
 /** Where a click on a meeting goes, by status and role (prototype meetingLink). */
@@ -36,6 +36,7 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
   const name = m.title || m.audio?.file_name || m.meeting_id;
   const host = m.host?.display_name ?? m.participants.find((p) => p.role === "host")?.display_name;
   return (
+    <>
     <header className="m-head">
       <div className="m-head-main">
         <div className="crumbs"><Link to="/">{t.nav.home}</Link> / {crumb ?? (heading ? name : t.meeting.crumb)}</div>
@@ -59,6 +60,12 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
         {right}
       </div>
     </header>
+    {m.simulated && (
+      <div className="banner warn sim-banner" role="note">
+        <Icon name="warn" size={16} /> {m.is_demo ? t.meeting.simDemo : t.meeting.simFake}
+      </div>
+    )}
+    </>
   );
 }
 

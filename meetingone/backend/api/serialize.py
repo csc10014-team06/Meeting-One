@@ -27,6 +27,20 @@ def _error(mt: m.Meeting) -> dict | None:
     return {"code": mt.error_code, "message": mt.error_message or "", "details": json.loads(mt.error_details or "{}")}
 
 
+def simulated(mt: m.Meeting) -> bool:
+    """True when the content is not the AI's reading of this meeting's audio: the pre-processed demo meeting (its audio
+    is a placeholder tone) or a meeting processed by the fake pipeline (sample transcript and tasks)."""
+    if mt.is_demo:
+        return True
+    from sqlalchemy import select
+    from sqlalchemy.orm import object_session
+    s = object_session(mt)
+    if s is None:
+        return False
+    return s.execute(select(m.PipelineRun.run_id).where(m.PipelineRun.meeting_id == mt.meeting_id,
+                                                        m.PipelineRun.model == "fake").limit(1)).first() is not None
+
+
 def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
     parts = sorted(mt.participants, key=lambda p: (p.role != "host", p.user.display_name.lower()))
     my_role = "host" if mt.host_user_id == me.user_id else "member"
@@ -41,6 +55,7 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "has_playback": bool(mt.playback_path),
         "task_counts": counts or {"total": 0, "draft": 0, "approved": 0, "rejected": 0},
         "is_demo": bool(mt.is_demo),
+        "simulated": simulated(mt),
         "created_at": mt.created_at, "updated_at": mt.updated_at, "confirmed_at": mt.confirmed_at,
     }
 
