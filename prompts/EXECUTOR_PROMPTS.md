@@ -202,7 +202,37 @@ a job, microphone denied UI state.
 <acceptance_criteria>All backend and frontend checks pass on `mnhat/demo-integration`; manual browser run of the definition of done with the fake adapter.</acceptance_criteria>
 <constraints>No new features.</constraints>
 
-### T12 Progress report
+### T13 `mnhat/transcript-polish` – Evidence quote highlight, transcript edit, delete
+
+<objective>Mark the evidence quote inside its transcript line (plan: highlighted with a plain substring search);
+"show in transcript" from a task; host edits segment text before confirm; delete meeting button.</objective>
+<files_to_modify>frontend/src/features/meetings/{TranscriptView,TaskCard,DetailTabs,MeetingPage}.tsx, src/api/meetings.ts</files_to_modify>
+<acceptance_criteria>Testing Library test for highlight + editor; typecheck, test, build; checked in the browser.</acceptance_criteria>
+<constraints>segment_id never changes; quotes stay exact substrings (rules 4, 5).</constraints>
+
+### T14 `mnhat/mobile-layout` – Screens 06 and 07 on phones
+
+<objective>Figma has mobile frames for 06 and 07 only: make those two responsive.</objective>
+<files_to_modify>frontend/src/styles/index.css</files_to_modify>
+<acceptance_criteria>No horizontal scroll at 375 px on the meeting tabs and My tasks.</acceptance_criteria>
+<constraints>Do not change the desktop layout.</constraints>
+
+### T15 `mnhat/playwright-e2e` – One Playwright flow
+
+<objective>Plan "End to end": sign up, upload, name speakers, review, confirm, see the task in My tasks, click evidence and
+assert audio.currentTime, against the real backend with the fake adapter.</objective>
+<files_to_modify>frontend/playwright.config.ts, frontend/e2e/*, package.json</files_to_modify>
+<acceptance_criteria>npm run e2e passes locally.</acceptance_criteria>
+<constraints>No browser download (installed Edge); stays out of CI for now.</constraints>
+
+### T16 `mnhat/demo-runbook` – Demo order, checklist, cost and timing
+
+<objective>Phase 4: demo order (D07) with cost and timing from pipeline_runs; the manual test checklist from the Scope table.</objective>
+<files_to_modify>backend/runs.py, docs/demo-runbook.md, docs/test-checklist.md, README.md</files_to_modify>
+<acceptance_criteria>pytest passes incl. a test of the report.</acceptance_criteria>
+<constraints>No new product features.</constraints>
+
+### T12 / T17 Progress report
 
 <objective>After T01–T11 are merged, write `progress.md` at the repository root: branch, status, summary, files,
 install and run instructions.</objective>
