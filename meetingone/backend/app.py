@@ -73,7 +73,27 @@ def routers() -> list[APIRouter]:
 
 
 def extend(app: FastAPI) -> None:
-    pass
+    """Demo mode: serve the built frontend (npm run build -> frontend/dist) from the same origin, so one command
+    starts everything. Deep links (/meetings/...) get index.html; /api is never shadowed; var/ is never served."""
+    dist = app.state.settings.frontend_dist
+    index = dist / "index.html"
+    if not index.is_file():
+        return
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    root = dist.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            return JSONResponse(errors.body("not_found", "no such endpoint"), status_code=404)
+        f = (root / path).resolve()
+        if path and f.is_file() and f.is_relative_to(root):
+            return FileResponse(f)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 def __getattr__(name: str):
