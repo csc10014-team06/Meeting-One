@@ -6,7 +6,7 @@ import { useSummary, useTasks } from "@/api/tasks";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Avatar, Banner, Card, DuePill, Empty, ErrorBox, Pill, Spinner } from "@/ui";
 import { t } from "@/i18n";
-import { WorkPill } from "@/features/tasks/MyTasksPage";
+import { WorkPill } from "@/features/tasks/TaskManagerPage";
 
 export const reviewTone = { draft: "warning", approved: "success", rejected: "neutral" } as const;
 

@@ -23,7 +23,7 @@ describe("task form schemas", () => {
 });
 
 describe("new meeting schema", () => {
-  const base = { title: "Họp tuần 3", meeting_date: "2026-11-16", people: [], consent: true };
+  const base = { project: "", title: "Họp tuần 3", meeting_date: "2026-11-16", people: [], consent: true };
   const file = (name: string, size = 10) => new File([new Uint8Array(size)], name);
 
   it("needs a supported audio file", () => {

@@ -6,11 +6,14 @@ import { HomePage } from "@/features/meetings/HomePage";
 import { MeetingPage } from "@/features/meetings/MeetingPage";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { ReviewPage } from "@/features/review/ReviewPage";
-import { MyTasksPage } from "@/features/tasks/MyTasksPage";
+import { TaskManagerPage } from "@/features/tasks/TaskManagerPage";
+import { FlagsPage } from "@/features/tasks/FlagsPage";
+import { ProjectsPage } from "@/features/projects/ProjectsPage";
+import { ProjectPage } from "@/features/projects/ProjectPage";
 import { NewMeetingPage } from "@/features/meetings/NewMeetingPage";
 import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
-import { RecentMeetings } from "@/features/meetings/common";
+import { SidebarProjects } from "@/features/meetings/common";
 import { PlayerBar } from "@/player/PlayerBar";
 import { AppShell } from "./AppShell";
 import { PublicOnly, RequireAuth } from "./AuthProvider";
@@ -24,14 +27,18 @@ export const router = createBrowserRouter([
   { path: "/signup", element: <SignupPage /> },
   { element: <RequireAuth />, children: [
     { path: "/signup/voice", element: <VoiceSamplePage fromSignup /> },
-    { element: <AppShell sidebarExtra={<RecentMeetings />} player={<PlayerBar />} />, children: [
+    { element: <AppShell sidebarExtra={<SidebarProjects />} player={<PlayerBar />} />, children: [
       { path: "/", element: <HomePage /> },
       { path: "/meetings/new", element: <NewMeetingPage /> },
       { path: "/meetings/:id/processing", element: <ProcessingPage /> },
       { path: "/meetings/:id/speakers", element: <SpeakersPage /> },
       { path: "/meetings/:id/review", element: <ReviewPage /> },
       { path: "/meetings/:id", element: <MeetingPage /> },
-      { path: "/tasks", element: <MyTasksPage /> },
+      { path: "/projects", element: <ProjectsPage /> },
+      { path: "/projects/:id", element: <ProjectPage /> },
+      { path: "/tasks", element: <TaskManagerPage /> },
+      { path: "/my-tasks", element: <Navigate to="/tasks" replace /> },
+      { path: "/flags", element: <FlagsPage /> },
       { path: "/profile", element: <ProfilePage /> },
       { path: "/profile/voice", element: <VoiceSamplePage /> },
     ] },

@@ -19,6 +19,16 @@ export type TasksDocument = S["TasksDocument"];
 export type TaskReviewStatus = S["TaskReviewStatus"];
 export type WorkStatus = S["WorkStatus"];
 export type ErrorBody = S["ErrorBody"];
+export type TaskColumn = S["TaskColumn"];
+export type FlagReason = S["FlagReason"];
+export type Flag = S["Flag"];
+export type FlagItem = S["FlagItem"];
+export type Project = S["Project"];
+export type ProjectBrief = S["ProjectBrief"];
+export type ProjectOverview = S["ProjectOverview"];
+export type MemberLoad = S["MemberLoad"];
+export type Notification = S["Notification"];
+export type NotificationList = S["NotificationList"];
 export type Page<T> = { items: T[]; total: number; limit: number; offset: number };
 
 // transcript.schema.json (format 1.0.0), bundled into the generated file

@@ -73,3 +73,23 @@ export function fmtMinutes(ms: number | null | undefined): string {
   const n = Math.max(1, Math.round((ms ?? 0) / 60_000));
   return lang === "en" ? `${n} min` : `${n} phút`;
 }
+
+/** ISO timestamp -> "2 h ago" / "2 giờ trước" (bell, flags). */
+export function fmtAgo(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "";
+  const sec = Math.round((new Date(iso).getTime() - now.getTime()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  const abs = Math.abs(sec);
+  if (abs < 60) return rtf.format(0, "second");
+  if (abs < 3600) return rtf.format(Math.round(sec / 60), "minute");
+  if (abs < 86_400) return rtf.format(Math.round(sec / 3600), "hour");
+  if (abs < 7 * 86_400) return rtf.format(Math.round(sec / 86_400), "day");
+  return fmtDate(iso);
+}
+
+/** "Nov 6" / "06/11" (project cards, short dates). */
+export function fmtShort(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const [, m, d] = iso.slice(0, 10).split("-");
+  return lang === "en" ? `${MON[Number(m) - 1]} ${Number(d)}` : `${d}/${m}`;
+}

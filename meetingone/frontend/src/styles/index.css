@@ -142,3 +142,17 @@
 }
 .main:has(.player-wrap) .content { padding-bottom: 128px; }
 .player-wrap ~ .sticky-bar, .content .sticky-bar { z-index: 4; }
+
+/* D15 screens: bell, task manager list, profile language switch */
+.brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bell-wrap { position: relative; }
+.bell-panel { z-index: 40; }
+.bell-panel .ni span { display: block; }
+.bell-panel .empty { padding: 16px 10px; }
+.kempty { padding: 14px 8px; text-align: center; font-size: 13px; color: var(--ink-400); }
+.tm-list tr.done .t { color: var(--ink-400); text-decoration: line-through; }
+.tm-list .t small { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lang-field { display: flex; align-items: center; gap: 10px; }
+.lang-field .lang-switch { min-width: 120px; }
+.list-row small.bad { color: var(--danger); }
+.flag-card .actions .btn { white-space: nowrap; }

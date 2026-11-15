@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { keys } from "./meetings";
-import type { Meeting, MyTask, Task, TasksDocument, WorkStatus } from "./types";
+import type { Meeting, Task, TasksDocument } from "./types";
 
 export function useTasks(id: string, enabled = true) {
   return useQuery({ queryKey: keys.tasks(id), queryFn: () => api<TasksDocument>(`/meetings/${id}/tasks`), enabled });
@@ -64,23 +64,9 @@ export function useConfirmMeeting(id: string) {
       qc.invalidateQueries({ queryKey: keys.tasks(id) });
       qc.invalidateQueries({ queryKey: keys.meetings });
       qc.invalidateQueries({ queryKey: ["my-tasks"] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["project"] });
     },
-  });
-}
-
-export function useMyTasks(status?: WorkStatus | "") {
-  return useQuery({
-    queryKey: ["my-tasks", status ?? ""],
-    queryFn: () => api<{ items: MyTask[] }>("/me/tasks", { query: { status } }).then((r) => r.items),
-  });
-}
-
-export function useUpdateMyTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ meetingId, taskId, work_status }: { meetingId: string; taskId: string; work_status: WorkStatus }) =>
-      api<MyTask>(`/me/tasks/${meetingId}/${taskId}`, { method: "PATCH", json: { work_status } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["my-tasks"] }),
   });
 }
 
