@@ -19,8 +19,8 @@ export function PlayerBar() {
             <span className="now">
               {state.clip?.speaker || state.clip?.quote ? (
                 <>
-                  {t.player.now}: <b>{state.clip?.speaker ?? "?"}</b>
-                  {state.clip?.quote ? <> · “{state.clip.quote}”</> : null}
+                  {t.player.now}: {state.clip?.speaker && <b>{state.clip.speaker} · </b>}
+                  {state.clip?.quote ? <>“{state.clip.quote}”</> : null}
                 </>
               ) : t.player.idle}
             </span>

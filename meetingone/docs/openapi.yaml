@@ -639,7 +639,7 @@ components:
         - type: object
           required: [meeting]
           properties:
-            meeting: { type: object, properties: { meeting_id: { type: string }, title: { type: [string, "null"] }, meeting_date: { type: string } } }
+            meeting: { type: object, required: [meeting_id, title, meeting_date], properties: { meeting_id: { type: string }, title: { type: [string, "null"] }, meeting_date: { type: string } } }
     TasksDocument:
       type: object
       required: [format_version, meeting_id, timezone, source, tasks]

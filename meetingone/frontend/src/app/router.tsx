@@ -1,9 +1,12 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { SignupPage } from "@/features/auth/SignupPage";
-import { Placeholder } from "@/features/Placeholder";
 import { VoiceSamplePage } from "@/features/auth/VoiceSamplePage";
+import { HomePage } from "@/features/meetings/HomePage";
 import { MeetingPage } from "@/features/meetings/MeetingPage";
+import { ProfilePage } from "@/features/profile/ProfilePage";
+import { ReviewPage } from "@/features/review/ReviewPage";
+import { MyTasksPage } from "@/features/tasks/MyTasksPage";
 import { NewMeetingPage } from "@/features/meetings/NewMeetingPage";
 import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
@@ -22,14 +25,14 @@ export const router = createBrowserRouter([
   { element: <RequireAuth />, children: [
     { path: "/signup/voice", element: <VoiceSamplePage fromSignup /> },
     { element: <AppShell sidebarExtra={<RecentMeetings />} player={<PlayerBar />} />, children: [
-      { path: "/", element: <Placeholder title="Trang chủ" /> },
+      { path: "/", element: <HomePage /> },
       { path: "/meetings/new", element: <NewMeetingPage /> },
       { path: "/meetings/:id/processing", element: <ProcessingPage /> },
       { path: "/meetings/:id/speakers", element: <SpeakersPage /> },
-      { path: "/meetings/:id/review", element: <Placeholder title="Duyệt & xác nhận" /> },
+      { path: "/meetings/:id/review", element: <ReviewPage /> },
       { path: "/meetings/:id", element: <MeetingPage /> },
-      { path: "/tasks", element: <Placeholder title="Việc của tôi" /> },
-      { path: "/profile", element: <Placeholder title="Hồ sơ" /> },
+      { path: "/tasks", element: <MyTasksPage /> },
+      { path: "/profile", element: <ProfilePage /> },
       { path: "/profile/voice", element: <VoiceSamplePage /> },
     ] },
   ] },
