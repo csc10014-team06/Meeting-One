@@ -29,7 +29,8 @@ def test_upgrade_from_empty(tmp_path):
     upgrade(f"sqlite:///{db.as_posix()}")
     t = _tables(db)
     assert {"users", "user_nicknames", "sessions", "voice_samples", "meeting_participants", "meetings", "speakers",
-            "segments", "tasks", "task_evidence", "pipeline_runs", "speakers_rename", "meetings_touch"} <= t
+            "segments", "tasks", "task_evidence", "pipeline_runs", "speakers_rename", "meetings_touch", "projects",
+            "project_members", "task_flags", "notifications"} <= t
     upgrade(f"sqlite:///{db.as_posix()}")  # idempotent
 
 
@@ -55,6 +56,8 @@ def test_upgrade_keeps_a_draft_database(tmp_path):
     c.execute("UPDATE speakers SET user_id = 1, display_name = 'N.Nhật2' WHERE meeting_id = 'm1' AND speaker_id = 'spk_02'")
     assert c.execute("SELECT DISTINCT assignee_user_id, assignee_display_name FROM tasks "
                      "WHERE assignee_speaker_id = 'spk_02'").fetchall() == [(1, "N.Nhật2")]
+    # 0003: the old meeting went into the project "General"
+    assert c.execute("SELECT p.name FROM meetings m JOIN projects p USING (project_id)").fetchall() == [("General",)]
 
 
 def test_constraints(tmp_path):
@@ -79,3 +82,24 @@ def test_statement_splitter_keeps_triggers_whole():
     s = sqlutil.statements("PRAGMA x = 1;\n-- c\nCREATE TABLE a (b);\nCREATE TRIGGER t AFTER INSERT ON a BEGIN\n"
                            "  UPDATE a SET b = 1; UPDATE a SET b = 2;\nEND;\n")
     assert len(s) == 2 and s[1].startswith("CREATE TRIGGER") and s[1].endswith("END;")
+
+
+def test_flag_constraints(tmp_path):
+    db = tmp_path / "f.db"
+    upgrade(f"sqlite:///{db.as_posix()}")
+    c = sqlite3.connect(db)
+    c.execute("PRAGMA foreign_keys = ON")
+    assert c.execute("SELECT count(*) FROM projects").fetchone()[0] == 0  # empty database: no "General" project
+    c.execute("INSERT INTO meetings (meeting_id, meeting_date, audio_path) VALUES ('m', '2026-11-16', 'a')")
+    c.execute("INSERT INTO tasks (meeting_id, task_id, title) VALUES ('m', 'task_001', 'Viết báo cáo')")
+    c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'blocked')")
+    with pytest.raises(sqlite3.IntegrityError):  # one open flag per task
+        c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'other')")
+    with pytest.raises(sqlite3.IntegrityError):  # resolved needs a resolution
+        c.execute("UPDATE task_flags SET resolved_at = 'x'")
+    c.execute("UPDATE task_flags SET resolved_at = 'x', resolution = 'kept'")
+    c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'other')")  # history kept
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'bad reason')")
+    c.execute("DELETE FROM tasks")
+    assert c.execute("SELECT count(*) FROM task_flags").fetchone()[0] == 0
