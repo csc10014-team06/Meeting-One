@@ -1,0 +1,127 @@
+"""/meetings: upload (caller = host), list mine, get, status, retry, playback audio with Range."""
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from ..db import models as m
+from ..db import repo
+from ..services import storage
+from ..settings import Settings
+from . import serialize
+from .deps import MeetingAccess, access, current_user, db, settings
+from .errors import ApiError, conflict, invalid
+
+router = APIRouter(tags=["Meetings"])
+STATUSES = ("queued", "diarizing", "transcribing", "awaiting_speakers", "summarizing", "done", "failed")
+
+
+def jobs(request: Request):
+    return request.app.state.jobs
+
+
+def _ids(raw: str | None) -> list[int]:
+    out = []
+    for part in (raw or "").replace(";", ",").split(","):
+        part = part.strip()
+        if part:
+            if not part.isdigit():
+                raise invalid("participant_ids must be comma-separated user ids", {"field": "participant_ids"})
+            out.append(int(part))
+    return list(dict.fromkeys(out))
+
+
+@router.post("/meetings", status_code=202)
+def create_meeting(request: Request, file: UploadFile = File(...), title: str | None = Form(None),
+                   meeting_date: str | None = Form(None), language: str = Form("vi-VN"),
+                   participant_ids: str | None = Form(None), s: Session = Depends(db),
+                   user: m.User = Depends(current_user), cfg: Settings = Depends(settings)):
+    ext = storage.extension(file, storage.MEETING_EXT)
+    date = (meeting_date or "").strip() or dt.date.today().isoformat()
+    try:
+        dt.date.fromisoformat(date)
+    except ValueError:
+        raise invalid("meeting_date must be YYYY-MM-DD", {"field": "meeting_date"})
+    ids = [i for i in _ids(participant_ids) if i != user.user_id]
+    members = list(s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars()) if ids else []
+    if len(members) != len(ids):
+        raise invalid("unknown participant", {"field": "participant_ids",
+                                              "unknown": sorted(set(ids) - {u.user_id for u in members})})
+    meeting_id = storage.new_meeting_id()
+    folder = storage.meeting_dir(cfg.data_dir, meeting_id)
+    original = folder / f"original{ext}"
+    try:
+        storage.save_upload(file, original, cfg.max_upload_mb)
+    except BaseException:
+        storage.remove_tree(folder)
+        raise
+    mt = m.Meeting(meeting_id=meeting_id, title=(title or "").strip()[:200] or None, meeting_date=date,
+                   audio_path=str(original), audio_file_name=(file.filename or f"upload{ext}")[:255],
+                   language=language or "vi-VN", status="queued", host_user_id=user.user_id,
+                   status_message="queued")
+    mt.participants = [m.Participant(user_id=user.user_id, role="host")] + \
+                      [m.Participant(user_id=u.user_id, role="member") for u in members]
+    s.add(mt)
+    s.commit()  # the worker thread must see the row
+    jobs(request).submit(meeting_id, "speech")
+    s.refresh(mt)
+    return serialize.meeting(mt, user)
+
+
+@router.get("/meetings")
+def list_meetings(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), status: str | None = None,
+                  s: Session = Depends(db), user: m.User = Depends(current_user)):
+    mine = select(m.Participant.meeting_id).where(m.Participant.user_id == user.user_id)
+    cond = or_(m.Meeting.host_user_id == user.user_id, m.Meeting.meeting_id.in_(mine))
+    q = select(m.Meeting).where(cond)
+    if status:
+        if status not in STATUSES:
+            raise invalid("unknown status", {"allowed": list(STATUSES)})
+        q = q.where(m.Meeting.status == status)
+    total = s.execute(select(func.count()).select_from(q.subquery())).scalar_one()
+    rows = s.execute(q.order_by(m.Meeting.created_at.desc()).limit(limit).offset(offset)).scalars().all()
+    return {"items": [serialize.meeting(mt, user, repo.task_counts(s, mt.meeting_id)) for mt in rows],
+            "total": total, "limit": limit, "offset": offset}
+
+
+@router.get("/meetings/{meeting_id}")
+def get_meeting(a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    return serialize.meeting(a.meeting, a.user, repo.task_counts(s, a.meeting.meeting_id))
+
+
+@router.get("/meetings/{meeting_id}/status")
+def get_status(a: MeetingAccess = Depends(access)):
+    return serialize.status(a.meeting)
+
+
+@router.post("/meetings/{meeting_id}/retry", status_code=202)
+def retry(request: Request, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    a.require_host()
+    mt = a.meeting
+    if mt.status != "failed":
+        raise conflict("only a failed meeting can be retried", {"status": mt.status})
+    stage = mt.failed_stage or "speech"
+    if stage == "llm" and not repo.segments(s, mt.meeting_id):
+        stage = "speech"
+    mt.status = "summarizing" if stage == "llm" else "queued"
+    mt.progress = 75 if stage == "llm" else 0
+    mt.error_code = mt.error_message = mt.error_details = mt.failed_stage = None
+    mt.status_message = "retrying"
+    s.commit()
+    jobs(request).submit(mt.meeting_id, stage, reuse_raw=True)
+    return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+@router.get("/meetings/{meeting_id}/audio")
+def audio(a: MeetingAccess = Depends(access)):
+    """Starlette's FileResponse answers Range requests (206 + Content-Range); the session cookie is what lets a plain
+    <audio src> reach this protected URL."""
+    path = Path(a.meeting.playback_path) if a.meeting.playback_path else None
+    if path is None or not path.exists():
+        raise ApiError(409, "not_ready", "the playback file is not ready yet")
+    return FileResponse(path, media_type=storage.media_type(path), headers={"Cache-Control": "private, max-age=3600"})

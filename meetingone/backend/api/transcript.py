@@ -1,0 +1,81 @@
+"""Transcript and speakers: GET transcript, GET speakers, PUT speaker name, POST speakers/confirm (checkpoint 1)."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy.orm import Session
+
+from ..db import models as m
+from ..db import repo
+from . import serialize
+from .deps import MeetingAccess, access, db
+from .errors import ApiError, conflict, invalid, not_found
+
+router = APIRouter(tags=["Transcript"])
+
+
+def _need_transcript(s: Session, mt: m.Meeting) -> list[m.Segment]:
+    segs = repo.segments(s, mt.meeting_id)
+    if not segs:
+        raise ApiError(409, "not_ready", "the transcript is not ready yet", {"status": mt.status})
+    return segs
+
+
+@router.get("/meetings/{meeting_id}/transcript")
+def get_transcript(a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    _need_transcript(s, a.meeting)
+    return repo.export_transcript(s, a.meeting)
+
+
+@router.get("/meetings/{meeting_id}/speakers", tags=["Speakers"])
+def list_speakers(a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    segs = _need_transcript(s, a.meeting)
+    return {"speakers": [serialize.speaker(sp, segs) for sp in repo.speakers(s, a.meeting.meeting_id)]}
+
+
+class SpeakerUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: int | None = None
+    display_name: str | None = None
+
+
+@router.put("/meetings/{meeting_id}/speakers/{speaker_id}", tags=["Speakers"])
+def name_speaker(speaker_id: str, body: SpeakerUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    a.require_editable()
+    mt = a.meeting
+    if mt.status not in ("awaiting_speakers", "done"):
+        raise conflict("speakers can be named once the transcript is ready", {"status": mt.status})
+    sp = s.get(m.Speaker, (mt.meeting_id, speaker_id))
+    if sp is None:
+        raise not_found("speaker")
+    fields = body.model_fields_set
+    if not fields:
+        raise invalid("give user_id or display_name")
+    if "user_id" in fields and body.user_id is not None:
+        if not repo.is_participant(mt, body.user_id):
+            raise invalid("user is not a participant of this meeting", {"field": "user_id"})
+        user = s.get(m.User, body.user_id)
+        sp.user_id, sp.display_name = user.user_id, user.display_name
+    else:
+        name = (body.display_name or "").strip() or None
+        if name and len(name) > 60:
+            raise invalid("display_name is too long")
+        sp.user_id, sp.display_name = None, name
+    sp.named_by = "reviewer" if sp.display_name else None
+    sp.match_score = None if sp.named_by == "reviewer" else sp.match_score
+    s.flush()      # the speakers_rename trigger renames + reassigns the tasks of this speaker
+    s.expire_all()
+    segs = repo.segments(s, mt.meeting_id)
+    return serialize.speaker(s.get(m.Speaker, (mt.meeting_id, speaker_id)), segs)
+
+
+@router.post("/meetings/{meeting_id}/speakers/confirm", status_code=202, tags=["Speakers"])
+def confirm_speakers(request: Request, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    a.require_host()
+    mt = a.meeting
+    if mt.status != "awaiting_speakers":
+        raise conflict("speakers can only be confirmed while the meeting waits for names", {"status": mt.status})
+    mt.status, mt.progress, mt.review_state, mt.status_message = "summarizing", 75, None, "summary + tasks"
+    s.commit()
+    request.app.state.jobs.submit(mt.meeting_id, "llm")
+    return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))

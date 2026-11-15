@@ -11,10 +11,11 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete
 
-from .api import auth, errors, users
+from .api import auth, errors, meetings, transcript, users, voice
 from .db import models as m
 from .db.session import Database, upgrade
 from .services import security
+from .services.jobs import JobRunner
 from .services.pipeline_adapter import PipelineAdapter, make_adapter
 from .settings import Settings, get_settings
 
@@ -32,9 +33,9 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
         upgrade(settings.db_url)
         with app.state.db.session() as s:
             s.execute(delete(m.SessionRow).where(m.SessionRow.expires_at < m.now_iso()))
-        on_start(app)
+        app.state.jobs.recover()  # meetings interrupted by a restart -> failed, the host can retry
         yield
-        on_stop(app)
+        app.state.jobs.shutdown()
 
     app = FastAPI(title="MeetingOne API", version="0.2.0", lifespan=lifespan,
                   docs_url=f"{API}/docs", openapi_url=f"{API}/openapi.json")
@@ -42,6 +43,7 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
     app.state.db = Database(settings.db_url)
     app.state.adapter = adapter or make_adapter(settings)
     app.state.login_limiter = security.LoginLimiter(settings.login_max_failures, settings.login_window_s)
+    app.state.jobs = JobRunner(app.state.db, app.state.adapter, settings)
     errors.install(app)
 
     @app.middleware("http")
@@ -66,15 +68,7 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
 
 
 def routers() -> list[APIRouter]:
-    return [auth.router, users.router]
-
-
-def on_start(app: FastAPI) -> None:
-    pass
-
-
-def on_stop(app: FastAPI) -> None:
-    pass
+    return [auth.router, users.router, voice.router, meetings.router, transcript.router]
 
 
 def extend(app: FastAPI) -> None:
