@@ -59,9 +59,13 @@ Keep the original recording untouched. For the speech API use a working copy:
 `ffmpeg -i in.m4a -ac 1 -ar 16000 -c:a pcm_s16le out.wav` (script: `scripts/convert-audio.sh`).
 App upload accepts wav, mp3, m4a, webm (limit 200 MB).
 
+## In scope since D11 (technical plan 15/11)
+Accounts (email + password), voice samples recorded in the browser (consent required) to pre-name speakers,
+host review in two checkpoints (name speakers, confirm tasks), a personal "My tasks" page.
+
 ## Out of scope for the MVP (do later)
-Voice registration / identifying people by voice, real-time transcription, bots or extensions that join Google Meet,
-email sending, projects/task-manager/flag features of the v2 prototype.
+Real-time transcription, bots or extensions that join Google Meet, email sending, projects/flag/notification
+features of the v2 prototype.
 
 ## Links
 - Figma: https://www.figma.com/design/ZiIV98qzBmq3PadP64COnm/Untitled?node-id=0-1
