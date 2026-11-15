@@ -1,0 +1,188 @@
+"""SQLAlchemy 2 models of the tables created by the Alembic migrations (the migrations are the source of truth:
+CHECKs and triggers live there). Row times are ISO 8601 UTC text, meeting times integer milliseconds."""
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, Integer, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String)
+    password_hash: Mapped[str] = mapped_column(String)
+    full_name: Mapped[str] = mapped_column(String)
+    display_name: Mapped[str] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
+
+    nicknames: Mapped[list["Nickname"]] = relationship(cascade="all, delete-orphan", order_by="Nickname.nickname",
+                                                       lazy="selectin")
+    voice_samples: Mapped[list["VoiceSample"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+    @property
+    def active_sample(self) -> "VoiceSample | None":
+        return next((v for v in self.voice_samples if v.is_active), None)
+
+
+class Nickname(Base):
+    __tablename__ = "user_nicknames"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    nickname: Mapped[str] = mapped_column(String, primary_key=True)
+
+
+class SessionRow(Base):
+    __tablename__ = "sessions"
+    token_hash: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    expires_at: Mapped[str] = mapped_column(String)
+    last_seen_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class VoiceSample(Base):
+    __tablename__ = "voice_samples"
+    sample_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    file_path: Mapped[str] = mapped_column(String)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    consent_at: Mapped[str] = mapped_column(String)
+    is_active: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+
+class Meeting(Base):
+    __tablename__ = "meetings"
+    meeting_id: Mapped[str] = mapped_column(String, primary_key=True)
+    title: Mapped[str | None] = mapped_column(String)
+    meeting_date: Mapped[str] = mapped_column(String)
+    timezone: Mapped[str] = mapped_column(String, default="Asia/Ho_Chi_Minh")
+    audio_path: Mapped[str] = mapped_column(String)
+    audio_file_name: Mapped[str | None] = mapped_column(String)
+    audio_duration_ms: Mapped[int | None] = mapped_column(Integer)
+    language: Mapped[str] = mapped_column(String, default="vi-VN")
+    status: Mapped[str] = mapped_column(String, default="queued")
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    stage_progress: Mapped[int | None] = mapped_column(Integer)
+    status_message: Mapped[str | None] = mapped_column(String)
+    error_code: Mapped[str | None] = mapped_column(String)
+    error_message: Mapped[str | None] = mapped_column(String)
+    error_details: Mapped[str | None] = mapped_column(Text)
+    failed_stage: Mapped[str | None] = mapped_column(String)
+    summary: Mapped[str | None] = mapped_column(Text)
+    host_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id"))
+    playback_path: Mapped[str | None] = mapped_column(String)
+    review_state: Mapped[str | None] = mapped_column(String)
+    confirmed_at: Mapped[str | None] = mapped_column(String)
+    is_demo: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
+    started_at: Mapped[str | None] = mapped_column(String)
+    finished_at: Mapped[str | None] = mapped_column(String)
+
+    host: Mapped[User | None] = relationship(lazy="joined")
+    participants: Mapped[list["Participant"]] = relationship(cascade="all, delete-orphan", lazy="selectin",
+                                                             passive_deletes=True)
+    speakers: Mapped[list["Speaker"]] = relationship(cascade="all, delete-orphan", order_by="Speaker.speaker_id",
+                                                     passive_deletes=True)
+    segments: Mapped[list["Segment"]] = relationship(cascade="all, delete-orphan",
+                                                     order_by="(Segment.start_ms, Segment.segment_id)",
+                                                     passive_deletes=True)
+    tasks: Mapped[list["Task"]] = relationship(cascade="all, delete-orphan", order_by="Task.task_id",
+                                               passive_deletes=True)
+
+
+class Participant(Base):
+    __tablename__ = "meeting_participants"
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    role: Mapped[str] = mapped_column(String, default="member")
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class Speaker(Base):
+    __tablename__ = "speakers"
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
+    speaker_id: Mapped[str] = mapped_column(String, primary_key=True)
+    display_name: Mapped[str | None] = mapped_column(String)
+    named_by: Mapped[str | None] = mapped_column(String)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    match_score: Mapped[float | None] = mapped_column()
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+
+class Segment(Base):
+    __tablename__ = "segments"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "speaker_id"], ["speakers.meeting_id", "speakers.speaker_id"]),)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
+    segment_id: Mapped[str] = mapped_column(String, primary_key=True)
+    speaker_id: Mapped[str] = mapped_column(String)
+    start_ms: Mapped[int] = mapped_column(Integer)
+    end_ms: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    original_text: Mapped[str | None] = mapped_column(Text)
+    edited_at: Mapped[str | None] = mapped_column(String)
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "assignee_speaker_id"],
+                                           ["speakers.meeting_id", "speakers.speaker_id"]),)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
+    task_id: Mapped[str] = mapped_column(String, primary_key=True)
+    title: Mapped[str] = mapped_column(Text)
+    assignee_speaker_id: Mapped[str | None] = mapped_column(String)
+    assignee_display_name: Mapped[str | None] = mapped_column(String)
+    assignee_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    deadline: Mapped[str | None] = mapped_column(String)
+    deadline_text: Mapped[str | None] = mapped_column(Text)
+    confidence: Mapped[float | None] = mapped_column()
+    source: Mapped[str] = mapped_column(String, default="ai")
+    review_status: Mapped[str] = mapped_column(String, default="draft")
+    reviewed_by: Mapped[str | None] = mapped_column(String)
+    reviewed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    reviewed_at: Mapped[str | None] = mapped_column(String)
+    work_status: Mapped[str | None] = mapped_column(String)
+    work_updated_at: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
+
+    evidence: Mapped[list["Evidence"]] = relationship(cascade="all, delete-orphan", order_by="Evidence.position",
+                                                      lazy="selectin", passive_deletes=True)
+
+
+class Evidence(Base):
+    __tablename__ = "task_evidence"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
+                                           ondelete="CASCADE"),
+                      ForeignKeyConstraint(["meeting_id", "segment_id"], ["segments.meeting_id", "segments.segment_id"]))
+    meeting_id: Mapped[str] = mapped_column(String, primary_key=True)
+    task_id: Mapped[str] = mapped_column(String, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    segment_id: Mapped[str] = mapped_column(String)
+    quote: Mapped[str] = mapped_column(Text)
+
+
+class PipelineRun(Base):
+    __tablename__ = "pipeline_runs"
+    run_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"))
+    step: Mapped[str] = mapped_column(String)
+    model: Mapped[str | None] = mapped_column(String)
+    started_at: Mapped[str] = mapped_column(String)
+    finished_at: Mapped[str | None] = mapped_column(String)
+    ok: Mapped[int] = mapped_column(Integer)
+    info: Mapped[str | None] = mapped_column(Text)

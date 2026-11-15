@@ -1,0 +1,115 @@
+"""/auth/signup, /auth/login, /auth/logout, /me."""
+from __future__ import annotations
+
+import datetime as dt
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..db import models as m
+from ..schemas.auth import LoginIn, MeUpdate, SignupIn
+from ..services import security
+from ..settings import Settings
+from . import serialize
+from .deps import current_user, db, settings
+from .errors import ApiError, conflict, invalid
+
+router = APIRouter(tags=["Auth"])
+
+
+def _start_session(s: Session, response: Response, user: m.User, cfg: Settings) -> None:
+    token = security.new_token()
+    expires = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=cfg.session_days)
+    s.add(m.SessionRow(token_hash=security.token_hash(token), user_id=user.user_id,
+                       expires_at=expires.strftime("%Y-%m-%dT%H:%M:%S.000Z")))
+    response.set_cookie(cfg.cookie_name, token, max_age=cfg.session_days * 86400, httponly=True, samesite="lax",
+                        secure=False, path="/")
+
+
+def _taken(s: Session, *, email: str | None = None, display_name: str | None = None, but: int | None = None) -> str | None:
+    if email and s.execute(select(m.User.user_id).where(func.lower(m.User.email) == email.lower(),
+                                                        m.User.user_id != (but or -1))).first():
+        return "email"
+    if display_name and s.execute(select(m.User.user_id).where(func.lower(m.User.display_name) == display_name.lower(),
+                                                               m.User.user_id != (but or -1))).first():
+        return "display_name"
+    return None
+
+
+@router.post("/auth/signup", status_code=201)
+def signup(body: SignupIn, response: Response, s: Session = Depends(db), cfg: Settings = Depends(settings)):
+    field = _taken(s, email=body.email, display_name=body.display_name)
+    if field:
+        raise conflict(f"{field} is already used", {"field": field})
+    u = m.User(email=body.email, password_hash=security.hash_password(body.password), full_name=body.full_name,
+               display_name=body.display_name)
+    u.nicknames = [m.Nickname(nickname=n) for n in body.nicknames if n.lower() != body.display_name.lower()]
+    s.add(u)
+    s.flush()
+    _start_session(s, response, u, cfg)
+    return serialize.user(u)
+
+
+@router.post("/auth/login")
+def login(body: LoginIn, request: Request, response: Response, s: Session = Depends(db),
+          cfg: Settings = Depends(settings)):
+    limiter: security.LoginLimiter = request.app.state.login_limiter
+    wait = limiter.retry_after(body.email)
+    if wait:
+        raise ApiError(429, "rate_limited", "too many failed sign-in attempts, try again later",
+                       {"retry_after_s": wait})
+    u = s.execute(select(m.User).where(func.lower(m.User.email) == body.email.lower())).scalar_one_or_none()
+    if u is None:
+        security.burn_time(body.password)
+    if u is None or not security.verify_password(u.password_hash, body.password):
+        limiter.failure(body.email)
+        raise ApiError(401, "unauthenticated", "wrong email or password")
+    limiter.success(body.email)
+    _start_session(s, response, u, cfg)
+    return serialize.user(u)
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(request: Request, s: Session = Depends(db), cfg: Settings = Depends(settings)):
+    token = request.cookies.get(cfg.cookie_name)
+    if token:
+        row = s.get(m.SessionRow, security.token_hash(token))
+        if row:
+            s.delete(row)
+    response = Response(status_code=204)
+    response.delete_cookie(cfg.cookie_name, path="/")
+    return response
+
+
+@router.get("/me", tags=["Users"])
+def get_me(user: m.User = Depends(current_user)):
+    return serialize.user(user)
+
+
+@router.patch("/me", tags=["Users"])
+def update_me(body: MeUpdate, s: Session = Depends(db), user: m.User = Depends(current_user)):
+    changes = body.model_dump(exclude_unset=True)
+    if not changes:
+        raise invalid("nothing to change")
+    if "display_name" in changes or "email" in changes:
+        field = _taken(s, display_name=body.display_name, but=user.user_id)
+        if field:
+            raise conflict(f"{field} is already used", {"field": field})
+    if body.new_password is not None:
+        if not body.current_password or not security.verify_password(user.password_hash, body.current_password):
+            raise invalid("current password is wrong", {"field": "current_password"})
+        user.password_hash = security.hash_password(body.new_password)
+    if body.full_name is not None:
+        user.full_name = body.full_name
+    if body.display_name is not None:
+        user.display_name = body.display_name
+    if body.nicknames is not None:
+        user.nicknames.clear()
+        s.flush()
+        user.nicknames.extend(m.Nickname(nickname=n) for n in body.nicknames
+                              if n.lower() != user.display_name.lower())
+    user.updated_at = m.now_iso()
+    s.flush()
+    s.refresh(user)
+    return serialize.user(user)
