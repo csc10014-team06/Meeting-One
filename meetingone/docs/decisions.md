@@ -16,13 +16,16 @@ Source: Meeting 01 (27/10) and Meeting 02 (02/11) scripts + ground truth (`data/
 | D09 | Keep the original recording; use a 16 kHz mono WAV working copy for the speech API. |
 | D10 | Task deadlines include the time of day: `deadline` is local `YYYY-MM-DDTHH:MM` (tasks format_version 2.0.0, top-level `timezone`, default Asia/Ho_Chi_Minh). If the meeting names a day but no time, the time is **23:59**. No day known -> `null`. `deadline_text` always keeps the original words, so the reviewer can see whether the time was said or defaulted. (Long, 15/11) |
 
+| D11 | Accounts (email + password), voice samples and a personal "My tasks" page are **in scope** (technical plan 15/11). This replaces the "voice registration is out of scope" line of D01 and `CLAUDE.md`. Voice samples need explicit consent (`consent_at`) and are only used to name speakers. |
+| D12 | The backend stores and serves; `ai.pipeline` does the timestamp merge (diarization turns -> ASR per turn). This corrects D04. |
+| P01 | RESOLVED: DeepInfra Nemotron Diarization + Nemotron Transcribe is the official speech API. |
+| P02 | RESOLVED: unknown assignee = `assignee_user_id = NULL` in the database; the API keeps returning `{"speaker_id": null, "display_name": null}`. |
+| P04 | RESOLVED: the summary lives in `meetings.summary` and is served by `GET /meetings/{id}/summary` (still exported as the optional `summary` of the tasks JSON). |
+
 ## Open (not decided yet)
 | ID | Issue |
 |---|---|
-| P01 | Which ASR/diarization API is official (N.Nhật benchmark, due 05/11 in the tracker). |
-| P02 | How to represent an unknown / ambiguous assignee in JSON (two people named Nhật; "Nhật làm đi"). Truyền + M.Nhật to propose. |
 | P03 | Date of the rehearsal before the demo (decide after the 06/11 integration test). |
-| P04 | RESOLVED: the LLM test outputs `tasks_result_002/003.json` were converted to the agreed tasks schema (old files in `data/samples/legacy/`). Open follow-up: where the meeting summary (biên bản) lives. For now it is an optional `summary` field in the tasks JSON; Truyền + Long to confirm or move it to its own file. |
 
 ## Known test cases to cover
 - ASR drops "không" in a negative sentence -> LLM creates a wrong task (Meeting 02, SEG_007).

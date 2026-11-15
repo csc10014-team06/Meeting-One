@@ -15,6 +15,9 @@ data/audio/*
 *.flac
 *.ogg
 
+# backend data dir: database, meeting audio, voice samples (D06, D11)
+var/
+
 # databases and uploads
 *.sqlite
 *.sqlite3
