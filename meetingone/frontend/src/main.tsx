@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router-dom";
 import { router } from "./app/router";
 import { ToastProvider } from "./ui";
+import { PlayerProvider } from "./player/PlayerProvider";
 import "./styles/index.css";
 
 const queryClient = new QueryClient({
@@ -20,7 +21,9 @@ async function start() {
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          <RouterProvider router={router} />
+          <PlayerProvider>
+            <RouterProvider router={router} />
+          </PlayerProvider>
         </ToastProvider>
       </QueryClientProvider>
     </React.StrictMode>,

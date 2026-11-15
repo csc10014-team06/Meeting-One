@@ -1,0 +1,49 @@
+import { useState } from "react";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { useMeeting, useTranscript } from "@/api/meetings";
+import { Banner, ErrorBox, Spinner, TabPanel, Tabs } from "@/ui";
+import { t } from "@/strings.vi";
+import { MeetingHead, isProcessing } from "./common";
+import { TranscriptView } from "./TranscriptView";
+import { meetingTabs } from "./meetingTabs";
+
+/** 06 · Details (Summary | Tasks | Transcript) and 09 · Finalized meeting (read-only state). */
+export function MeetingPage() {
+  const { id = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const meeting = useMeeting(id);
+  const m = meeting.data;
+  const hasTranscript = !!m && (m.status === "awaiting_speakers" || m.status === "done" || m.status === "summarizing");
+  const transcript = useTranscript(id, hasTranscript);
+  const [hl] = useState<{ segmentId: string; quote: string } | null>(null);
+
+  if (meeting.isError) return <Navigate to="/" replace />;
+  if (!m) return <Spinner label={t.common.loading} />;
+  if (isProcessing(m.status) && m.status !== "summarizing") return <Navigate to={`/meetings/${id}/processing`} replace />;
+  if (m.status === "failed") return <Navigate to={`/meetings/${id}/processing`} replace />;
+
+  const tabs = [
+    ...(m.status === "done" ? meetingTabs.tabs(m) : []),
+    { value: "transcript", label: t.meeting.tabs.transcript, count: transcript.data?.segments.length },
+  ];
+  const wanted = params.get("tab");
+  const tab = tabs.some((x) => x.value === wanted) ? wanted! : tabs[0].value;
+
+  return (
+    <>
+      <MeetingHead
+        m={m}
+        right={m.my_role === "host" && m.review_state === "in_review" ? <Link className="btn btn-dark" to={`/meetings/${id}/review`}>{t.meeting.review}</Link> : undefined}
+      />
+      {m.review_state === "confirmed" && <Banner kind="ok">{t.meeting.confirmedBanner}</Banner>}
+      {m.review_state === "in_review" && <Banner kind="info">{t.meeting.inReviewBanner}</Banner>}
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>
+        {meetingTabs.render(m, tab)}
+        <TabPanel value="transcript">
+          {transcript.isLoading ? <Spinner label={t.common.loading} /> : transcript.isError ? <ErrorBox error={transcript.error} onRetry={() => transcript.refetch()} />
+            : transcript.data ? <TranscriptView meetingId={id} transcript={transcript.data} highlight={hl} /> : null}
+        </TabPanel>
+      </Tabs>
+    </>
+  );
+}
