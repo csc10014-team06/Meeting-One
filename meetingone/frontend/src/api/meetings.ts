@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { asViewed, useViewAs } from "@/app/viewAs";
 import { api, uploadWithProgress, url } from "./client";
 import type { Meeting, MeetingStatusInfo, Page, Speaker, Transcript, VoiceSample } from "./types";
 
@@ -17,16 +18,19 @@ export const keys = {
 export const audioUrl = (meetingId: string) => url(`/meetings/${encodeURIComponent(meetingId)}/audio`);
 
 export function useMeetings(limit = 50) {
+  const view = useViewAs();
   return useQuery({
     queryKey: [...keys.meetings, limit],
     queryFn: () => api<Page<Meeting>>("/meetings", { query: { limit } }),
+    select: (d) => ({ ...d, items: d.items.map((m) => asViewed(m, view)) }),
     // keep the list fresh while something is processing
     refetchInterval: (q) => (q.state.data?.items.some((m) => PROCESSING.includes(m.status)) ? 4000 : false),
   });
 }
 
 export function useMeeting(id: string) {
-  return useQuery({ queryKey: keys.meeting(id), queryFn: () => api<Meeting>(`/meetings/${id}`) });
+  const view = useViewAs();
+  return useQuery({ queryKey: keys.meeting(id), queryFn: () => api<Meeting>(`/meetings/${id}`), select: (m) => asViewed(m, view) });
 }
 
 /** Polls every 2.5 s while the meeting is processing (technical plan: refetchInterval 2500). */

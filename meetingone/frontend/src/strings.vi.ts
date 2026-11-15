@@ -23,6 +23,7 @@ export const vi = {
     networkError: "Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa.",
   },
   lang: { label: "Ngôn ngữ", vi: "Tiếng Việt", en: "English" },
+  demo: { viewAs: "DEMO · XEM VỚI VAI TRÒ", participant: "Thành viên", host: "Chủ trì", hint: "Xem thử giao diện của thành viên trong các cuộc họp bạn chủ trì. Chỉ đổi phần hiển thị; quyền thật do máy chủ kiểm tra." },
   a11y: { nav: "Điều hướng", account: "Tài khoản", player: "Trình phát", removeTag: (x: string) => `Bỏ ${x}` },
   cols: { task: "VIỆC", assignee: "NGƯỜI PHỤ TRÁCH", deadline: "HẠN CHÓT", status: "TRẠNG THÁI", meeting: "CUỘC HỌP" },
   auth: {
