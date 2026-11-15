@@ -1,4 +1,5 @@
 // fetch wrapper: same-origin /api/v1 (Vite proxy in dev, FastAPI in the demo), session cookie, error body -> ApiError.
+import { t } from "@/i18n";
 export const API = "/api/v1";
 
 export class ApiError extends Error {
@@ -49,7 +50,7 @@ export async function api<T>(path: string, o: Opts = {}): Promise<T> {
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    throw new ApiError(0, "network_error", "Không kết nối được máy chủ");
+    throw new ApiError(0, "network_error", t.common.networkError);
   }
   if (!res.ok) throw await toError(res);
   if (res.status === 204) return undefined as T;
@@ -64,7 +65,7 @@ export function uploadWithProgress<T>(path: string, form: FormData, onProgress: 
     xhr.withCredentials = true;
     xhr.setRequestHeader("Accept", "application/json");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onerror = () => reject(new ApiError(0, "network_error", "Không kết nối được máy chủ"));
+    xhr.onerror = () => reject(new ApiError(0, "network_error", t.common.networkError));
     xhr.onload = () => {
       let b: any = null;
       try {

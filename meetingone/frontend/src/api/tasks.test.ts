@@ -6,9 +6,9 @@ const task = (id: string, status: Task["status"], user_id: number | null): Task 
   assignee: { speaker_id: null, display_name: null, user_id },
 });
 
-test("confirm is blocked by drafts and by kept tasks without an assignee; rejected tasks do not count", () => {
-  const b = localBlockers([task("a", "draft", 1), task("b", "approved", null), task("c", "rejected", null), task("d", "approved", 2)]);
-  expect(b).toEqual({ drafts: ["a"], unassigned: ["b"] });
+test("confirm (approve_drafts, D13) is blocked only by kept tasks without an assignee; removed tasks do not count", () => {
+  const b = localBlockers([task("a", "draft", 1), task("b", "approved", null), task("c", "rejected", null), task("d", "approved", 2), task("e", "draft", null)]);
+  expect(b).toEqual({ drafts: [], unassigned: ["b", "e"] });
 });
 
 test("409 details are read safely", () => {

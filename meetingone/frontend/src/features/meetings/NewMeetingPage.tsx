@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUserSearch } from "@/api/auth";
 import { ApiError } from "@/api/client";
@@ -10,7 +10,7 @@ import { keys, uploadMeeting } from "@/api/meetings";
 import type { UserBrief } from "@/api/types";
 import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Card, Field, Icon, Input } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 
 const EXT = [".wav", ".mp3", ".m4a", ".webm"];
 const MAX_MB = 200;
@@ -31,22 +31,25 @@ export const newMeetingSchema = z.object({
     const e = f ? checkFile(f) : t.newMeeting.needFile;
     if (e) ctx.addIssue({ code: z.ZodIssueCode.custom, message: e });
   }),
+  // v2: everyone in the recording agreed to be recorded (the audio goes to DeepInfra and Gemini)
+  consent: z.boolean().refine((v) => v, t.newMeeting.errConsent),
 });
 type Form = z.infer<typeof newMeetingSchema>;
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 
-/** 03 · New meeting (without the project and Google Meet fields). */
+/** 03 · New meeting (v2 sections, without the project, start time, Google Meet and keyword fields). */
 export function NewMeetingPage() {
   const me = useUser();
   const nav = useNavigate();
   const qc = useQueryClient();
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(newMeetingSchema),
-    defaultValues: { title: "", meeting_date: new Date().toLocaleDateString("sv-SE"), people: [], file: null },
+    defaultValues: { title: "", meeting_date: new Date().toLocaleDateString("sv-SE"), people: [], file: null, consent: false },
   });
   const people = watch("people");
   const file = watch("file");
+  const consent = watch("consent");
   const [q, setQ] = useState("");
   const [pickErr, setPickErr] = useState<string | null>(null);
   const [over, setOver] = useState(false);
@@ -95,7 +98,7 @@ export function NewMeetingPage() {
       </div>
 
       <Card className="form-card">
-        <h3>{t.newMeeting.info}</h3>
+        <h3>{t.newMeeting.secDetails}</h3>
         <div className="grid2">
           <Field label={t.newMeeting.meetingTitle} htmlFor="nmTitle" error={errors.title?.message}>
             <Input id="nmTitle" placeholder={t.newMeeting.meetingTitlePh} maxLength={200} {...register("title")} />
@@ -104,22 +107,12 @@ export function NewMeetingPage() {
             <Input id="nmDate" type="date" {...register("meeting_date")} />
           </Field>
         </div>
+        <span className="hint">{t.newMeeting.dateHint}</span>
       </Card>
 
       <Card className="form-card">
-        <h3>{t.newMeeting.people}</h3>
+        <h3>{t.newMeeting.secPeople}</h3>
         <span className="hint">{t.newMeeting.peopleHint}</span>
-        <div className="chips">
-          <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} size={24} /> {me.display_name} · {t.common.host}</span>
-          {people.map((p) => (
-            <span key={p.user_id} className="person-chip">
-              <Avatar name={p.display_name} id={p.user_id} size={24} /> {p.display_name}
-              <button type="button" className="x" aria-label={`Bỏ ${p.display_name}`} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
-                <Icon name="x" size={10} />
-              </button>
-            </span>
-          ))}
-        </div>
         <Input aria-label={t.newMeeting.peopleSearch} placeholder={t.newMeeting.peopleSearch} value={q} onChange={(e) => setQ(e.target.value)}
                onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
         {results.length > 0 && (
@@ -133,10 +126,21 @@ export function NewMeetingPage() {
             ))}
           </div>
         )}
+        <div className="chips">
+          <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} size={24} /> {me.display_name} <span className="hint">· {t.common.host}</span></span>
+          {people.map((p) => (
+            <span key={p.user_id} className="person-chip">
+              <Avatar name={p.display_name} id={p.user_id} size={24} /> {p.display_name}
+              <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
+                <Icon name="x" size={10} />
+              </button>
+            </span>
+          ))}
+        </div>
       </Card>
 
       <Card className="form-card">
-        <h3>{t.newMeeting.audio}</h3>
+        <h3>{t.newMeeting.secAudio}</h3>
         {!file ? (
           <div
             className={`dropzone ${over ? "over" : ""}`}
@@ -167,10 +171,19 @@ export function NewMeetingPage() {
         {fileErr && <p className="err-text" role="alert">{fileErr}</p>}
       </Card>
 
+      <Card className="form-card consent-card">
+        <label className="check-row">
+          <input type="checkbox" {...register("consent")} />
+          <span><b>{t.newMeeting.consent}</b><small className="hint">{t.auth.privacy}</small></span>
+        </label>
+        {errors.consent?.message && <p className="err-text" role="alert">{errors.consent.message}</p>}
+      </Card>
+
       <div className="form-foot">
-        <span className="hint">{t.auth.privacy}</span>
+        <span className="hint">{!file || !consent ? t.newMeeting.needBoth : ""}</span>
         {err && <p className="err-text" role="alert">{err}</p>}
-        <Button type="submit" busy={uploading} disabled={!file}><Icon name="upload" size={14} /> {t.newMeeting.submit}</Button>
+        <Link className="btn btn-outline" to="/">{t.common.cancel}</Link>
+        <Button type="submit" busy={uploading} disabled={!file || !consent}>{t.newMeeting.submit}</Button>
       </div>
     </form>
   );

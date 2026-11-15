@@ -4,42 +4,51 @@ import { useMyTasks, useUpdateMyTask } from "@/api/tasks";
 import type { MyTask, WorkStatus } from "@/api/types";
 import { fmtDate } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Chip, DuePill, Empty, ErrorBox, Select, Spinner, useToast } from "@/ui";
-import { t } from "@/strings.vi";
+import { Chip, DuePill, Empty, ErrorBox, Pill, Select, Spinner, type Tone, useToast } from "@/ui";
+import { t } from "@/i18n";
 
 const FILTERS: (WorkStatus | "")[] = ["", "todo", "in_progress", "done"];
+const WORK_TONE: Record<string, Tone> = { todo: "neutral", in_progress: "info", done: "success" };
 
-function Row({ task, index }: { task: MyTask; index: number }) {
+/** To do / In progress / Done, as a pill (read-only places: home, meeting tasks tab). */
+export function WorkPill({ status }: { status: string | null | undefined }) {
+  if (!status) return null;
+  return <Pill tone={WORK_TONE[status] ?? "neutral"}>{t.tasks.work[status] ?? status}</Pill>;
+}
+
+function Row({ task }: { task: MyTask }) {
   const update = useUpdateMyTask();
   const toast = useToast();
   const done = task.work_status === "done";
   return (
-    <div className={`task-row ${done ? "done" : ""}`}>
-      <span className="task-num">{index + 1}</span>
-      <div className="task-body">
-        <span className="task-title" style={done ? { textDecoration: "line-through", color: "var(--ink-600)" } : undefined}>{task.title}</span>
-        <div className="flex flex-wrap items-center gap-2 hint">
-          <DuePill deadline={task.deadline} done={done} />
-          <span>{t.myTasks.from}: <Link className="link-btn" to={`/meetings/${task.meeting.meeting_id}?tab=tasks`}>{task.meeting.title || task.meeting.meeting_id}</Link> · {fmtDate(task.meeting.meeting_date)}</span>
-        </div>
-        <div className="flex flex-col gap-2">
-          {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} meetingId={task.meeting.meeting_id} ev={e} />)}
-        </div>
-      </div>
-      <Select
-        className="mini-select"
-        aria-label={`Trạng thái: ${task.title}`}
-        value={task.work_status ?? "todo"}
-        disabled={update.isPending}
-        onChange={(v) => update.mutate({ meetingId: task.meeting.meeting_id, taskId: task.task_id, work_status: v as WorkStatus },
-                                       { onSuccess: () => toast(t.myTasks.updated) })}
-        options={(["todo", "in_progress", "done"] as const).map((s) => ({ value: s, label: t.tasks.work[s] }))}
-      />
-    </div>
+    <tr className={`my-task ${done ? "done" : ""}`}>
+      <td className="t">
+        <span style={done ? { textDecoration: "line-through", color: "var(--ink-600)" } : undefined}>{task.title}</span>
+        <small className="ev-line">
+          {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={task.meeting.meeting_id} ev={e} />)}
+        </small>
+      </td>
+      <td>
+        <Link className="link-btn" to={`/meetings/${task.meeting.meeting_id}?tab=tasks`}>{task.meeting.title || task.meeting.meeting_id}</Link>
+        <small>{fmtDate(task.meeting.meeting_date)}</small>
+      </td>
+      <td><DuePill deadline={task.deadline} done={done} /></td>
+      <td className="status-cell">
+        <Select
+          className="mini-select"
+          aria-label={t.myTasks.statusOf(task.title)}
+          value={task.work_status ?? "todo"}
+          disabled={update.isPending}
+          onChange={(v) => update.mutate({ meetingId: task.meeting.meeting_id, taskId: task.task_id, work_status: v as WorkStatus },
+                                         { onSuccess: () => toast(t.myTasks.updated) })}
+          options={(["todo", "in_progress", "done"] as const).map((s) => ({ value: s, label: t.tasks.work[s] }))}
+        />
+      </td>
+    </tr>
   );
 }
 
-/** 07 · My tasks (compact list, the chosen layout; no Kanban). */
+/** 07 · My tasks: the v2 "List" view (the plan's chosen layout; no Kanban board, no flags). */
 export function MyTasksPage() {
   const [filter, setFilter] = useState<WorkStatus | "">("");
   const all = useMyTasks();
@@ -49,7 +58,7 @@ export function MyTasksPage() {
   const doneN = counts("done");
   return (
     <>
-      <div className="tasks-intro">
+      <header className="page-head">
         <div>
           <h1 className="page-title">{t.myTasks.title}</h1>
           <p>{t.myTasks.sub}</p>
@@ -57,8 +66,8 @@ export function MyTasksPage() {
         <div className="progress-box">
           <div className="txt"><b>{doneN}/{total}</b> {t.tasks.work.done.toLowerCase()}<div className="bar"><i style={{ width: `${total ? (doneN / total) * 100 : 0}%` }} /></div></div>
         </div>
-      </div>
-      <div className="filter-row">
+      </header>
+      <div className="chips" role="group" aria-label={t.myTasks.filter}>
         {FILTERS.map((f) => (
           <Chip key={f || "all"} pressed={filter === f} onClick={() => setFilter(f)}>
             {f ? t.tasks.work[f] : t.myTasks.all} ({counts(f)})
@@ -66,8 +75,15 @@ export function MyTasksPage() {
         ))}
       </div>
       {q.isLoading ? <Spinner label={t.common.loading} /> : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-        : !q.data?.length ? <div className="task-list"><Empty title={t.myTasks.empty}>{t.myTasks.emptySub}</Empty></div>
-        : <div className="task-list">{q.data.map((x, i) => <Row key={`${x.meeting.meeting_id}/${x.task_id}`} task={x} index={i} />)}</div>}
+        : !q.data?.length ? <section className="card empty"><Empty title={t.myTasks.empty}>{t.myTasks.emptySub}</Empty></section>
+        : (
+          <section className="card tbl-card">
+            <table className="tbl my-tasks">
+              <thead><tr><th>{t.cols.task}</th><th>{t.cols.meeting}</th><th>{t.cols.deadline}</th><th>{t.cols.status}</th></tr></thead>
+              <tbody>{q.data.map((x) => <Row key={`${x.meeting.meeting_id}/${x.task_id}`} task={x} />)}</tbody>
+            </table>
+          </section>
+        )}
     </>
   );
 }

@@ -1,6 +1,7 @@
 /* Component CSS ported from prototype/meetingone-v2.html (the source of the Figma capture). Tokens live in
    tokens.css; layout glue uses Tailwind utilities. Do not edit the prototype's values here without Diệu. */
-@layer components {
+/* Plain CSS, not inside @layer components: Tailwind purges layer classes it cannot see in the source, and many of
+   these are built at runtime (p-${tone}, btn-${variant}, banner kinds, step states). */
 html, body { margin: 0; }
 body { background: var(--bg-canvas); color: var(--ink-900); font-family: var(--font-ui); font-size: 14px; line-height: normal; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -578,5 +579,4 @@ select.input { appearance: auto; }
   .tbl tr { border-top: 1px solid var(--border-subtle); padding: 8px 0; }
   .tbl td { border: 0; padding: 3px 0; }
   .rv-row { grid-template-columns: 1fr; }
-}
 }

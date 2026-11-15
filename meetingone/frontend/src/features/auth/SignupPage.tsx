@@ -6,7 +6,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useMe, useSignup } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { Button, Field, Input, TagsInput } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { AuthLayout, AuthTabs } from "./AuthLayout";
 
 const schema = z.object({

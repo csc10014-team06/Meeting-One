@@ -1,5 +1,5 @@
 import { daysUntil, fmtDeadline } from "@/lib/time";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { Pill } from "./Chip";
 
 export function DuePill({ deadline, done }: { deadline: string | null | undefined; done?: boolean }) {
@@ -7,6 +7,6 @@ export function DuePill({ deadline, done }: { deadline: string | null | undefine
   if (!deadline) return <Pill>{t.myTasks.noDate}</Pill>;
   const d = daysUntil(deadline);
   if (d < 0) return <Pill tone="danger">{t.myTasks.overdue} · {fmtDeadline(deadline)}</Pill>;
-  const label = d === 0 ? t.myTasks.today : d === 1 ? t.myTasks.tomorrow : fmtDeadline(deadline);
+  const label = d === 0 ? t.myTasks.today : d === 1 ? t.myTasks.tomorrow : t.myTasks.dueOn(fmtDeadline(deadline));
   return <Pill tone={d <= 2 ? "warning" : "neutral"}>{label}</Pill>;
 }

@@ -60,6 +60,7 @@ export function Logo({ size = 32 }: { size?: number }) {
       <rect x="13.5" y="10" width="3" height="20" rx="1.5" fill="#f5f2ea" />
       <rect x="19" y="15" width="3" height="10" rx="1.5" fill="#f5f2ea" />
       <rect x="24.5" y="12" width="3" height="16" rx="1.5" fill="#e8462a" />
+      <circle cx="32" cy="4" r="3.6" fill="#e8462a" stroke="#fff" strokeWidth="1.4" />
     </svg>
   );
 }

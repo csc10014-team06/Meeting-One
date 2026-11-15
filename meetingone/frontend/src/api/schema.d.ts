@@ -292,7 +292,9 @@ export interface paths {
         /**
          * Checkpoint 2 - host confirms the reviewed tasks (meeting becomes read-only)
          * @description 409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee user,
-         *     or `details.draft_task_ids` while tasks are still draft. Otherwise approved tasks get `work_status = todo`.
+         *     or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
+         *     decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Approved tasks
+         *     then get `work_status = todo`.
          */
         post: operations["confirmMeeting"];
         delete?: never;
@@ -1275,7 +1277,17 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Approve every task still in draft as part of this confirm
+                     * @default false
+                     */
+                    approve_drafts?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {

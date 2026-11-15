@@ -6,6 +6,7 @@ export * from "./DuePill";
 export * from "./Empty";
 export * from "./Icon";
 export * from "./Input";
+export * from "./LangSwitch";
 export * from "./Modal";
 export * from "./Select";
 export * from "./Tabs";

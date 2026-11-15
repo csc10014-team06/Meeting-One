@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 
 /** Radix dialog with the prototype's .overlay / .modal look (focus trap, Esc, aria come from Radix). */
 export function Modal({ open, onOpenChange, title, description, children, footer, wide }: {

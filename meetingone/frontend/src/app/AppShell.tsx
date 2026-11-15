@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useLogout } from "@/api/auth";
-import { Avatar, Icon, Logo } from "@/ui";
-import { t } from "@/strings.vi";
+import { useMyTasks } from "@/api/tasks";
+import { Avatar, Icon, LangSwitch, Logo } from "@/ui";
+import { t } from "@/i18n";
 import { useUser } from "./AuthProvider";
 
 const NAV: [string, string, string][] = [
@@ -16,9 +17,11 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
   const user = useUser();
   const logout = useLogout();
   const nav = useNavigate();
+  const mine = useMyTasks();
+  const open = (mine.data ?? []).filter((x) => x.work_status !== "done").length;
   return (
     <div className="app">
-      <aside className="sidebar" aria-label="Điều hướng">
+      <aside className="sidebar" aria-label={t.a11y.nav}>
         <Link to="/" className="brand">
           <Logo size={32} />
           <span className="brand-name">{t.app}</span>
@@ -28,11 +31,13 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
               <span className="nav-icon"><Icon name={icon} size={14} /></span>
               <span className="nav-label">{label}</span>
+              {to === "/tasks" && open > 0 && <span className="count-badge" aria-label={`${open}`}>{open}</span>}
             </NavLink>
           ))}
         </nav>
         {sidebarExtra}
         <div className="sidebar-foot">
+          <LangSwitch />
           <div className="user-card">
             <Avatar name={user.display_name} id={user.user_id} />
             <div className="user-meta">

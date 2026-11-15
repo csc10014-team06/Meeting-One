@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { ReactNode } from "react";
 
 export function Empty({ title, children }: { title: ReactNode; children?: ReactNode }) {
@@ -17,7 +18,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   return (
     <div className="fail-card" role="alert">
       <div>{msg}</div>
-      {onRetry && <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>Thử lại</button>}
+      {onRetry && <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>{t.common.retry}</button>}
     </div>
   );
 }

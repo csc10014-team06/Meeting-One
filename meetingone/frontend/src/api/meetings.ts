@@ -113,9 +113,11 @@ export function uploadMeeting(form: FormData, onProgress: (f: number) => void) {
 }
 
 // ---- voice sample ----
-export function useVoiceSample() {
+/** `enabled`: pass the user's has_voice_sample, so a user without one does not fetch a 404. */
+export function useVoiceSample(enabled = true) {
   return useQuery({
     queryKey: keys.voice,
+    enabled,
     queryFn: () => api<VoiceSample>("/me/voice-sample").catch((e) => (e.status === 404 ? null : Promise.reject(e))),
   });
 }

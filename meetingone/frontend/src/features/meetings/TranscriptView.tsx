@@ -6,7 +6,7 @@ import { fmtClock } from "@/lib/time";
 import { usePlayer } from "@/player/PlayerProvider";
 import { activeSegmentId, splitQuote } from "@/player/playerState";
 import { Avatar, Button, Card, Empty, Icon } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 
 type Highlight = { segmentId: string; quote: string } | null;
 
@@ -40,13 +40,13 @@ function EditLine({ meetingId, seg, onDone }: { meetingId: string; seg: Segment;
 
 /** Transcript tab: click a line to play it; the line under the playhead is highlighted and scrolled into view; the quote
  *  of the evidence being played is marked. The host can correct the text before confirm (segment_id never changes). */
-export function TranscriptView({ meetingId, transcript, highlight, editable }: {
-  meetingId: string; transcript: Transcript; highlight?: Highlight; editable?: boolean;
+export function TranscriptView({ meetingId, transcript, highlight, editable, readOnly }: {
+  meetingId: string; transcript: Transcript; highlight?: Highlight; editable?: boolean; readOnly?: boolean;
 }) {
   const { playSegment, state } = usePlayer();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
-  const names = useMemo(() => Object.fromEntries(transcript.speakers.map((s, i) => [s.speaker_id, s.display_name ?? `Người nói ${i + 1}`])), [transcript]);
+  const names = useMemo(() => Object.fromEntries(transcript.speakers.map((s, i) => [s.speaker_id, s.display_name ?? t.speakers.voice(i + 1)])), [transcript]);
   const segs = useMemo(() => transcript.segments.filter((g) => !q || g.text.toLowerCase().includes(q.toLowerCase())), [transcript, q]);
   const playingHere = state.meetingId === meetingId;
   const current = playingHere ? activeSegmentId(transcript.segments, state.currentMs) : null;
@@ -67,6 +67,7 @@ export function TranscriptView({ meetingId, transcript, highlight, editable }: {
       <div className="transcript-top">
         <input className="search" placeholder={t.meeting.transcriptSearch} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t.meeting.transcriptSearch} />
         {editable && <span className="hint">{t.meeting.editHint}</span>}
+        {readOnly && <span className="pill p-neutral ro-pill">{t.meeting.readOnly}</span>}
       </div>
       {segs.map((g) => {
         const parts = hl?.segmentId === g.segment_id ? splitQuote(g.text, hl.quote) : null;
@@ -80,7 +81,7 @@ export function TranscriptView({ meetingId, transcript, highlight, editable }: {
                 className={`t-line ${current === g.segment_id ? "playing" : ""} ${hl?.segmentId === g.segment_id ? "hl" : ""}`}
                 onClick={() => playSegment({ meetingId, segmentId: g.segment_id, startMs: g.start_ms, endMs: g.end_ms, speaker: names[g.speaker_id], quote: g.text })}
               >
-                <Avatar name={names[g.speaker_id]} id={g.speaker_id} />
+                <Avatar name={names[g.speaker_id]} id={transcript.speakers.find((x) => x.speaker_id === g.speaker_id)?.display_name ?? g.speaker_id} />
                 <div className="min-w-0">
                   <span className="who">{names[g.speaker_id]}</span>
                   <span className="mono">{fmtClock(g.start_ms)}</span>

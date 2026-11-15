@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db import models as m
@@ -88,7 +88,8 @@ def get_me(user: m.User = Depends(current_user)):
 
 
 @router.patch("/me", tags=["Users"])
-def update_me(body: MeUpdate, s: Session = Depends(db), user: m.User = Depends(current_user)):
+def update_me(body: MeUpdate, request: Request, s: Session = Depends(db), user: m.User = Depends(current_user),
+              cfg: Settings = Depends(settings)):
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise invalid("nothing to change")
@@ -100,6 +101,9 @@ def update_me(body: MeUpdate, s: Session = Depends(db), user: m.User = Depends(c
         if not body.current_password or not security.verify_password(user.password_hash, body.current_password):
             raise invalid("current password is wrong", {"field": "current_password"})
         user.password_hash = security.hash_password(body.new_password)
+        # a new password signs out every other browser; this one stays signed in
+        keep = security.token_hash(request.cookies.get(cfg.cookie_name, ""))
+        s.execute(delete(m.SessionRow).where(m.SessionRow.user_id == user.user_id, m.SessionRow.token_hash != keep))
     if body.full_name is not None:
         user.full_name = body.full_name
     if body.display_name is not None:

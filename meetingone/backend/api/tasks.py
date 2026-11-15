@@ -215,22 +215,34 @@ def update_segment(segment_id: str, body: SegmentUpdate, a: MeetingAccess = Depe
     return serialize.segment(g)
 
 
+class ConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # v2 review screen (D13): the host keeps or removes each task, then confirming approves every kept draft.
+    # Without it, confirm still refuses while drafts are left (each task approved one by one).
+    approve_drafts: bool = False
+
+
 @router.post("/meetings/{meeting_id}/confirm")
-def confirm(a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    """Checkpoint 2: the host alone confirms. Blocked while tasks are still draft or a kept task has no assignee."""
+def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """Checkpoint 2: the host alone confirms. Blocked while a kept task has no assignee, and, unless approve_drafts,
+    while tasks are still draft. Confirming is the host's approval: AI tasks never skip a person (rule 1)."""
     a.require_host()
     mt = a.meeting
     if mt.review_state == "confirmed":
         raise conflict("the meeting is already confirmed")
     _need_tasks(mt)
     tasks = _tasks(s, mt.meeting_id)
-    drafts = [t.task_id for t in tasks if t.review_status == "draft"]
+    approve = bool(body and body.approve_drafts)
+    drafts = [] if approve else [t.task_id for t in tasks if t.review_status == "draft"]
     unassigned = [t.task_id for t in tasks if t.review_status != "rejected" and t.assignee_user_id is None]
     if drafts or unassigned:
         raise conflict("review every task and give each kept task an assignee before confirming",
                        {"draft_task_ids": drafts, "unassigned_task_ids": unassigned})
     now = m.now_iso()
     for t in tasks:
+        if t.review_status == "draft":  # only reached with approve_drafts
+            t.review_status, t.reviewed_at = "approved", now
+            t.reviewed_by_user_id, t.reviewed_by = a.user.user_id, a.user.display_name
         if t.review_status == "approved":
             t.work_status, t.work_updated_at = "todo", now
     mt.review_state, mt.confirmed_at = "confirmed", now

@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDeleteVoice, useUploadVoice, useVoiceSample, voiceAudioUrl } from "@/api/meetings";
 import { ApiError } from "@/api/client";
+import { useUser } from "@/app/AuthProvider";
 import { fmtDate } from "@/lib/time";
 import { Button, Card, Icon, useToast, Wave } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { AuthLayout } from "./AuthLayout";
 import { MIN_SECONDS } from "./recorderState";
 import { useRecorder } from "./useRecorder";
@@ -16,7 +17,8 @@ export function VoiceSamplePage({ fromSignup }: { fromSignup?: boolean }) {
   const { state, levels, start, stop, reset } = useRecorder();
   const [consent, setConsent] = useState(false);
   const upload = useUploadVoice();
-  const current = useVoiceSample();
+  const me = useUser();
+  const current = useVoiceSample(me.has_voice_sample);
   const del = useDeleteVoice();
   const done = fromSignup ? "/" : "/profile";
 

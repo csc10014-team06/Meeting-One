@@ -7,7 +7,7 @@ import { useCreateTask, useUpdateTask } from "@/api/tasks";
 import type { Meeting, Task, Transcript } from "@/api/types";
 import { fmtClock } from "@/lib/time";
 import { Button, Field, Input, Modal, Select, useToast } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 
 export const participantOptions = (m: Meeting) => m.participants.map((p) => ({ value: String(p.user_id), label: p.display_name }));
 
@@ -83,7 +83,7 @@ export function AddTaskDialog({ m, transcript, onClose }: { m: Meeting; transcri
     defaultValues: { title: "", deadline: "", assignee: "", evidence: [] },
   });
   const picked = watch("evidence");
-  const names = useMemo(() => Object.fromEntries(transcript.speakers.map((s, i) => [s.speaker_id, s.display_name ?? `Người nói ${i + 1}`])), [transcript]);
+  const names = useMemo(() => Object.fromEntries(transcript.speakers.map((s, i) => [s.speaker_id, s.display_name ?? t.speakers.voice(i + 1)])), [transcript]);
   const segs = transcript.segments.filter((g) => !q || g.text.toLowerCase().includes(q.toLowerCase()));
   const save = handleSubmit((v) => create.mutate({
     title: v.title, assignee_user_id: v.assignee ? Number(v.assignee) : null, deadline: v.deadline || null, deadline_text: null,

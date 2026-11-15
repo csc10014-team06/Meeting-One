@@ -1,7 +1,7 @@
 import type { Evidence } from "@/api/types";
 import { fmtClock } from "@/lib/time";
 import { PlayIcon } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { usePlayer } from "./PlayerProvider";
 
 /** The timestamp button on a task: plays the moment the task was said. A real <button> (keyboard). */
