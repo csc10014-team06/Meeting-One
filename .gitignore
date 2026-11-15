@@ -1,0 +1,6 @@
+# Claude Code local setup (personal workflow: skills, commands, agents, hooks, local rules).
+# Shared team context stays in meetingone/CLAUDE.md, which IS committed.
+.claude/
+CLAUDE.local.md
+.mcp.json
+.worktrees/
