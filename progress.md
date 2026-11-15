@@ -19,8 +19,13 @@ Integration branch: **`mnhat/demo-integration`** (cut from `main`; every task br
 | T10 | `mnhat/integration-ci` | 4 Harden | Done | `pytest backend`: 41 passed; single-server demo smoke test |
 | T11 | `mnhat/e2e-hardening` | 4 Harden | Done | definition-of-done test, real-adapter test; error + Retry checked in the browser |
 | T12 | `mnhat/progress-report` | Report | Done | this file |
+| T13 | `mnhat/transcript-polish` | 4 Harden | Done | 16 frontend tests (first Testing Library test); quote highlight, text edit, delete checked in the browser |
+| T14 | `mnhat/mobile-layout` | 4 Harden | Done | screens 06 and 07 at 375 px: no sideways scroll, task body full width |
+| T15 | `mnhat/playwright-e2e` | 4 Harden | Done | `npm run e2e`: 1 passed (Edge, fake microphone) |
+| T16 | `mnhat/demo-runbook` | 4 Harden | Done | `pytest`: 97 passed incl. the runs report |
+| T17 | `mnhat/progress-phase4` | Report | Done | this update |
 
-Final state of `mnhat/demo-integration`: **96 Python tests pass** (52 AI package + 44 backend), frontend typecheck clean, **13 frontend tests pass**, production build succeeds. The same checks pass from a clean clone of the branch (see the last section).
+Final state of `mnhat/demo-integration`: **97 Python tests pass** (52 AI package + 45 backend), frontend typecheck clean, **16 frontend tests pass**, production build succeeds, and the **Playwright end-to-end flow passes** in Edge. The clean-clone check in the last section was run after T12 (96 / 13 tests at that point).
 
 ## What each branch changed
 
@@ -56,6 +61,18 @@ Files: `meetingone/backend/{app,seed}.py`, `meetingone/scripts/*`, `.github/work
 
 **T11 `mnhat/e2e-hardening`.** An end-to-end test of the plan's definition of done, and a `PIPELINE=real` test that runs the real `ai.pipeline` through the backend with only the HTTP calls faked. `.gitattributes` keeps LF line endings in shell scripts.
 Files: `meetingone/backend/tests/{test_e2e_flow,test_real_adapter}.py`, `.gitattributes`, `meetingone/frontend/README.md`.
+
+**T13 `mnhat/transcript-polish`.** The quote of the evidence being played is marked inside its transcript line; "Xem trong bản ghi" on every task plays the clip and opens that line. The host can correct a transcript line before confirm (refused, with the task ids, when an evidence quote would break). Delete meeting button with a confirm dialog. First Testing Library component test.
+Files: `meetingone/frontend/src/features/meetings/{TranscriptView,TaskCard,DetailTabs,MeetingPage}.tsx`, `src/api/meetings.ts`, `src/strings.vi.ts`, `TranscriptView.test.tsx`.
+
+**T14 `mnhat/mobile-layout`.** The prototype's mobile rules already stack the shell; on phones the My tasks row now gives the task its full width (status select below), evidence chips span the card, and cards, transcript lines and the player are tighter. Checked at 375 px on the meeting tabs, My tasks and home.
+Files: `meetingone/frontend/src/styles/index.css`.
+
+**T15 `mnhat/playwright-e2e`.** `npm run e2e` builds the UI, starts the real backend with the fake pipeline on a fresh data dir and drives the installed Edge: sign-up and a real recording through `MediaRecorder` with Chromium's fake microphone, upload with a participant, pre-named speakers, review and confirm, My tasks for both people, and an evidence click that moves `audio.currentTime`.
+Files: `meetingone/frontend/{playwright.config.ts,e2e/*}`, `package.json`, `vite.config.ts`.
+
+**T16 `mnhat/demo-runbook`.** `docs/demo-runbook.md` (D07 order, day-before checklist, 10-minute script, fallbacks), `docs/test-checklist.md` (45 manual checks from the Scope table, each with its automated coverage), `python -m backend.runs` (seconds per AI step, audio sent to the ASR, estimated cost, LLM tokens and errors, from `pipeline_runs`).
+Files: `meetingone/backend/{runs.py,tests/test_runs.py}`, `meetingone/docs/{demo-runbook,test-checklist}.md`, `meetingone/README.md`.
 
 ## Install and run the demo locally
 
@@ -103,9 +120,9 @@ Tests: `.venv\Scripts\python -m pytest -q` from `meetingone/`; in `meetingone/fr
 - **Branching:** each task branch was cut from `mnhat/demo-integration`, not from `main`, because tasks depend on each other. `main` is unchanged.
 - **Python 3.11** for the backend venv (the plan allows it when 3.9 is not suitable; the AI package still runs on 3.9).
 - **Styling:** the prototype's component CSS is used through Tailwind's `@layer components` rather than rewritten as utility classes, so screens match the Figma capture exactly.
-- **Playwright** was not added (it downloads browser binaries). The end-to-end flow is covered by `backend/tests/test_e2e_flow.py` against the real app, plus the manual browser run above.
-- **Not verified here:** microphone recording in a real browser (the preview pane has no microphone; voice samples were uploaded as generated WAV files, the recorder state machine is unit-tested, and the backend conversion of a browser-style webm/opus file is tested); a run with real DeepInfra/Gemini keys (`PIPELINE=real` is tested with only the HTTP calls faked); the GitHub Actions workflow (written, not run, since nothing was pushed).
-- **Team tasks the executor cannot do:** marking the final Figma frames, renaming Figma blocks, checking the ground truth, recording `Kịch bản 1`/`2`, and the weekly real run with keys.
+- **Playwright** runs locally with the installed Edge (`channel: msedge`, no browser download) and is not in CI yet, as the plan says (Playwright stays local until it is stable).
+- **Not verified here:** recording with a physical microphone (the Playwright test records through Chromium's fake microphone, so `getUserMedia` → `MediaRecorder` → upload → ffmpeg is exercised, but not a real voice); a run with real DeepInfra/Gemini keys (`PIPELINE=real` is tested with only the HTTP calls faked); speaker-matching quality and `SPEAKER_THRESHOLD` tuning (needs real voices and the `[voice]` extra); LLM eval numbers on `Kịch bản 3` (needs a key).
+- **Team tasks the executor cannot do:** marking the final Figma frames and renaming Figma blocks (the shared design file is the designer's), checking the ground truth, recording `Kịch bản 1`/`2`, the weekly real run with keys, and the rehearsal on the demo laptop (follow `docs/demo-runbook.md` and `docs/test-checklist.md`).
 
 ## Clean-clone check (final)
 
