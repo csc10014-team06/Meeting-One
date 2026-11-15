@@ -7,7 +7,7 @@ import pytest
 
 from ai.speech import audio, deepinfra, embeddings, run_test
 
-pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+pytestmark = pytest.mark.skipif(shutil.which(audio.ffmpeg_exe()) is None, reason="ffmpeg not installed")
 FREQS = [200, 400, 300]
 
 

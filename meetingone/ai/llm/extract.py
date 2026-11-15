@@ -32,14 +32,15 @@ def fix_quote(quote: str, text: str) -> tuple[str | None, str]:
     return None, "not_in_segment"
 
 
-def canonical_name(name: str | None) -> str | None:
+def canonical_name(name: str | None, roster: dict[str, list[str]] | None = None) -> str | None:
+    """Model's name -> one display_name of the team, or None. A name that fits several people is ambiguous: None
+    (never guess, e.g. "Nhật" when N.Nhật and M.Nhật both take part)."""
     if not name:
         return None
-    n = _ws(name)
-    for canon, aliases in ROSTER.items():
-        if n.lower() in [canon.lower()] + [a.lower() for a in aliases]:
-            return canon
-    return None
+    n = _ws(name).lower()
+    hits = [canon for canon, aliases in (ROSTER if roster is None else roster).items()
+            if n in [canon.lower()] + [a.lower() for a in aliases]]
+    return hits[0] if len(hits) == 1 else None
 
 
 def deadline_value(date: str | None, time: str | None) -> tuple[str | None, str]:
@@ -58,7 +59,8 @@ def deadline_value(date: str | None, time: str | None) -> tuple[str | None, str]
     return f"{d.isoformat()}T{DEFAULT_TIME}", "time_defaulted"
 
 
-def build_tasks(answer: dict, transcript: dict, *, source: str = "transcript") -> tuple[dict, list[dict]]:
+def build_tasks(answer: dict, transcript: dict, *, source: str = "transcript",
+                roster: dict[str, list[str]] | None = None) -> tuple[dict, list[dict]]:
     """-> (tasks document, issues). Tasks without any valid evidence are dropped (evidence is mandatory)."""
     seg_text = {s["segment_id"]: s["text"] for s in transcript["segments"]}
     by_name = {}
@@ -88,7 +90,7 @@ def build_tasks(answer: dict, transcript: dict, *, source: str = "transcript") -
             issues.append({**where, "issue": "task_dropped", "reason": "no title" if not title else "no valid evidence"})
             continue
         raw_name = t.get("assignee_name")
-        name = canonical_name(raw_name)
+        name = canonical_name(raw_name, roster)
         if raw_name and not name:
             issues.append({**where, "issue": "assignee_not_in_team", "assignee_name": raw_name})
         deadline, dstatus = deadline_value(t.get("deadline_date"), t.get("deadline_time"))

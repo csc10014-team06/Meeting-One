@@ -41,9 +41,11 @@ def transcribe(audio_path: str | Path, *, meeting_id: str, meeting_date: str, wo
                voice_samples: str | Path | None = None, threshold: float = 0.35,
                asr_model: str = deepinfra.MODEL, diar_model: str = deepinfra.DIAR_MODEL, language: str = "vi",
                workers: int = 4, reuse_raw: bool = False, price_per_min: float | None = None,
-               progress: Progress = _noop) -> tuple[dict, dict]:
+               progress: Progress = _noop, participants: list[dict] | None = None) -> tuple[dict, dict]:
     """-> (transcript document, report dict). workdir receives the working WAV and raw API responses (reuse_raw=True
-    re-uses them). Without voice_samples every speaker has display_name null (the reviewer names them)."""
+    re-uses them). Without voice_samples every speaker has display_name null (the reviewer names them).
+    participants ([{display_name, aliases, sample_paths}], from the backend) replace the voice_samples folder; when
+    the [voice] extra (torch, speechbrain) is not installed, naming is skipped and the host names every speaker."""
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     src = Path(audio_path)
@@ -60,9 +62,18 @@ def transcribe(audio_path: str | Path, *, meeting_id: str, meeting_date: str, wo
             raise PipelineError(INTERNAL_ERROR, f"DEEPINFRA_API_KEY is not set (needed for {what})")
 
     try:
-        sample_map = members.collect_samples(voice_samples) if voice_samples else {}
+        if participants is not None:
+            sample_map = members.samples_from_participants(participants)
+        else:
+            sample_map = members.collect_samples(voice_samples) if voice_samples else {}
     except (OSError, ValueError) as e:
         raise PipelineError(INVALID_REQUEST, f"voice samples: {e}") from e
+    naming_skipped = None
+    if sample_map and participants is not None:
+        try:
+            import speechbrain  # noqa: F401  (the [voice] extra)
+        except ImportError:
+            sample_map, naming_skipped = {}, "voice extra not installed"
 
     progress("converting", 0.0, "converting audio to 16 kHz mono")
     try:
@@ -146,6 +157,6 @@ def transcribe(audio_path: str | Path, *, meeting_id: str, meeting_date: str, wo
         raise PipelineError(INTERNAL_ERROR, f"transcript failed validation: {e}") from e
     params = {"transcription_model": asr_model, "diarization_model": diar_model, "threshold": threshold,
               "voice_samples": bool(sample_map), "n_turns": len(turns), "n_clips": len(clips),
-              "n_speakers": len(labels)}
+              "n_speakers": len(labels), "naming_skipped": naming_skipped}
     rep = report.build(doc, sim, names, labels, label_ids, assignments, T, sent, price_per_min, params)
     return doc, rep
