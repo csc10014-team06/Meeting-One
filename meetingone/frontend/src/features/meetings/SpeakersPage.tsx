@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import type { Meeting, Speaker } from "@/api/types";
 import { fmtClock } from "@/lib/time";
 import { usePlayer } from "@/player/PlayerProvider";
-import { Banner, Button, Card, ErrorBox, Input, PlayIcon, PauseIcon, Pill, Spinner, useToast } from "@/ui";
+import { Banner, Button, Card, ErrorBox, Input, PlayIcon, PauseIcon, Pill, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/strings.vi";
 import { MeetingHead } from "./common";
 
@@ -50,12 +50,12 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
             <>{t.speakers.suggested}: <b>{sp.display_name}</b> <Pill tone={sp.match_score >= 0.6 ? "success" : "warning"}>{t.speakers.match(Math.round(sp.match_score * 100))}</Pill></>
           ) : sp.named_by === "reviewer" ? <Pill tone="success">Đã chọn</Pill> : <Pill tone="dashed">{t.common.unknownPerson}</Pill>}
         </div>
-        <select className={value ? "" : "unset"} value={value} disabled={!editable || name.isPending}
-                aria-label={`Tên của Người nói ${index + 1}`} onChange={(e) => choose(e.target.value)}>
-          <option value="">{t.speakers.pick}</option>
-          {m.participants.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name} · {p.full_name}</option>)}
-          <option value={OTHER}>{t.speakers.other}</option>
-        </select>
+        <Select className={value ? "" : "unset"} value={value} disabled={!editable || name.isPending}
+                aria-label={`Tên của Người nói ${index + 1}`} onChange={choose} emptyLabel={t.speakers.pick}
+                options={[
+                  ...m.participants.map((p) => ({ value: String(p.user_id), label: `${p.display_name} · ${p.full_name}`, text: p.display_name })),
+                  { value: OTHER, label: t.speakers.other },
+                ]} />
         {otherOpen && editable && (
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); name.mutate({ speakerId: sp.speaker_id, body: { display_name: other.trim() || null } }); }}>
             <Input value={other} placeholder={t.speakers.otherPh} onChange={(e) => setOther(e.target.value)} style={{ padding: "8px 10px" }} />

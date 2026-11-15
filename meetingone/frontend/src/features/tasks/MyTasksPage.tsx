@@ -4,7 +4,7 @@ import { useMyTasks, useUpdateMyTask } from "@/api/tasks";
 import type { MyTask, WorkStatus } from "@/api/types";
 import { fmtDate } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Chip, DuePill, Empty, ErrorBox, Spinner, useToast } from "@/ui";
+import { Chip, DuePill, Empty, ErrorBox, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/strings.vi";
 
 const FILTERS: (WorkStatus | "")[] = ["", "todo", "in_progress", "done"];
@@ -26,16 +26,15 @@ function Row({ task, index }: { task: MyTask; index: number }) {
           {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} meetingId={task.meeting.meeting_id} ev={e} />)}
         </div>
       </div>
-      <select
+      <Select
         className="mini-select"
         aria-label={`Trạng thái: ${task.title}`}
         value={task.work_status ?? "todo"}
         disabled={update.isPending}
-        onChange={(e) => update.mutate({ meetingId: task.meeting.meeting_id, taskId: task.task_id, work_status: e.target.value as WorkStatus },
+        onChange={(v) => update.mutate({ meetingId: task.meeting.meeting_id, taskId: task.task_id, work_status: v as WorkStatus },
                                        { onSuccess: () => toast(t.myTasks.updated) })}
-      >
-        {(["todo", "in_progress", "done"] as const).map((s) => <option key={s} value={s}>{t.tasks.work[s]}</option>)}
-      </select>
+        options={(["todo", "in_progress", "done"] as const).map((s) => ({ value: s, label: t.tasks.work[s] }))}
+      />
     </div>
   );
 }

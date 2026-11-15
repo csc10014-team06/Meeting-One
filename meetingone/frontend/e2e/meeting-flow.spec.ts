@@ -59,8 +59,9 @@ test("upload → name speakers → review → confirm → My tasks with evidence
 
   // checkpoint 1: speakers pre-named from the two voice samples
   await page.getByRole("link", { name: /Gán tên người nói/ }).click();
-  await expect(page.getByLabel("Tên của Người nói 1")).toHaveValue(/\d+/);
-  await expect(page.getByLabel("Tên của Người nói 2")).toHaveValue(/\d+/);
+  // the pickers are Radix Selects: the chosen user_id is on the trigger's data-value
+  await expect(page.getByRole("combobox", { name: "Tên của Người nói 1" })).toHaveAttribute("data-value", /\d+/);
+  await expect(page.getByRole("combobox", { name: "Tên của Người nói 2" })).toHaveAttribute("data-value", /\d+/);
   await page.getByRole("button", { name: /Xác nhận và tạo danh sách việc/ }).click();
   await expect(page).toHaveURL(/\/meetings\/mtg_[a-z0-9]+(\?.*)?$/, { timeout: 30_000 });
 
@@ -71,9 +72,13 @@ test("upload → name speakers → review → confirm → My tasks with evidence
   const n = await rows.count();
   for (let i = 0; i < n; i++) {
     const row = rows.nth(i);
-    const select = row.locator("select");
-    if ((await select.inputValue()) === "") await select.selectOption({ label: "Vy" });
-    await expect(row.locator("select.warn")).toHaveCount(0);
+    const select = row.getByRole("combobox");
+    if ((await select.getAttribute("data-value")) === "") {
+      await select.click();
+      await page.getByRole("option", { name: "Vy", exact: true }).click();
+    }
+    await expect(select).not.toHaveAttribute("data-value", "");
+    await expect(row.locator(".sel.warn")).toHaveCount(0);
     await row.getByRole("button", { name: "Duyệt", exact: true }).click();
     await expect(row.getByRole("button", { name: "Hoàn tác" })).toBeVisible();
   }

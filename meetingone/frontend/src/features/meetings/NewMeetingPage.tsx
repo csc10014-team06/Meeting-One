@@ -1,4 +1,7 @@
 import { useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUserSearch } from "@/api/auth";
@@ -19,6 +22,18 @@ function checkFile(f: File): string | null {
   return null;
 }
 
+// The backend checks again (check_audio_file): 415 for the type, 413 for the size.
+export const newMeetingSchema = z.object({
+  title: z.string().trim().max(200, t.newMeeting.errTitle),
+  meeting_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.newMeeting.errDate),
+  people: z.array(z.custom<UserBrief>()),
+  file: z.custom<File | null>().superRefine((f, ctx) => {
+    const e = f ? checkFile(f) : t.newMeeting.needFile;
+    if (e) ctx.addIssue({ code: z.ZodIssueCode.custom, message: e });
+  }),
+});
+type Form = z.infer<typeof newMeetingSchema>;
+
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 
 /** 03 · New meeting (without the project and Google Meet fields). */
@@ -26,12 +41,14 @@ export function NewMeetingPage() {
   const me = useUser();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState(() => new Date().toLocaleDateString("sv-SE"));
+  const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
+    resolver: zodResolver(newMeetingSchema),
+    defaultValues: { title: "", meeting_date: new Date().toLocaleDateString("sv-SE"), people: [], file: null },
+  });
+  const people = watch("people");
+  const file = watch("file");
   const [q, setQ] = useState("");
-  const [people, setPeople] = useState<UserBrief[]>([]);
-  const [file, setFile] = useState<File | null>(null);
-  const [fileErr, setFileErr] = useState<string | null>(null);
+  const [pickErr, setPickErr] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -39,21 +56,24 @@ export function NewMeetingPage() {
   const search = useUserSearch(q);
   const results = (search.data ?? []).filter((u) => u.user_id !== me.user_id && !people.some((p) => p.user_id === u.user_id));
 
+  const setPeople = (v: UserBrief[]) => setValue("people", v);
   const pick = (f: File | undefined) => {
     if (!f) return;
     const e = checkFile(f);
-    setFileErr(e);
-    setFile(e ? null : f);
-    if (!e && !title) setTitle(f.name.replace(/\.[^.]+$/, ""));
+    setPickErr(e);
+    if (e) return;
+    setValue("file", f, { shouldValidate: true });
+    if (!getValues("title")) setValue("title", f.name.replace(/\.[^.]+$/, "").slice(0, 200));
   };
+  const fileErr = pickErr ?? errors.file?.message ?? null;
 
-  const submit = async () => {
-    if (!file) return setFileErr(t.newMeeting.needFile);
+  const submit = handleSubmit(async (v) => {
+    if (!v.file) return;
     const form = new FormData();
-    form.append("file", file);
-    form.append("title", title);
-    form.append("meeting_date", date);
-    form.append("participant_ids", people.map((p) => p.user_id).join(","));
+    form.append("file", v.file);
+    form.append("title", v.title);
+    form.append("meeting_date", v.meeting_date);
+    form.append("participant_ids", v.people.map((p) => p.user_id).join(","));
     setErr(null);
     setProgress(0);
     try {
@@ -64,11 +84,11 @@ export function NewMeetingPage() {
       setProgress(null);
       setErr(e instanceof ApiError ? (e.code === "unsupported_media_type" ? t.newMeeting.badType : e.code === "file_too_large" ? t.newMeeting.tooBig : e.message) : t.common.networkError);
     }
-  };
+  });
 
   const uploading = progress !== null;
   return (
-    <div className="form-col">
+    <form className="form-col" noValidate onSubmit={submit}>
       <div>
         <h1 className="page-title">{t.newMeeting.title}</h1>
         <p className="lead">{t.newMeeting.sub}</p>
@@ -77,11 +97,11 @@ export function NewMeetingPage() {
       <Card className="form-card">
         <h3>{t.newMeeting.info}</h3>
         <div className="grid2">
-          <Field label={t.newMeeting.meetingTitle} htmlFor="nmTitle">
-            <Input id="nmTitle" value={title} placeholder={t.newMeeting.meetingTitlePh} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+          <Field label={t.newMeeting.meetingTitle} htmlFor="nmTitle" error={errors.title?.message}>
+            <Input id="nmTitle" placeholder={t.newMeeting.meetingTitlePh} maxLength={200} {...register("title")} />
           </Field>
-          <Field label={t.newMeeting.date} htmlFor="nmDate">
-            <Input id="nmDate" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Field label={t.newMeeting.date} htmlFor="nmDate" error={errors.meeting_date?.message}>
+            <Input id="nmDate" type="date" {...register("meeting_date")} />
           </Field>
         </div>
       </Card>
@@ -100,7 +120,8 @@ export function NewMeetingPage() {
             </span>
           ))}
         </div>
-        <Input aria-label={t.newMeeting.peopleSearch} placeholder={t.newMeeting.peopleSearch} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input aria-label={t.newMeeting.peopleSearch} placeholder={t.newMeeting.peopleSearch} value={q} onChange={(e) => setQ(e.target.value)}
+               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
         {results.length > 0 && (
           <div className="people-results">
             {results.map((u) => (
@@ -139,7 +160,7 @@ export function NewMeetingPage() {
               <span className="hint">{mb(file.size)}{uploading ? ` · ${t.newMeeting.uploading(Math.round((progress ?? 0) * 100))}` : ""}</span>
               {uploading && <div className="bar"><i style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} /></div>}
             </div>
-            {!uploading && <Button variant="outline" size="sm" onClick={() => setFile(null)}>{t.newMeeting.remove}</Button>}
+            {!uploading && <Button variant="outline" size="sm" onClick={() => setValue("file", null)}>{t.newMeeting.remove}</Button>}
           </div>
         )}
         <input ref={input} type="file" accept={EXT.join(",")} hidden onChange={(e) => pick(e.target.files?.[0])} />
@@ -149,8 +170,8 @@ export function NewMeetingPage() {
       <div className="form-foot">
         <span className="hint">{t.auth.privacy}</span>
         {err && <p className="err-text" role="alert">{err}</p>}
-        <Button onClick={submit} busy={uploading} disabled={!file}><Icon name="upload" size={14} /> {t.newMeeting.submit}</Button>
+        <Button type="submit" busy={uploading} disabled={!file}><Icon name="upload" size={14} /> {t.newMeeting.submit}</Button>
       </div>
-    </div>
+    </form>
   );
 }

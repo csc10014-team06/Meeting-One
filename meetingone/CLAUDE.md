@@ -18,7 +18,7 @@ Pipeline: `upload audio -> ASR + diarization (speech API) -> transcript JSON -> 
 4. **Segment IDs are stable** (`seg_0001`...). Editing text must not change a segment_id. If a segment is split, update the evidence or re-run extraction. A task must never point to a segment that no longer exists.
 5. **Evidence is mandatory:** every task has at least one `{segment_id, quote}`.
 6. **Never guess.** Unknown deadline -> `null` (keep the original words in `deadline_text`). A deadline is a local
-   date **and time** `YYYY-MM-DDTHH:MM` (tasks format 2.0.0); if only the day is said, the time is `23:59` (D10). Unknown assignee -> do not assign someone at random; show "Chưa xác định người nói / người phụ trách" and let the reviewer fix it. (How to write "unknown assignee" in JSON is still open: see `docs/decisions.md` P02.)
+   date **and time** `YYYY-MM-DDTHH:MM` (tasks format 2.0.0); if only the day is said, the time is `23:59` (D10). Unknown assignee -> do not assign someone at random; show "Chưa xác định người nói / người phụ trách" and let the reviewer fix it. In JSON an unknown assignee is `{"speaker_id": null, "display_name": null}`; in the database `assignee_user_id` is NULL (`docs/decisions.md` P02).
 7. **Negation and changed decisions matter.** "Không giao Long..." must not become a task for Long. If the group changes the owner or deadline later in the meeting, the **final** decision wins.
 8. **Secrets and audio never go to Git.** API keys live in `.env` (only `.env.example` is committed). Real voice recordings stay out of the repo (see `data/audio/README.md`).
 9. **Work on your own branch**, open a PR; do not push straight to `main`.

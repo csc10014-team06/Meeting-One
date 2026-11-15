@@ -24,8 +24,9 @@ Integration branch: **`mnhat/demo-integration`** (cut from `main`; every task br
 | T15 | `mnhat/playwright-e2e` | 4 Harden | Done | `npm run e2e`: 1 passed (Edge, fake microphone) |
 | T16 | `mnhat/demo-runbook` | 4 Harden | Done | `pytest`: 97 passed incl. the runs report |
 | T17 | `mnhat/progress-phase4` | Report | Done | this update |
+| T18 | `mnhat/plan-gaps` | 4 Harden | Done, not committed yet | `pytest`: 97 passed; typecheck, 23 frontend tests, build; `npm run e2e`: 1 passed |
 
-Final state of `mnhat/demo-integration`: **97 Python tests pass** (52 AI package + 45 backend), frontend typecheck clean, **16 frontend tests pass**, production build succeeds, and the **Playwright end-to-end flow passes** in Edge. The clean-clone check in the last section was run after T12 (96 / 13 tests at that point).
+Final state of `mnhat/demo-integration`: **97 Python tests pass** (52 AI package + 45 backend), frontend typecheck clean, **16 frontend tests pass**, production build succeeds, and the **Playwright end-to-end flow passes** in Edge. With T18 (branch `mnhat/plan-gaps`, not merged yet): 97 Python tests, **23 frontend tests**, build and the Playwright flow pass. The clean-clone check in the last section was run after T12 (96 / 13 tests at that point).
 
 ## What each branch changed
 
@@ -73,6 +74,13 @@ Files: `meetingone/frontend/{playwright.config.ts,e2e/*}`, `package.json`, `vite
 
 **T16 `mnhat/demo-runbook`.** `docs/demo-runbook.md` (D07 order, day-before checklist, 10-minute script, fallbacks), `docs/test-checklist.md` (45 manual checks from the Scope table, each with its automated coverage), `python -m backend.runs` (seconds per AI step, audio sent to the ASR, estimated cost, LLM tokens and errors, from `pipeline_runs`).
 Files: `meetingone/backend/{runs.py,tests/test_runs.py}`, `meetingone/docs/{demo-runbook,test-checklist}.md`, `meetingone/README.md`.
+
+**T18 `mnhat/plan-gaps`.** A check of the plan against the code (15 Nov) found the backend, database, API and pages complete, and three gaps in the frontend stack and docs:
+- *Radix select* (plan, Frontend stack: "Radix UI primitives for dialog, select, tabs"). The six native `<select>` elements (speaker naming, review assignee, edit/add task assignee, My tasks status) now use `ui/Select.tsx` on `@radix-ui/react-select`, styled like the prototype (dashed "unset" and orange "warn" states kept). The trigger exposes `data-value`; Space-to-play ignores the open list.
+- *React Hook Form + Zod* (plan: "Sign-up, new meeting, task edit"). The new meeting form, the task edit dialog and the add-task dialog now validate with Zod schemas that use the backend's limits: title 1–300 characters, deadline `YYYY-MM-DDTHH:MM` (D10), 1–5 evidence lines (rule 5), a supported audio file under 200 MB, a meeting date. Errors appear under each field.
+- *Stale notes*: `.env.example` said the speech provider was not chosen (P01 is resolved: DeepInfra), and `CLAUDE.md` rule 6 said P02 was open.
+Tests: `Select.test.tsx` (empty label, pick, back to empty) and `taskForms.test.ts` (the three schemas); the Playwright flow now drives the Radix selects.
+Files: `meetingone/frontend/src/ui/{Select.tsx,Select.test.tsx,index.ts}`, `src/features/review/{TaskDialogs.tsx,ReviewPage.tsx,taskForms.test.ts}`, `src/features/meetings/{NewMeetingPage,SpeakersPage}.tsx`, `src/features/tasks/MyTasksPage.tsx`, `src/player/PlayerProvider.tsx`, `src/styles/index.css`, `src/strings.vi.ts`, `src/test/setup.ts`, `e2e/meeting-flow.spec.ts`, `package.json`, `meetingone/.env.example`, `meetingone/CLAUDE.md`.
 
 ## Install and run the demo locally
 
@@ -122,6 +130,7 @@ Tests: `.venv\Scripts\python -m pytest -q` from `meetingone/`; in `meetingone/fr
 - **Styling:** the prototype's component CSS is used through Tailwind's `@layer components` rather than rewritten as utility classes, so screens match the Figma capture exactly.
 - **Playwright** runs locally with the installed Edge (`channel: msedge`, no browser download) and is not in CI yet, as the plan says (Playwright stays local until it is stable).
 - **Not verified here:** recording with a physical microphone (the Playwright test records through Chromium's fake microphone, so `getUserMedia` → `MediaRecorder` → upload → ffmpeg is exercised, but not a real voice); a run with real DeepInfra/Gemini keys (`PIPELINE=real` is tested with only the HTTP calls faked); speaker-matching quality and `SPEAKER_THRESHOLD` tuning (needs real voices and the `[voice]` extra); LLM eval numbers on `Kịch bản 3` (needs a key).
+- **Checked against the plan on 15 Nov (T18):** nothing else in the plan's Scope, API, Database, Evidence playback, Frontend, Security or Testing sections is missing in code. What remains is only the "Not verified here" list above and the team tasks below.
 - **Team tasks the executor cannot do:** marking the final Figma frames and renaming Figma blocks (the shared design file is the designer's), checking the ground truth, recording `Kịch bản 1`/`2`, the weekly real run with keys, and the rehearsal on the demo laptop (follow `docs/demo-runbook.md` and `docs/test-checklist.md`).
 
 ## Clean-clone check (final)
