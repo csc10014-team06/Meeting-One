@@ -10,6 +10,23 @@ import numpy as np
 SR = 16000
 
 
+def ffmpeg_exe() -> str:
+    """ffmpeg binary: $FFMPEG_BINARY, then ffmpeg on PATH, then the one bundled by the imageio-ffmpeg package."""
+    import os
+    import shutil
+    env = os.environ.get("FFMPEG_BINARY", "").strip()
+    if env:
+        return env
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
 def to_working_wav(src: str | Path, out_dir: str | Path) -> Path:
     """Same ffmpeg settings as scripts/convert-audio.sh, but written into out_dir (never next to the original)."""
     src, out_dir = Path(src), Path(out_dir)
@@ -17,7 +34,7 @@ def to_working_wav(src: str | Path, out_dir: str | Path) -> Path:
         raise FileNotFoundError(f"audio file not found: {src}")
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / f"{src.stem}.16k.wav"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-ac", "1", "-ar", str(SR),
+    subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(src), "-ac", "1", "-ar", str(SR),
                     "-c:a", "pcm_s16le", str(dst)], check=True)
     return dst
 

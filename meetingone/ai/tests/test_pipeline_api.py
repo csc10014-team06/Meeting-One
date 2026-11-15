@@ -10,7 +10,7 @@ from ai.llm import gemini
 from ai.pipeline import Config, PipelineError
 from ai.speech import audio, deepinfra
 
-needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+needs_ffmpeg = pytest.mark.skipif(shutil.which(audio.ffmpeg_exe()) is None, reason="ffmpeg not installed")
 
 
 def tone(f, sec):

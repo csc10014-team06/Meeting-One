@@ -31,6 +31,24 @@ def member_from_name(name: str) -> str:
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".webm", ".flac", ".ogg"}
 
 
+def samples_from_participants(participants: list[dict]) -> dict[str, list[Path]]:
+    """[{display_name, aliases, sample_paths}] (backend accounts) -> display_name -> sample files. People without a
+    sample are left out (their speakers stay unnamed). Missing files raise ValueError. display_name must be unique."""
+    out: dict[str, list[Path]] = {}
+    for p in participants:
+        name = (p.get("display_name") or "").strip()
+        if not name:
+            raise ValueError("participant without display_name")
+        if name in out:
+            raise ValueError(f"display_name '{name}' is used twice")
+        files = [Path(f) for f in (p.get("sample_paths") or [])]
+        for f in files:
+            if not f.is_file():
+                raise ValueError(f"voice sample of {name} not found")
+        out[name] = files
+    return {m: fs for m, fs in out.items() if fs}
+
+
 def collect_samples(samples_dir: str | Path) -> dict[str, list[Path]]:
     """Layout A: DIR/<member>/*.wav (one folder per person). Layout B: DIR/<member>[_NN].wav. Several clips per person allowed."""
     root = Path(samples_dir)

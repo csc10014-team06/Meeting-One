@@ -136,10 +136,11 @@ def _meeting_id(meeting_id: str) -> str:
 def transcribe_meeting(audio_path: str | Path, *, meeting_id: str, meeting_date: str | None = None,
                        config: Config | None = None, voice_samples: str | Path | None = None,
                        workdir: str | Path | None = None, reuse_raw: bool = False,
-                       on_progress: ProgressCallback | None = None, _progress: _Progress | None = None
-                       ) -> TranscriptResult:
-    """Audio -> transcript (who said what, when). voice_samples (optional, test feature) names the speakers;
-    without it every display_name is null and the reviewer names them (rename_speaker).
+                       on_progress: ProgressCallback | None = None, _progress: _Progress | None = None,
+                       participants: list[dict] | None = None) -> TranscriptResult:
+    """Audio -> transcript (who said what, when). participants ([{display_name, aliases, sample_paths}], the
+    meeting's accounts) name the speakers from their voice samples; voice_samples (a folder, CLI/test feature) does
+    the same without accounts. Without either, every display_name is null and the reviewer names them.
     workdir keeps the working WAV and raw API responses (default: a temporary folder deleted afterwards)."""
     cfg = config or Config.from_env()
     path = check_audio_file(audio_path, cfg.max_upload_mb)
@@ -147,7 +148,7 @@ def transcribe_meeting(audio_path: str | Path, *, meeting_id: str, meeting_date:
     kw = dict(meeting_id=_meeting_id(meeting_id), meeting_date=_date(meeting_date), api_key=cfg.deepinfra_api_key,
               voice_samples=voice_samples, threshold=cfg.speaker_threshold, asr_model=cfg.asr_model,
               diar_model=cfg.diar_model, language=cfg.asr_language, workers=cfg.asr_workers, reuse_raw=reuse_raw,
-              price_per_min=cfg.asr_price_per_min, progress=prog)
+              price_per_min=cfg.asr_price_per_min, progress=prog, participants=participants)
     if workdir:
         doc, rep = _speech.transcribe(path, workdir=workdir, **kw)
     else:
@@ -160,16 +161,18 @@ def transcribe_meeting(audio_path: str | Path, *, meeting_id: str, meeting_date:
 
 def extract_tasks(transcript: dict, *, meeting_date: str | None = None, config: Config | None = None,
                   workdir: str | Path | None = None, reuse_raw: bool = False,
-                  on_progress: ProgressCallback | None = None, _progress: _Progress | None = None) -> TasksResult:
+                  on_progress: ProgressCallback | None = None, _progress: _Progress | None = None,
+                  participants: list[dict] | None = None) -> TasksResult:
     """Transcript -> meeting summary + task list (drafts for human review). meeting_date (YYYY-MM-DD) overrides the
-    transcript's; relative deadlines ("thứ Năm", "mai") are resolved from it."""
+    transcript's; relative deadlines ("thứ Năm", "mai") are resolved from it. participants replace the hard-coded
+    team list (display_name + aliases); None keeps the team roster."""
     cfg = config or Config.from_env()
     prog = _progress or _Progress(on_progress, _RANGES_EXTRACT)
     prog("summarizing", 0.0, f"summary + tasks with {cfg.llm_model}")
     doc, info = _extract(transcript, api_key=cfg.llm_api_key, model=cfg.llm_model,
                          fallback_models=cfg.llm_fallback_models, meeting_date=_date(meeting_date) if meeting_date else None,
                          thinking=cfg.llm_thinking, timeout=cfg.llm_timeout, retries=cfg.llm_retries,
-                         workdir=workdir, reuse_raw=reuse_raw)
+                         workdir=workdir, reuse_raw=reuse_raw, participants=participants)
     if _progress is None:
         prog("done", 1.0, f"{len(doc['tasks'])} tasks")
     return TasksResult(doc, info)
@@ -178,13 +181,16 @@ def extract_tasks(transcript: dict, *, meeting_date: str | None = None, config: 
 def process_meeting(audio_path: str | Path, *, meeting_id: str, meeting_date: str | None = None,
                     config: Config | None = None, voice_samples: str | Path | None = None,
                     workdir: str | Path | None = None, reuse_raw: bool = False,
-                    on_progress: ProgressCallback | None = None) -> MeetingResult:
+                    on_progress: ProgressCallback | None = None,
+                    participants: list[dict] | None = None) -> MeetingResult:
     """Audio -> transcript + summary + tasks. The whole flow behind POST /meetings."""
     cfg = config or Config.from_env()
     prog = _Progress(on_progress, _RANGES_FULL)
     tr = transcribe_meeting(audio_path, meeting_id=meeting_id, meeting_date=meeting_date, config=cfg,
-                            voice_samples=voice_samples, workdir=workdir, reuse_raw=reuse_raw, _progress=prog)
-    tk = extract_tasks(tr.transcript, config=cfg, workdir=workdir, reuse_raw=reuse_raw, _progress=prog)
+                            voice_samples=voice_samples, workdir=workdir, reuse_raw=reuse_raw, _progress=prog,
+                            participants=participants)
+    tk = extract_tasks(tr.transcript, config=cfg, workdir=workdir, reuse_raw=reuse_raw, _progress=prog,
+                       participants=participants)
     prog("done", 1.0, f"{len(tr.transcript['segments'])} segments, {len(tk.tasks['tasks'])} tasks")
     return MeetingResult(tr.transcript, tk.tasks, tr.report, tk.info)
 

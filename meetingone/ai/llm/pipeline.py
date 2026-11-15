@@ -13,7 +13,8 @@ from . import extract, gemini, prompt
 
 def extract_tasks(transcript: dict, *, api_key: str, model: str, fallback_models: list[str] | None = None,
                   meeting_date: str | None = None, thinking: str | None = None, timeout: int = 300, retries: int = 6,
-                  workdir: str | Path | None = None, reuse_raw: bool = False) -> tuple[dict, dict]:
+                  workdir: str | Path | None = None, reuse_raw: bool = False,
+                  participants: list[dict] | None = None) -> tuple[dict, dict]:
     """-> (tasks document, info). info: model used, issues (every repair/rejection of the model's answer), token usage,
     seconds. meeting_date overrides the transcript's (relative dates like 'thứ Năm' are resolved from it).
     workdir (optional) receives prompt.txt and the raw answer (reuse_raw=True re-uses it)."""
@@ -30,7 +31,8 @@ def extract_tasks(transcript: dict, *, api_key: str, model: str, fallback_models
             raise PipelineError(INVALID_REQUEST, f"meeting_date must be YYYY-MM-DD, got {meeting_date!r}") from e
         tr["meeting_date"] = meeting_date
     t0 = time.time()
-    user = prompt.build_user_prompt(tr)
+    team = prompt.roster(participants)
+    user = prompt.build_user_prompt(tr, participants=participants)
     raw_path = None
     if workdir:
         workdir = Path(workdir)
@@ -60,7 +62,7 @@ def extract_tasks(transcript: dict, *, api_key: str, model: str, fallback_models
                 raw_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
     except gemini.GeminiError as e:
         raise PipelineError(LLM_FAILED, str(e)[:500]) from e
-    doc, issues = extract.build_tasks(answer, tr)
+    doc, issues = extract.build_tasks(answer, tr, roster=team)
     try:
         extract.validate(doc, tr)
     except Exception as e:
