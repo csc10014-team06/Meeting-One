@@ -1,0 +1,29 @@
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+@import "@fontsource/be-vietnam-pro/800.css";
+@import "@fontsource/be-vietnam-pro/400-italic.css";
+@import "@fontsource/literata/700.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/700.css";
+@import "./tokens.css";
+@import "./prototype.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* app-only additions (not in the prototype) */
+@layer components {
+  .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-default); border-top-color: var(--ink-900); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .q-hl { background: var(--highlight); border-radius: 3px; padding: 0 2px; }
+  .t-line.playing { background: var(--highlight-soft); }
+  .demo-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--rec-strong); background: var(--rec-tint); border: 1px dashed var(--rec); padding: 3px 8px; border-radius: 8px; }
+  .auth-privacy { font-size: 12px; line-height: 1.5; color: var(--ink-600); }
+  .segmented a { flex: 1; padding: 10px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--ink-600); text-align: center; text-decoration: none; }
+  .segmented a[aria-current="page"] { background: #fff; color: var(--ink-900); box-shadow: 0 1px 1.5px rgba(28,27,24,.08); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+  .select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; }
+}
