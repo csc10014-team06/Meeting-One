@@ -14,6 +14,7 @@ Source: Meeting 01 (27/10) and Meeting 02 (02/11) scripts + ground truth (`data/
 | D07 | The demo runs the real flow on a short audio. Pre-computed results must be clearly labelled as such. A real error case is used to show the human review step. |
 | D08 | Capturing audio directly from Google Meet (extension, bot, captions) is out of scope for the MVP. The input is an uploaded file. |
 | D09 | Keep the original recording; use a 16 kHz mono WAV working copy for the speech API. |
+| D10 | Task deadlines include the time of day: `deadline` is local `YYYY-MM-DDTHH:MM` (tasks format_version 2.0.0, top-level `timezone`, default Asia/Ho_Chi_Minh). If the meeting names a day but no time, the time is **23:59**. No day known -> `null`. `deadline_text` always keeps the original words, so the reviewer can see whether the time was said or defaulted. (Long, 15/11) |
 
 ## Open (not decided yet)
 | ID | Issue |

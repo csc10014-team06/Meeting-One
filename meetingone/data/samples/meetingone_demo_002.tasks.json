@@ -1,6 +1,7 @@
 {
-  "format_version": "1.0.0",
+  "format_version": "2.0.0",
   "meeting_id": "meetingone_demo_002",
+  "timezone": "Asia/Ho_Chi_Minh",
   "source": "transcript",
   "summary": "Cuộc họp chốt kế hoạch sprint cho tính năng tải file ghi âm và chuyển giọng nói thành văn bản nhằm chuẩn bị demo nội bộ vào ngày 03/11/2026. Các thành viên đã phân chia và thống nhất công việc gồm: M.Nhật phát triển các API upload và trạng thái; Diệu xây dựng giao diện và tích hợp API; N.Nhật thử nghiệm, đánh giá các API speech-to-text; Long xử lý cấu hình biến môi trường và tài liệu; Vy phụ trách viết kịch bản và chạy kiểm thử tích hợp.",
   "tasks": [
@@ -11,7 +12,7 @@
         "speaker_id": "spk_02",
         "display_name": "M.Nhật"
       },
-      "deadline": "2026-10-30",
+      "deadline": "2026-10-30T23:59",
       "deadline_text": "Trước ngày 30 tháng 10",
       "evidence": [
         {
@@ -32,7 +33,7 @@
         "speaker_id": "spk_02",
         "display_name": "M.Nhật"
       },
-      "deadline": "2026-10-30",
+      "deadline": "2026-10-30T23:59",
       "deadline_text": "Trước ngày 30 tháng 10",
       "evidence": [
         {
@@ -49,7 +50,7 @@
         "speaker_id": "spk_03",
         "display_name": "Diệu"
       },
-      "deadline": "2026-10-31",
+      "deadline": "2026-10-31T23:59",
       "deadline_text": "Ngày 31 tháng 10",
       "evidence": [
         {
@@ -66,7 +67,7 @@
         "speaker_id": "spk_03",
         "display_name": "Diệu"
       },
-      "deadline": "2026-11-01",
+      "deadline": "2026-11-01T23:59",
       "deadline_text": "Ngày 1 tháng 11",
       "evidence": [
         {
@@ -83,7 +84,7 @@
         "speaker_id": "spk_04",
         "display_name": "N.Nhật"
       },
-      "deadline": "2026-10-30",
+      "deadline": "2026-10-30T23:59",
       "deadline_text": "Ngày 30 tháng 10",
       "evidence": [
         {
@@ -100,7 +101,7 @@
         "speaker_id": "spk_05",
         "display_name": "Long"
       },
-      "deadline": "2026-10-29",
+      "deadline": "2026-10-29T23:59",
       "deadline_text": "Trước ngày 29 tháng 10",
       "evidence": [
         {
@@ -125,7 +126,7 @@
         "speaker_id": "spk_06",
         "display_name": "Vy"
       },
-      "deadline": "2026-11-02",
+      "deadline": "2026-11-02T23:59",
       "deadline_text": "Ngày 2 tháng 11",
       "evidence": [
         {

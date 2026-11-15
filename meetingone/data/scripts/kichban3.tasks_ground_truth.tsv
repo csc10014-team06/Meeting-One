@@ -1,0 +1,20 @@
+# Kịch bản 3 - expected tasks. DRAFT by Claude from the script (SEG_056 recap + assignment turns); Vy to check.
+# required=yes: must be found. required=no: acceptable extra (not counted as missing, not counted as invented).
+# deadline: local YYYY-MM-DDTHH:MM (23:59 if no time of day was said), empty = no deadline.
+id	assignee	deadline	required	evidence	title
+T01	Long	2026-11-10T18:00	yes	SEG_039, SEG_056	Liên hệ hai bạn ngoài nhóm dùng thử, xác nhận và báo lại cho cả nhóm
+T02	N.Nhật	2026-11-10T21:00	yes	SEG_009, SEG_010, SEG_012	Chọn hai đoạn ghi âm ngắn, rõ, ít nhất ba người nói, ghi rõ từng tệp và gửi cả nhóm
+T03	Diệu	2026-11-11T18:00	yes	SEG_014, SEG_015	Sửa thiết kế hướng dẫn tải âm thanh, phần chờ xử lý và hiển thị kết quả, gửi bản thiết kế cho Hân
+T04	M.Nhật	2026-11-11T19:00	yes	SEG_022, SEG_023	Sửa phần thông báo trạng thái xử lý thành công hoặc thất bại và gửi Hân cách nhận thông báo
+T05	Truyền	2026-11-11T21:00	yes	SEG_027, SEG_028	Kiểm tra phần tóm tắt và danh sách công việc trên hai đoạn ghi âm, gửi kết quả đúng sai cho Long
+T06	Vy	2026-11-11T22:00	yes	SEG_030, SEG_031	Chuẩn bị bảng đối chiếu và danh sách câu hỏi cho người dùng thử
+T07	Hân	2026-11-12T16:00	yes	SEG_017, SEG_018	Cập nhật giao diện theo thiết kế của Diệu, thông báo đang xử lý và nút nghe lại âm thanh, gửi nhóm kiểm tra
+O01	Diệu		no	SEG_040, SEG_041	Gửi thông tin liên hệ của bạn học cho Long
+O02	Hân		no	SEG_046	Chuẩn bị màn hình kết quả mẫu dự phòng
+O03	Vy		no	SEG_048	Thêm câu hỏi người dùng có tìm được đoạn âm thanh liên quan đến công việc không
+O04	Hân		no	SEG_052	Kiểm tra lại nút xác nhận
+O05	Long		no	SEG_043, SEG_059, SEG_060	Báo lịch và địa điểm chính thức của buổi dùng thử khi hai bạn xác nhận
+O06	Hân		no	SEG_057	Kiểm tra với M.Nhật sau khi nhận phần thông báo mới
+O07	Long	2026-11-12T19:00	no	SEG_054	Giới thiệu ngắn sản phẩm tại buổi dùng thử
+O08	Vy	2026-11-12T19:00	no	SEG_054	Ghi nhận ý kiến người dùng tại buổi dùng thử
+O09	Hân	2026-11-12T19:00	no	SEG_054	Theo dõi lỗi giao diện tại buổi dùng thử

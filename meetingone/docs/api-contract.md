@@ -32,7 +32,7 @@ Ownership follows `CLAUDE.md`: **N.Nhật** = transcription/diarization (`ai/spe
 Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
 
 ## Status
-`status` is one of `queued → transcribing → diarizing → summarizing → done`, or `failed` (at any step).
+`status` is one of `queued → diarizing → transcribing → summarizing → done`, or `failed` (at any step). The AI pipeline diarizes **before** it transcribes (see `docs/ai-pipeline.md`).
 `summarizing` covers LLM summary + task extraction. `progress` is 0-100 overall (100 only when `done`); `stage_progress` is 0-100 inside the stage or `null`.
 When `failed`, `error` holds an error body (`asr_failed`, `diarization_failed`, `llm_failed`, ...). Poll every 2-3 s.
 Transcript is available from `summarizing`; summary and tasks only when `done`; before that: `409 not_ready`.
@@ -41,7 +41,7 @@ Transcript is available from `summarizing`; summary and tasks only when `done`; 
 Task fields are those of the schema (`task_id`, `title`, `assignee{speaker_id,display_name}`, `deadline`, `deadline_text`, `evidence[{segment_id,quote}]`, `confidence`)
 plus **PROPOSED** `status` (`draft | approved | rejected`, new tasks start as `draft`) and `updated_at`.
 `PATCH` accepts any of `title`, `assignee`, `deadline`, `deadline_text`, `status`; `evidence`/`confidence` are read-only.
-Unknown deadline = `null` (keep `deadline_text`); unknown assignee = `{speaker_id: null, display_name: null}` until P02 is decided. The list is not paginated; filter with `?status=` and `?assignee_speaker_id=`.
+Deadline = local `YYYY-MM-DDTHH:MM` (23:59 when only the day was said, D10); unknown deadline = `null` (keep `deadline_text`); unknown assignee = `{speaker_id: null, display_name: null}` until P02 is decided. The list is not paginated; filter with `?status=` and `?assignee_speaker_id=`.
 
 ## Speaker naming
 `PUT /meetings/{id}/speakers/{speaker_id}` body `{"display_name": "N.Nhật"}` (`null` clears). The server updates `speakers[]` in the transcript and
@@ -95,15 +95,15 @@ Based on `data/samples/meetingone_demo_001.*`.
 ```
 `GET /meetings/{id}/tasks` → `200`
 ```json
-{ "format_version": "1.0.0", "meeting_id": "meetingone_demo_001", "source": "transcript",
+{ "format_version": "2.0.0", "meeting_id": "meetingone_demo_001", "timezone": "Asia/Ho_Chi_Minh", "source": "transcript",
   "tasks": [ { "task_id": "task_0001",
     "title": "So sánh hai API speech-to-text trên ba file tiếng Việt, báo cáo lỗi diarization và thời gian xử lý",
     "assignee": { "speaker_id": "spk_02", "display_name": "N.Nhật" },
-    "deadline": "2026-10-26", "deadline_text": "trước ngày 26/10",
+    "deadline": "2026-10-26T23:59", "deadline_text": "trước ngày 26/10",
     "evidence": [ { "segment_id": "seg_0002", "quote": "Mình sẽ kiểm thử trên ba file tiếng Việt và gửi bảng kết quả trước ngày 26/10." } ],
     "confidence": 0.97, "status": "draft", "updated_at": "2026-10-24T09:03:10+07:00" } ] }
 ```
-`PATCH /meetings/{id}/tasks/task_0001` body `{ "deadline": "2026-10-27", "status": "approved" }` → `200` with the full updated task (same shape as above).
+`PATCH /meetings/{id}/tasks/task_0001` body `{ "deadline": "2026-10-27T17:00", "status": "approved" }` → `200` with the full updated task (same shape as above).
 
 `PUT /meetings/{id}/speakers/spk_02` body `{ "display_name": "N.Nhật" }` → `200` `{ "speaker_id": "spk_02", "display_name": "N.Nhật" }`
 

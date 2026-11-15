@@ -49,3 +49,8 @@ ai/speech/out*/
 ai/speech/pretrained_models/
 **/*.raw.chunk*.json
 **/*.16k.wav
+
+# ai/llm outputs contain real meeting content
+ai/llm/out*/
+ai/out*/
+*.egg-info/

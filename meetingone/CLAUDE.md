@@ -17,13 +17,14 @@ Pipeline: `upload audio -> ASR + diarization (speech API) -> transcript JSON -> 
 3. **Time is in milliseconds** in all JSON (`start_ms`, `end_ms`). The frontend converts to seconds only when playing audio.
 4. **Segment IDs are stable** (`seg_0001`...). Editing text must not change a segment_id. If a segment is split, update the evidence or re-run extraction. A task must never point to a segment that no longer exists.
 5. **Evidence is mandatory:** every task has at least one `{segment_id, quote}`.
-6. **Never guess.** Unknown deadline -> `null` (keep the original words in `deadline_text`). Unknown assignee -> do not assign someone at random; show "Chưa xác định người nói / người phụ trách" and let the reviewer fix it. (How to write "unknown assignee" in JSON is still open: see `docs/decisions.md` P02.)
+6. **Never guess.** Unknown deadline -> `null` (keep the original words in `deadline_text`). A deadline is a local
+   date **and time** `YYYY-MM-DDTHH:MM` (tasks format 2.0.0); if only the day is said, the time is `23:59` (D10). Unknown assignee -> do not assign someone at random; show "Chưa xác định người nói / người phụ trách" and let the reviewer fix it. (How to write "unknown assignee" in JSON is still open: see `docs/decisions.md` P02.)
 7. **Negation and changed decisions matter.** "Không giao Long..." must not become a task for Long. If the group changes the owner or deadline later in the meeting, the **final** decision wins.
 8. **Secrets and audio never go to Git.** API keys live in `.env` (only `.env.example` is committed). Real voice recordings stay out of the repo (see `data/audio/README.md`).
 9. **Work on your own branch**, open a PR; do not push straight to `main`.
 
 ## Data formats
-Authoritative schemas: `docs/schemas/transcript.schema.json` and `docs/schemas/tasks.schema.json`.
+Authoritative schemas: `docs/schemas/transcript.schema.json` (format 1.0.0) and `docs/schemas/tasks.schema.json` (format 2.0.0: deadline with time of day).
 Examples: `data/samples/meetingone_demo_001.transcript.json` and `.tasks.json`.
 Samples 001-003 all follow the agreed shape. `data/samples/legacy/tasks_result_002.json` / `_003.json` are
 the old LLM test outputs (`task`, `assignee` as a string, `source_segment_ids`); they were converted to
@@ -33,6 +34,7 @@ the old LLM test outputs (`task`, `assignee` as a string, `source_segment_ids`);
 ## Folders
 - `backend/`  API + database on localhost (upload audio, call ASR/LLM, store transcript/tasks, review/confirm endpoints)
 - `frontend/` UI: upload, transcript view with evidence + audio play, task review (Draft -> edit -> approve)
+- `ai/pipeline.py` the AI pipeline the backend imports (audio -> transcript -> summary + tasks), see `docs/ai-pipeline.md`
 - `ai/speech/` ASR + diarization experiments, benchmark and report
 - `ai/llm/` prompts, task-extraction tests, evaluation against ground truth
 - `data/samples/` agreed JSON examples; `data/scripts/` the two scripted test meetings + ground truth (xlsx); `data/audio/` private recordings (git-ignored)

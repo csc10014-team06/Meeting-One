@@ -125,12 +125,19 @@ def response_text(resp: dict) -> str:
     return t or " ".join((s.get("text") or "").strip() for s in resp.get("segments") or []).strip()
 
 
-def transcribe_clips(wav: np.ndarray, clips: list[dict], api_key: str, workers: int = 4, **kw) -> list[dict]:
-    """Transcribe each clip in parallel; returns the raw responses in clip order."""
+def transcribe_clips(wav: np.ndarray, clips: list[dict], api_key: str, workers: int = 4, on_clip=None,
+                     **kw) -> list[dict]:
+    """Transcribe each clip in parallel; returns the raw responses in clip order.
+    on_clip(done, total) is called from the calling thread as results arrive (in clip order)."""
     from concurrent.futures import ThreadPoolExecutor
 
     def one(c):
         return transcribe_clip(slice_ms(wav, c["audio_start_ms"], c["audio_end_ms"]), api_key, **kw)
 
+    out = []
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
-        return list(ex.map(one, clips))
+        for r in ex.map(one, clips):
+            out.append(r)
+            if on_clip:
+                on_clip(len(out), len(clips))
+    return out

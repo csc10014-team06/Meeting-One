@@ -17,7 +17,8 @@ def estimate_cost(sent_ms: int, price_per_min: float | None) -> float | None:
 
 
 def build(doc, sim, members, labels, label_ids, assignments, timings, sent_ms, price_per_min, params) -> dict:
-    """labels: diarization labels in the row order of `sim`; label_ids: label -> speaker_id."""
+    """labels: diarization labels in the row order of `sim`; label_ids: label -> speaker_id.
+    sim is None when no voice samples were given (no naming)."""
     names = {sp["speaker_id"]: sp["display_name"] for sp in doc["speakers"]}
     return {
         "params": params,
@@ -25,7 +26,9 @@ def build(doc, sim, members, labels, label_ids, assignments, timings, sent_ms, p
         "speakers": [{"label": labels[a.cluster], "speaker_id": label_ids.get(labels[a.cluster]),
                       "assigned_to": a.member, "similarity": a.similarity, "reason": a.reason,
                       "similarities": {m: round(float(sim[a.cluster, j]), 3) for j, m in enumerate(members)}}
-                     for a in assignments],
+                     for a in assignments] if sim is not None else
+                    [{"label": l, "speaker_id": label_ids.get(l), "assigned_to": None, "similarity": None,
+                      "reason": "no_voice_samples", "similarities": {}} for l in labels],
         "talk_time_s": {f"{k} ({names.get(k)})": round(v / 1000, 1) for k, v in talk_time_ms(doc).items()},
         "timings_s": {k: round(v, 2) for k, v in timings.items()},
         "audio_sent_to_asr_s": round(sent_ms / 1000, 1),

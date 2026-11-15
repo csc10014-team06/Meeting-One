@@ -1,0 +1,6 @@
+# Run from the meetingone/ folder:  pip install -r ai/llm/requirements.txt
+requests>=2.31
+jsonschema>=4.20
+numpy>=1.26
+scipy>=1.11
+pytest>=8

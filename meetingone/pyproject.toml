@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meetingone-ai"
+version = "0.1.0"
+description = "MeetingOne AI pipeline: meeting audio -> transcript -> summary + task list"
+requires-python = ">=3.9"
+dependencies = [
+  "requests>=2.31",
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "jsonschema>=4.20",
+]
+
+[project.optional-dependencies]
+# naming speakers from voice samples (test feature, out of MVP scope): large downloads
+voice = ["torch>=2.1", "torchaudio>=2.1", "speechbrain>=1.0"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+meetingone-ai = "ai.pipeline:_cli"
+
+[tool.setuptools.packages.find]
+include = ["ai*"]
+exclude = ["ai.*.tests", "ai.tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["ai"]

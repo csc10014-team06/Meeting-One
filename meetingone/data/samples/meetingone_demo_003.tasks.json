@@ -1,6 +1,7 @@
 {
-  "format_version": "1.0.0",
+  "format_version": "2.0.0",
   "meeting_id": "meetingone_demo_003",
+  "timezone": "Asia/Ho_Chi_Minh",
   "source": "transcript",
   "summary": "Cuộc họp thảo luận về kế hoạch chuẩn bị và chạy thử tính năng LLM trích xuất công việc từ transcript vào ngày 06/11/2026. Các thành viên đã thống nhất các nguyên tắc xử lý của hệ thống (trả về null nếu thiếu deadline, không suy đoán công việc chưa chốt), đồng thời phân công nhiệm vụ cụ thể cho từng bộ phận bao gồm chuẩn bị dữ liệu chuẩn, đánh giá prompt/API LLM, xây dựng backend API, thiết kế giao diện chỉnh sửa task, viết tài liệu và chuẩn bị kịch bản kiểm thử.",
   "tasks": [
@@ -11,7 +12,7 @@
         "speaker_id": "spk_04",
         "display_name": "Hân"
       },
-      "deadline": "2026-11-01",
+      "deadline": "2026-11-01T23:59",
       "deadline_text": null,
       "evidence": [
         {
@@ -28,7 +29,7 @@
         "speaker_id": "spk_03",
         "display_name": "N.Nhật"
       },
-      "deadline": "2026-11-02",
+      "deadline": "2026-11-02T23:59",
       "deadline_text": null,
       "evidence": [
         {
@@ -57,7 +58,7 @@
         "speaker_id": "spk_06",
         "display_name": "Long"
       },
-      "deadline": "2026-11-03",
+      "deadline": "2026-11-03T23:59",
       "deadline_text": null,
       "evidence": [
         {
@@ -82,7 +83,7 @@
         "speaker_id": "spk_01",
         "display_name": "Vy"
       },
-      "deadline": "2026-11-03",
+      "deadline": "2026-11-03T23:59",
       "deadline_text": null,
       "evidence": [
         {
@@ -103,7 +104,7 @@
         "speaker_id": "spk_05",
         "display_name": "Diệu"
       },
-      "deadline": "2026-11-05",
+      "deadline": "2026-11-05T23:59",
       "deadline_text": null,
       "evidence": [
         {
@@ -132,7 +133,7 @@
         "speaker_id": "spk_04",
         "display_name": "Hân"
       },
-      "deadline": "2026-11-05",
+      "deadline": "2026-11-05T23:59",
       "deadline_text": null,
       "evidence": [
         {
@@ -157,7 +158,7 @@
         "speaker_id": "spk_01",
         "display_name": "Vy"
       },
-      "deadline": "2026-11-06",
+      "deadline": "2026-11-06T23:59",
       "deadline_text": null,
       "evidence": [
         {
@@ -182,7 +183,7 @@
         "speaker_id": "spk_04",
         "display_name": "Hân"
       },
-      "deadline": "2026-11-06",
+      "deadline": "2026-11-06T23:59",
       "deadline_text": null,
       "evidence": [
         {
