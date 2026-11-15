@@ -1,0 +1,100 @@
+// Definition of done, through the real UI: sign up + record a voice sample (fake microphone), a second person with a
+// sample, upload a meeting, speakers arrive pre-named, host reviews and confirms, each person sees their tasks and a
+// click on evidence plays the audio (audio.currentTime moves).
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+const PASSWORD = "matkhau-123";
+
+function wav(seconds: number, freq: number): Buffer {
+  const rate = 16000, n = seconds * rate, buf = Buffer.alloc(44 + n * 2);
+  buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVE", 8); buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * freq * i) / rate) * 6000), 44 + i * 2);
+  return buf;
+}
+
+async function memberWithVoice(request: APIRequestContext, base: string) {
+  const headers = { Origin: base };
+  const r = await request.post("/api/v1/auth/signup", { headers, data: { email: "vy@e2e.test", password: PASSWORD, full_name: "Thái Vy", display_name: "Vy", nicknames: ["Vy Thái"] } });
+  expect(r.status()).toBe(201);
+  const v = await request.post("/api/v1/me/voice-sample", { headers, multipart: { consent: "true", file: { name: "voice.wav", mimeType: "audio/wav", buffer: wav(22, 330) } } });
+  expect(v.status()).toBe(201);
+}
+
+async function playFirstEvidence(page: Page) {
+  await page.locator(".task-row .evidence").first().click();
+  await expect.poll(() => page.evaluate(() => (document.querySelector("[data-testid=player-audio]") as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (document.querySelector("[data-testid=player-audio]") as HTMLAudioElement).src)).toContain("/audio");
+}
+
+test("upload → name speakers → review → confirm → My tasks with evidence playback", async ({ page, browser, request, baseURL }) => {
+  await memberWithVoice(request, baseURL!);
+
+  // host signs up in the UI and records a voice sample with the (fake) microphone
+  await page.goto("/signup");
+  await page.getByLabel("Họ và tên").fill("Trần Hoàng Long");
+  await page.getByLabel("Tên hiển thị").fill("Long");
+  await page.getByLabel("Email").fill("long@e2e.test");
+  await page.getByLabel("Mật khẩu").fill(PASSWORD);
+  await page.getByRole("button", { name: /ghi mẫu giọng/ }).click();
+  await expect(page).toHaveURL(/\/signup\/voice$/);
+  await page.getByRole("button", { name: "Bắt đầu ghi" }).click();
+  await expect(page.getByText(/Đang ghi/)).toBeVisible();
+  await page.waitForTimeout(21_500);
+  await page.getByRole("button", { name: "Dừng" }).click();
+  await expect(page.getByText(/Mẫu giọng đạt/)).toBeVisible();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Lưu mẫu giọng" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  // new meeting with Vy, a 30 s recording
+  await page.goto("/meetings/new");
+  await page.getByLabel("Tên cuộc họp").fill("Kịch bản 3 (e2e)");
+  await page.getByLabel(/Tìm theo tên/).fill("vy");
+  await page.getByRole("button", { name: /vy@e2e\.test/ }).click();
+  await page.locator("input[type=file]").setInputFiles({ name: "kichban3.wav", mimeType: "audio/wav", buffer: wav(30, 200) });
+  await page.getByRole("button", { name: "Tải lên và xử lý" }).click();
+  await expect(page).toHaveURL(/\/processing$/);
+
+  // checkpoint 1: speakers pre-named from the two voice samples
+  await page.getByRole("link", { name: /Gán tên người nói/ }).click();
+  await expect(page.getByLabel("Tên của Người nói 1")).toHaveValue(/\d+/);
+  await expect(page.getByLabel("Tên của Người nói 2")).toHaveValue(/\d+/);
+  await page.getByRole("button", { name: /Xác nhận và tạo danh sách việc/ }).click();
+  await expect(page).toHaveURL(/\/meetings\/mtg_[a-z0-9]+(\?.*)?$/, { timeout: 30_000 });
+
+  // checkpoint 2: give every task an owner, approve all, confirm
+  await page.getByRole("link", { name: "Duyệt & xác nhận" }).click();
+  const rows = page.locator(".rv-row");
+  await expect(rows.first()).toBeVisible();
+  const n = await rows.count();
+  for (let i = 0; i < n; i++) {
+    const row = rows.nth(i);
+    const select = row.locator("select");
+    if ((await select.inputValue()) === "") await select.selectOption({ label: "Vy" });
+    await expect(row.locator("select.warn")).toHaveCount(0);
+    await row.getByRole("button", { name: "Duyệt", exact: true }).click();
+    await expect(row.getByRole("button", { name: "Hoàn tác" })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Xác nhận cuộc họp" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xác nhận cuộc họp" }).click();
+  await expect(page.getByText(/Cuộc họp đã được xác nhận/)).toBeVisible();
+
+  // each person sees their tasks and hears the evidence
+  await page.goto("/tasks");
+  await expect(page.locator(".task-row").first()).toBeVisible();
+  await playFirstEvidence(page);
+
+  const vy = await browser.newContext({ baseURL });
+  const vyPage = await vy.newPage();
+  await vyPage.goto("/login");
+  await vyPage.getByLabel("Email").fill("vy@e2e.test");
+  await vyPage.getByLabel("Mật khẩu").fill(PASSWORD);
+  await vyPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(vyPage).toHaveURL(/\/$/); // signed in (cookie set) before leaving the page
+  await vyPage.goto("/tasks");
+  await expect(vyPage.locator(".task-row").first()).toBeVisible();
+  await playFirstEvidence(vyPage);
+  await vy.close();
+});
