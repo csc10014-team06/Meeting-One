@@ -34,6 +34,7 @@ the old LLM test outputs (`task`, `assignee` as a string, `source_segment_ids`);
 ## Folders
 - `backend/`  API + database on localhost (upload audio, call ASR/LLM, store transcript/tasks, review/confirm endpoints)
 - `frontend/` UI: upload, transcript view with evidence + audio play, task review (Draft -> edit -> approve)
+- `ai/pipeline.py` the AI pipeline the backend imports (audio -> transcript -> summary + tasks), see `docs/ai-pipeline.md`
 - `ai/speech/` ASR + diarization experiments, benchmark and report
 - `ai/llm/` prompts, task-extraction tests, evaluation against ground truth
 - `data/samples/` agreed JSON examples; `data/scripts/` the two scripted test meetings + ground truth (xlsx); `data/audio/` private recordings (git-ignored)

@@ -1,5 +1,7 @@
 # ai/llm
 
+> The backend should not call these scripts: it imports `ai.pipeline` (see `docs/ai-pipeline.md`).
+
 Prompt, task-extraction tests and evaluation (owner: Truyền).
 
 ## Output format the LLM must produce (agreed, format_version 2.0.0)
@@ -46,8 +48,8 @@ before saving it.
 ```bash
 cd meetingone
 pip install -r ai/llm/requirements.txt
-# .env: LLM_API_KEY=<Gemini key>  LLM_MODEL=gemini-3.8-flash   (never commit .env)
-# gemini-2.5-flash is no longer available to new API users (HTTP 404); use gemini-3.8-flash
+# .env: LLM_API_KEY=<Gemini key>  LLM_MODEL=gemini-4-hydrogen   (never commit .env)
+# model: LLM_MODEL in .env (default gemini-4-hydrogen; gemini-2.5-flash returns 404 for new API users)
 python -m ai.llm.run_extract --transcript PATH/<id>.transcript.json --out ai/llm/out/run1 --meeting-date 2026-11-09
 python -m ai.llm.eval_tasks --pred ai/llm/out/run1/<id>.tasks.json --gt data/scripts/kichban3.tasks_ground_truth.tsv
 ```

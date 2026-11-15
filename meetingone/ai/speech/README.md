@@ -1,5 +1,7 @@
 # ai/speech
 
+> The backend should not call these scripts: it imports `ai.pipeline` (see `docs/ai-pipeline.md`).
+
 ASR + diarization experiments (owner: N.Nhật). This folder holds a **test harness** for the whole speech part:
 meeting audio -> who spoke when -> what they said -> who they are -> `transcript.json` in the agreed format
 (`docs/schemas/transcript.schema.json`, format_version 1.0.0; fields are not renamed).
@@ -47,7 +49,7 @@ The ECAPA model is downloaded from Hugging Face on first run into `pretrained_mo
 
 ## Run
 ```bash
-python -m ai.speech.run_test --audio data/audio/MEETING.wav --samples voice_samples --out ai/speech/out/run1 \
+python -m ai.speech.run_test --audio data/audio/MEETING.wav --out ai/speech/out/run1 [--samples voice_samples] \
     [--meeting-id meetingone_demo_004] [--meeting-date 2026-11-14] [--threshold 0.35] [--workers 4] [--price-per-min X]
 ```
 Paste commands one line at a time in zsh (comments starting with `#` are not ignored there).

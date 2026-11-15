@@ -52,3 +52,5 @@ ai/speech/pretrained_models/
 
 # ai/llm outputs contain real meeting content
 ai/llm/out*/
+ai/out*/
+*.egg-info/

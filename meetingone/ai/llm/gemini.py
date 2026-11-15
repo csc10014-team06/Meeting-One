@@ -26,7 +26,7 @@ def _log(msg: str) -> None:
     print(f"[gemini {time.strftime('%H:%M:%S')}] {msg}", file=sys.stderr, flush=True)
 
 
-def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "gemini-3.8-flash",
+def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "gemini-4-hydrogen",
                   temperature: float | None = None, retries: int = 4, timeout: int = 300,
                   thinking: str | None = None) -> tuple[dict, dict]:
     """Returns (parsed JSON answer, raw API response). Retries 429/5xx (free tier has low rate limits)."""

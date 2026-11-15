@@ -32,7 +32,7 @@ Ownership follows `CLAUDE.md`: **N.Nhật** = transcription/diarization (`ai/spe
 Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
 
 ## Status
-`status` is one of `queued → transcribing → diarizing → summarizing → done`, or `failed` (at any step).
+`status` is one of `queued → diarizing → transcribing → summarizing → done`, or `failed` (at any step). The AI pipeline diarizes **before** it transcribes (see `docs/ai-pipeline.md`).
 `summarizing` covers LLM summary + task extraction. `progress` is 0-100 overall (100 only when `done`); `stage_progress` is 0-100 inside the stage or `null`.
 When `failed`, `error` holds an error body (`asr_failed`, `diarization_failed`, `llm_failed`, ...). Poll every 2-3 s.
 Transcript is available from `summarizing`; summary and tasks only when `done`; before that: `409 not_ready`.
