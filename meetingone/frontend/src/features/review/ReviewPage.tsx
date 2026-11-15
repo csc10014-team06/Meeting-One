@@ -5,12 +5,12 @@ import { useMeeting, useTranscript } from "@/api/meetings";
 import { confirmBlockers, localBlockers, useConfirmMeeting, useTasks, useUpdateTask, type TaskPatch } from "@/api/tasks";
 import type { Meeting, Task } from "@/api/types";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Spinner, useToast } from "@/ui";
+import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/strings.vi";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
 import { reviewTone } from "@/features/meetings/TaskCard";
-import { AddTaskDialog, TaskEditDialog } from "./TaskDialogs";
+import { AddTaskDialog, TaskEditDialog, participantOptions } from "./TaskDialogs";
 
 function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speakerName: (s?: string | null) => string | null; onEdit: () => void }) {
   const update = useUpdateTask(m.meeting_id);
@@ -30,16 +30,15 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
           {task.confidence != null && <span className="hint">{t.tasks.confidence(Math.round(task.confidence * 100))}</span>}
         </div>
       </div>
-      <select
+      <Select
         aria-label={`${t.review.assignee}: ${task.title}`}
         className={!task.assignee.user_id && !rejected ? "warn" : ""}
-        value={task.assignee.user_id ?? ""}
+        value={task.assignee.user_id ? String(task.assignee.user_id) : ""}
         disabled={update.isPending}
-        onChange={(e) => patch({ assignee: e.target.value ? { user_id: Number(e.target.value) } : null })}
-      >
-        <option value="">{task.assignee.display_name && !task.assignee.user_id ? `${task.assignee.display_name} (?)` : t.common.unassigned}</option>
-        {m.participants.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-      </select>
+        onChange={(v) => patch({ assignee: v ? { user_id: Number(v) } : null })}
+        emptyLabel={task.assignee.display_name && !task.assignee.user_id ? `${task.assignee.display_name} (?)` : t.common.unassigned}
+        options={participantOptions(m)}
+      />
       <input
         type="datetime-local"
         aria-label={`${t.review.deadline}: ${task.title}`}

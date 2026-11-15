@@ -130,6 +130,8 @@ export const t = {
     uploading: (p: number) => `Đang tải lên ${p}%`,
     needFile: "Chọn file ghi âm trước.",
     remove: "Bỏ file",
+    errDate: "Chọn ngày họp.",
+    errTitle: "Tên cuộc họp tối đa 200 ký tự.",
   },
   processing: {
     title: "Đang xử lý cuộc họp",
@@ -209,6 +211,9 @@ export const t = {
     readOnly: "Cuộc họp đã xác nhận: chỉ xem.",
     saved: "Đã lưu",
     hint: "AI không chắc người phụ trách: chọn người trước khi duyệt.",
+    errTitle: "Nhập nội dung việc (tối đa 300 ký tự).",
+    errDeadline: "Hạn chót phải có ngày và giờ.",
+    errEvidence: "Chọn ít nhất một câu bằng chứng (tối đa 5).",
   },
   myTasks: {
     title: "Việc của tôi",

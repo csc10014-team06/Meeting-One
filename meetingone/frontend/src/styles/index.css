@@ -39,4 +39,27 @@
     .big-play { width: 38px; height: 38px; }
   }
   .select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; }
+
+  /* Radix Select (ui/Select.tsx): the trigger takes the prototype's select classes (.select, .mini-select,
+     .rv-row / .voice-pick context, .warn, .unset); these rules add what a native <select> drew by itself. */
+  .sel { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; min-width: 0; }
+  .sel:disabled { cursor: default; opacity: .6; }
+  .sel:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+  .sel .sel-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sel .sel-chev { display: grid; color: var(--ink-400); flex-shrink: 0; }
+  .sel[data-placeholder] { color: var(--ink-400); font-weight: 400; }
+  .voice-pick .sel { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; }
+  .voice-pick .sel.unset { border-style: dashed; border-color: var(--warning-line); color: var(--ink-400); font-weight: 400; }
+  .rv-row .sel { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; font-size: 13px; width: 100%; }
+  .rv-row .sel.warn { border: 1.5px solid #e39a3b; background: #fff8ec; color: var(--warning); }
+  .sel-content { z-index: 95; min-width: var(--radix-select-trigger-width); max-height: min(320px, var(--radix-select-content-available-height));
+    background: #fff; border: 1px solid var(--border-default); border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,24,.14); overflow: hidden; }
+  .sel-viewport { padding: 4px; }
+  .sel-item { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px;
+    border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--ink-900); cursor: pointer; outline: none; user-select: none; }
+  .sel-item[data-highlighted] { background: var(--bg-sunken); }
+  .sel-item[data-state="checked"] { font-weight: 700; }
+  .sel-item[data-disabled] { color: var(--ink-400); cursor: default; }
+  .sel-check { display: grid; color: var(--success); }
+  .sel-scroll { display: grid; place-items: center; height: 24px; color: var(--ink-400); cursor: default; }
 }

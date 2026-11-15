@@ -88,7 +88,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const onKey = (e: KeyboardEvent) => {
       const tg = e.target as HTMLElement;
       if (e.code !== "Space" || !stateRef.current.meetingId) return;
-      if (tg.closest("input, textarea, select, button, [contenteditable=true], [role=dialog]")) return;
+      if (tg.closest("input, textarea, select, button, [contenteditable=true], [role=dialog], [role=listbox]")) return;
       e.preventDefault();
       toggle();
     };
