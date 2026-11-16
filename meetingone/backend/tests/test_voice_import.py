@@ -92,3 +92,16 @@ def test_rematch_after_import(app, client, settings, tmp_path):
     client.post(f"{A}/meetings/{mid}/speakers/confirm")
     app.state.jobs.wait_idle()
     assert client.post(f"{A}/meetings/{mid}/speakers/rematch").status_code == 409  # only at checkpoint 1
+
+
+def test_team_handles(client, settings, tmp_path):
+    """Files named with the team handles (nhat_npm = N.Nhật, nhat_dm = M.Nhật) go to the right person."""
+    signup(client, "nnhat@x.vn", "N.Nhật")
+    signup(new_client(client.app), "mnhat@x.vn", "M.Nhật")
+    src = tmp_path / "voices"
+    src.mkdir()
+    write(src, "nhat_npm.wav", 21)
+    write(src, "nhat_dm.wav", 21)
+    p = import_folder(settings, src)
+    assert {r.file.name: (r.who, r.status) for r in p.rows} == {
+        "nhat_npm.wav": ("N.Nhật", "imported"), "nhat_dm.wav": ("M.Nhật", "imported")}
