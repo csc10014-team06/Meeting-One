@@ -4,7 +4,8 @@ again in the browser. Voice samples are biometric data: keep the folder outside 
     python -m backend.import_voices data/audio/voices            (from meetingone/, uses DATA_DIR from .env)
     python -m backend.import_voices data/audio/voices --dry-run  (only print who each file belongs to)
 
-File names: <person>[_NN].<ext>, e.g. long_01.mp3, nnhat_01.mp3, mnhat_02.wav, truyen.m4a. <person> is compared,
+File names: <person>[_NN].<ext>, e.g. long_01.mp3, nnhat_01.mp3, mnhat_02.wav, truyen.m4a, or the team handle
+(long_th.wav, nhat_npm.wav, nhat_dm.wav, truyen_lp.wav, han_htg.wav, dieu_sp.wav, vy_th.wav). <person> is compared,
 ignoring case, accents and punctuation, with each account's display name, nicknames and e-mail name. A name that fits
 no account, or more than one (a bare "nhat"), is skipped and reported: nothing is guessed (P02).
 All clips of one person are joined into that person's ONE active voice sample (the old one is replaced); together they
@@ -25,6 +26,11 @@ from .db.session import Database, upgrade
 from .services import storage
 from .settings import Settings
 
+# Team handles used in file names (CLAUDE.md "Roles"): handle -> e-mail name of the account. A bare "nhat" stays
+# ambiguous; "nhat_npm" / "nhat_dm" are not.
+TEAM_HANDLES = {"long_th": "long", "nhat_npm": "nnhat", "nhat_dm": "mnhat", "truyen_lp": "truyen", "han_htg": "han",
+                "dieu_sp": "dieu", "vy_th": "vy"}
+
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".webm", ".ogg", ".flac", ".mp4"}
 MIN_CLIP_MS = 2_000
 
@@ -36,6 +42,10 @@ def key(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s)
 
 
+def _handle_keys() -> dict[str, str]:
+    return {key(h): key(local) for h, local in TEAM_HANDLES.items()}
+
+
 def person_key(stem: str) -> str:
     """'nnhat_01' -> 'nnhat', 'Long-2' -> 'long', 'Diệu' -> 'dieu'."""
     return re.sub(r"\d+$", "", key(re.sub(r"[\s_-]*\d+$", "", stem)))
@@ -45,6 +55,9 @@ def user_keys(u: m.User) -> set[str]:
     keys = {key(u.display_name), key(u.email.split("@")[0]), key(u.full_name)}
     keys |= {key(n.nickname) for n in u.nicknames}
     return {k for k in keys if k}
+
+
+HANDLE_KEYS = _handle_keys()
 
 
 @dataclass
@@ -72,6 +85,7 @@ def plan(folder: Path, users: list[m.User]) -> Plan:
         r = Row(f)
         out.rows.append(r)
         pk = person_key(f.stem)
+        pk = HANDLE_KEYS.get(pk, pk)
         hits = {u.user_id: u for u in index.get(pk, [])}
         if not hits:
             near = sorted({u.display_name for k, us in index.items() if pk and pk in k for u in us})
