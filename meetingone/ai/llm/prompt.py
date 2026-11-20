@@ -13,7 +13,22 @@ ROSTER = {
     "Diệu": [],
     "Vy": [],
 }
-_WEEKDAYS = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
+
+
+def roster(participants: list[dict] | None = None) -> dict[str, list[str]]:
+    """display_name -> aliases. participants (from the backend: [{display_name, aliases, sample_paths}]) replace the
+    hard-coded team; None keeps ROSTER (CLI, tests)."""
+    if participants is None:
+        return ROSTER
+    out: dict[str, list[str]] = {}
+    for p in participants:
+        name = (p.get("display_name") or "").strip()
+        if name:
+            out[name] = [a.strip() for a in (p.get("aliases") or []) if a and a.strip() and a.strip() != name]
+    return out
+
+
+_WEEKDAYS =["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
 
 SYSTEM = """You extract the meeting minutes and the task list from a Vietnamese team meeting transcript.
 The output is only a DRAFT: a human reviews and approves every task. Be precise, never invent.
@@ -24,8 +39,9 @@ TASKS. A task is work that a person agreed to do or was given and accepted. Rule
 2. If the owner, scope or deadline changes later in the meeting, use the FINAL decision (one task, not two).
    A recap at the end ("đọc lại công việc") confirms tasks; do not create duplicates from it.
 3. assignee_name: exactly one name from the TEAM list, or null if unclear. "t/tui/tao/mình" = the speaker of that
-   segment; "m/mày/bạn" = the person being addressed. Two people are called Nhật: "Nhật Nguyễn" = N.Nhật,
-   "Nhật Đặng" = M.Nhật. If "Nhật" alone is ambiguous, use null. Never guess.
+   segment; "m/mày/bạn" = the person being addressed. Use the "also called" names of the TEAM list. If a name
+   could mean more than one TEAM member (e.g. two people called Nhật: "Nhật Nguyễn" = N.Nhật, "Nhật Đặng" =
+   M.Nhật, "Nhật" alone is ambiguous), use null. Never guess.
 4. Deadline: deadline_date = YYYY-MM-DD, resolved from the meeting date (e.g. "ngày 10 tháng 11", "thứ Năm",
    "hôm nay", "mai"). deadline_time = HH:MM in 24 h ONLY if a time of day was said ("9 giờ tối" = 21:00,
    "6 giờ chiều" = 18:00, "4 giờ chiều" = 16:00, "10 giờ sáng" = 10:00, "trưa" = 12:00); otherwise null.
@@ -76,11 +92,13 @@ def _mmss(ms: int) -> str:
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def build_user_prompt(transcript: dict, meeting_date: str | None = None) -> str:
+def build_user_prompt(transcript: dict, meeting_date: str | None = None,
+                      participants: list[dict] | None = None) -> str:
     date = meeting_date or transcript["meeting_date"]
     wd = _WEEKDAYS[datetime.date.fromisoformat(date).weekday()]
     names = {s["speaker_id"]: s["display_name"] for s in transcript["speakers"]}
-    team = "\n".join(f"- {n}" + (f" (also called: {', '.join(a)})" if a else "") for n, a in ROSTER.items())
+    team = "\n".join(f"- {n}" + (f" (also called: {', '.join(a)})" if a else "")
+                     for n, a in roster(participants).items())
     spk = "\n".join(f"- {sid}: {n or 'unknown speaker'}" for sid, n in names.items())
     lines = "\n".join(f"{s['segment_id']} | {_mmss(s['start_ms'])} | {names.get(s['speaker_id']) or s['speaker_id']}: {s['text']}"
                       for s in transcript["segments"])

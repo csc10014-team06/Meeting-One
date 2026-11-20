@@ -17,14 +17,17 @@ dependencies = [
 [project.optional-dependencies]
 # naming speakers from voice samples (test feature, out of MVP scope): large downloads
 voice = ["torch>=2.1", "torchaudio>=2.1", "speechbrain>=1.0"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27", "pyyaml>=6"]
+# FastAPI backend (technical plan 15/11); imageio-ffmpeg ships an ffmpeg binary when none is installed
+backend = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "sqlalchemy>=2.0", "alembic>=1.13", "argon2-cffi>=23.1",
+           "python-multipart>=0.0.9", "imageio-ffmpeg>=0.5"]
 
 [project.scripts]
 meetingone-ai = "ai.pipeline:_cli"
 
 [tool.setuptools.packages.find]
-include = ["ai*"]
-exclude = ["ai.*.tests", "ai.tests"]
+include = ["ai*", "backend*"]
+exclude = ["ai.*.tests", "ai.tests", "backend.tests", "backend.*.tests"]
 
 [tool.pytest.ini_options]
-testpaths = ["ai"]
+testpaths = ["ai", "backend"]

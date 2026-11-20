@@ -1,4 +1,4 @@
-# MeetingOne API contract (draft v0.1)
+# MeetingOne API contract (v0.2)
 
 Machine-readable version: [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1). Base URL: `http://localhost:8000/api/v1` (localhost MVP).
 
@@ -26,6 +26,41 @@ AI only creates **drafts**; `confidence` is display-only. Segment IDs (`seg_0001
 
 Ownership follows `CLAUDE.md`: **N.Nhật** = transcription/diarization (`ai/speech`); **Truyền** = speaker identification + LLM summary/tasks (`ai/llm`);
 **M.Nhật** = HTTP API, database, timestamp merge. Long supports the backend.
+
+## v0.2 additions (technical plan 15/11, D11)
+
+Every endpoint except `GET /health`, `POST /auth/signup` and `POST /auth/login` needs the session cookie
+`mo_session` (HttpOnly, SameSite=Lax, 14 days). Without it: `401 unauthenticated`. A meeting you do not take part in
+answers `404`; host-only actions answer `403 forbidden` to participants. New error codes: `unauthenticated` (401),
+`forbidden` (403), `conflict` (409), `rate_limited` (429).
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/auth/signup` | `{email, password, full_name, display_name, nicknames[]}`; creates the user and signs in (`201`) |
+| POST | `/auth/login` | `{email, password}`; same `401` for unknown email and wrong password; `429` after 5 failures in 10 min |
+| POST | `/auth/logout` | Deletes the session (`204`) |
+| GET, PATCH | `/me` | Profile; PATCH edits `full_name`, `display_name`, `nicknames`, `new_password` (+ `current_password`) |
+| GET | `/users?q=` | Participant picker: `user_id`, `display_name`, `full_name`, `has_voice_sample` |
+| POST, GET, DELETE | `/me/voice-sample` | Multipart `file` + `consent=true`; 16 kHz mono WAV; `422` if shorter than 20 s |
+| GET | `/me/voice-sample/audio` | Listen back to my own sample |
+| GET | `/me/tasks?status=` | My approved tasks of confirmed meetings, sorted by deadline |
+| PATCH | `/me/tasks/{meeting_id}/{task_id}` | `{work_status: todo|in_progress|done}`, assignee only |
+| DELETE | `/meetings/{id}` | Host only; removes rows and files |
+| POST | `/meetings/{id}/retry` | Re-queue a failed meeting (`reuse_raw`) |
+| GET | `/meetings/{id}/audio` | Playback file (AAC m4a) with HTTP Range (`206`, `Content-Range`) |
+| POST | `/meetings/{id}/speakers/confirm` | Checkpoint 1; starts summary + task extraction |
+| PATCH | `/meetings/{id}/segments/{segment_id}` | Edit text only; `409` when a task quote would stop matching |
+| POST | `/meetings/{id}/tasks` | Manual task, at least one evidence segment (rule 5) |
+| POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee user |
+
+Changes: `POST /meetings` takes `participant_ids` (comma-separated, caller = host); `GET /meetings` lists only my
+meetings; status gains `awaiting_speakers` (between `transcribing` and `summarizing`, `review_state = naming_speakers`);
+`PUT /speakers/{speaker_id}` takes `{user_id}` or `{display_name}`; tasks gain `assignee.user_id`, `source`,
+`work_status`, and each evidence item gains `start_ms`, `end_ms`, `speaker_id`, `text`.
+
+Lifecycle: `queued -> diarizing -> transcribing -> awaiting_speakers` (host names speakers) `-> summarizing -> done`
+(`review_state = in_review`, host approves/rejects/edits) `-> confirm` (`review_state = confirmed`, read-only, approved
+tasks appear in "My tasks"). `failed` at any processing step, with Retry.
 
 ## Upload
 `POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`).

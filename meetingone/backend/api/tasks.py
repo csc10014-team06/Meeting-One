@@ -1,0 +1,271 @@
+"""Host review (checkpoint 2): list / edit / approve / reject / add tasks, edit segment text, summary, confirm,
+delete the meeting. AI tasks start as draft (rule 1); confidence is never used for a decision (rule 2)."""
+from __future__ import annotations
+
+import re
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import models as m
+from ..db import repo
+from ..services import storage
+from ..services.notify import notify
+from . import serialize
+from .deps import MeetingAccess, access, db
+from .errors import ApiError, conflict, invalid, not_found
+
+router = APIRouter(tags=["Tasks"])
+DEADLINE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$")
+REVIEW = ("draft", "approved", "rejected")
+
+
+def _need_tasks(mt: m.Meeting) -> None:
+    if mt.status != "done":
+        raise ApiError(409, "not_ready", "summary and tasks are not ready yet", {"status": mt.status})
+
+
+def _segs(s: Session, meeting_id: str) -> dict[str, m.Segment]:
+    return {g.segment_id: g for g in repo.segments(s, meeting_id)}
+
+
+def _tasks(s: Session, meeting_id: str) -> list[m.Task]:
+    return list(s.execute(select(m.Task).where(m.Task.meeting_id == meeting_id).order_by(m.Task.task_id)).scalars())
+
+
+def _task(s: Session, meeting_id: str, task_id: str) -> m.Task:
+    t = s.get(m.Task, (meeting_id, task_id))
+    if t is None:
+        raise not_found("task")
+    return t
+
+
+def _check_deadline(v: str | None) -> str | None:
+    if v is not None and not DEADLINE.match(v):
+        raise ValueError("deadline must be local YYYY-MM-DDTHH:MM (23:59 when only the day is known)")
+    return v
+
+
+def _assign(s: Session, mt: m.Meeting, t: m.Task, user_id: int | None) -> None:
+    if user_id is None:
+        t.assignee_user_id = t.assignee_display_name = t.assignee_speaker_id = None
+        return
+    if not repo.is_participant(mt, user_id):
+        raise invalid("the assignee must be a participant of the meeting", {"field": "assignee"})
+    u = s.get(m.User, user_id)
+    t.assignee_user_id, t.assignee_display_name = u.user_id, u.display_name
+    spk = [sp.speaker_id for sp in repo.speakers(s, mt.meeting_id) if sp.user_id == user_id]
+    t.assignee_speaker_id = spk[0] if len(spk) == 1 else None  # speaker_id only when that person speaks
+
+
+@router.get("/meetings/{meeting_id}/summary", tags=["Summary"])
+def get_summary(a: MeetingAccess = Depends(access)):
+    _need_tasks(a.meeting)
+    return {"meeting_id": a.meeting.meeting_id, "summary": a.meeting.summary}
+
+
+@router.get("/meetings/{meeting_id}/tasks")
+def list_tasks(status: str | None = None, assignee_speaker_id: str | None = None,
+               a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    mt = a.meeting
+    _need_tasks(mt)
+    if status and status not in REVIEW:
+        raise invalid("unknown status", {"allowed": list(REVIEW)})
+    segs = _segs(s, mt.meeting_id)
+    items = [serialize.task(t, segs) for t in _tasks(s, mt.meeting_id)
+             if (not status or t.review_status == status)
+             and (not assignee_speaker_id or t.assignee_speaker_id == assignee_speaker_id)]
+    return {"format_version": "2.0.0", "meeting_id": mt.meeting_id, "timezone": mt.timezone, "source": "transcript",
+            "summary": mt.summary, "tasks": items}
+
+
+@router.get("/meetings/{meeting_id}/tasks/{task_id}")
+def get_task(task_id: str, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    _need_tasks(a.meeting)
+    return serialize.task(_task(s, a.meeting.meeting_id, task_id), _segs(s, a.meeting.meeting_id))
+
+
+class AssigneeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: int | None = None
+
+
+class TaskUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    assignee: AssigneeIn | None = None
+    deadline: str | None = None
+    deadline_text: str | None = Field(default=None, max_length=300)
+    status: str | None = None
+
+    @field_validator("deadline")
+    @classmethod
+    def _deadline(cls, v: str | None) -> str | None:
+        return _check_deadline(v)
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, v):
+        if v is not None and v not in REVIEW:
+            raise ValueError("status must be draft, approved or rejected")
+        return v
+
+
+@router.patch("/meetings/{meeting_id}/tasks/{task_id}")
+def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    a.require_editable()
+    mt = a.meeting
+    _need_tasks(mt)
+    t = _task(s, mt.meeting_id, task_id)
+    fields = body.model_fields_set
+    if not fields:
+        raise invalid("nothing to change")
+    if "title" in fields:
+        if not body.title:
+            raise invalid("title cannot be empty", {"field": "title"})
+        t.title = body.title
+    if "assignee" in fields:
+        _assign(s, mt, t, body.assignee.user_id if body.assignee else None)
+    if "deadline" in fields:
+        t.deadline = body.deadline
+    if "deadline_text" in fields:
+        t.deadline_text = body.deadline_text or None
+    if "status" in fields and body.status:
+        t.review_status = body.status
+        t.reviewed_at = None if body.status == "draft" else m.now_iso()
+        t.reviewed_by_user_id = None if body.status == "draft" else a.user.user_id
+        t.reviewed_by = None if body.status == "draft" else a.user.display_name
+    t.updated_at = m.now_iso()
+    s.flush()
+    return serialize.task(t, _segs(s, mt.meeting_id))
+
+
+class EvidenceIn(BaseModel):
+    segment_id: str
+    quote: str | None = None
+
+
+class TaskCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=300)
+    assignee_user_id: int | None = None
+    deadline: str | None = None
+    deadline_text: str | None = Field(default=None, max_length=300)
+    evidence: list[EvidenceIn] = Field(min_length=1, max_length=5)
+
+    @field_validator("deadline")
+    @classmethod
+    def _deadline(cls, v: str | None) -> str | None:
+        return _check_deadline(v)
+
+
+@router.post("/meetings/{meeting_id}/tasks", status_code=201)
+def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """A task the AI missed. Evidence is mandatory (rule 5): each quote must be an exact part of its segment."""
+    a.require_editable()
+    mt = a.meeting
+    _need_tasks(mt)
+    segs = _segs(s, mt.meeting_id)
+    evidence = []
+    for i, e in enumerate(body.evidence, 1):
+        g = segs.get(e.segment_id)
+        if g is None:
+            raise invalid(f"unknown segment {e.segment_id}", {"field": "evidence"})
+        quote = (e.quote or "").strip() or g.text
+        if quote not in g.text:
+            raise invalid("the quote must be copied exactly from the segment", {"field": "evidence", "segment_id": g.segment_id})
+        evidence.append(m.Evidence(meeting_id=mt.meeting_id, position=i, segment_id=g.segment_id, quote=quote))
+    nums = [int(x.task_id.split("_")[1]) for x in _tasks(s, mt.meeting_id) if re.fullmatch(r"task_\d+", x.task_id)]
+    task_id = f"task_{max(nums, default=0) + 1:04d}"
+    for e in evidence:
+        e.task_id = task_id
+    now = m.now_iso()
+    t = m.Task(meeting_id=mt.meeting_id, task_id=task_id, title=body.title, deadline=body.deadline,
+               deadline_text=body.deadline_text, confidence=None, source="manual", review_status="approved",
+               reviewed_at=now, reviewed_by_user_id=a.user.user_id, reviewed_by=a.user.display_name)
+    _assign(s, mt, t, body.assignee_user_id)
+    t.evidence = evidence
+    s.add(t)
+    s.flush()
+    return serialize.task(t, segs)
+
+
+class SegmentUpdate(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+
+
+@router.patch("/meetings/{meeting_id}/segments/{segment_id}", tags=["Transcript"])
+def update_segment(segment_id: str, body: SegmentUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """Text only; segment_id never changes (rule 4). Refused when an evidence quote would stop matching."""
+    a.require_editable()
+    mt = a.meeting
+    g = s.get(m.Segment, (mt.meeting_id, segment_id))
+    if g is None:
+        raise not_found("segment")
+    text = " ".join(body.text.split())
+    broken = sorted({e.task_id for e in s.execute(select(m.Evidence).where(
+        m.Evidence.meeting_id == mt.meeting_id, m.Evidence.segment_id == segment_id)).scalars() if e.quote not in text})
+    if broken:
+        raise conflict("the new text no longer contains the quote used as evidence", {"task_ids": broken})
+    g.text = text
+    s.flush()
+    s.refresh(g)
+    return serialize.segment(g)
+
+
+class ConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # v2 review screen (D13): the host keeps or removes each task, then confirming approves every kept draft.
+    # Without it, confirm still refuses while drafts are left (each task approved one by one).
+    approve_drafts: bool = False
+
+
+@router.post("/meetings/{meeting_id}/confirm")
+def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """Checkpoint 2: the host alone confirms. Blocked while a kept task has no assignee, and, unless approve_drafts,
+    while tasks are still draft. Confirming is the host's approval: AI tasks never skip a person (rule 1)."""
+    a.require_host()
+    mt = a.meeting
+    if mt.review_state == "confirmed":
+        raise conflict("the meeting is already confirmed")
+    _need_tasks(mt)
+    tasks = _tasks(s, mt.meeting_id)
+    approve = bool(body and body.approve_drafts)
+    drafts = [] if approve else [t.task_id for t in tasks if t.review_status == "draft"]
+    unassigned = [t.task_id for t in tasks if t.review_status != "rejected" and t.assignee_user_id is None]
+    if drafts or unassigned:
+        raise conflict("review every task and give each kept task an assignee before confirming",
+                       {"draft_task_ids": drafts, "unassigned_task_ids": unassigned})
+    now = m.now_iso()
+    for t in tasks:
+        if t.review_status == "draft":  # only reached with approve_drafts
+            t.review_status, t.reviewed_at = "approved", now
+            t.reviewed_by_user_id, t.reviewed_by = a.user.user_id, a.user.display_name
+        if t.review_status == "approved":
+            t.work_status, t.work_updated_at = "todo", now
+    mt.review_state, mt.confirmed_at = "confirmed", now
+    per_person: dict[int, int] = {}
+    for t in tasks:
+        if t.review_status == "approved" and t.assignee_user_id:
+            per_person[t.assignee_user_id] = per_person.get(t.assignee_user_id, 0) + 1
+    for uid, n in per_person.items():
+        notify(s, uid, "tasks_assigned", {"meeting_title": mt.title or mt.meeting_date, "count": n,
+                                          "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
+    s.flush()
+    return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+@router.delete("/meetings/{meeting_id}", status_code=204, tags=["Meetings"])
+def delete_meeting(request: Request, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    a.require_host()
+    mt = a.meeting
+    if mt.status in ("queued", "diarizing", "transcribing", "summarizing"):
+        raise conflict("wait until processing has finished or failed", {"status": mt.status})
+    folder = storage.meeting_dir(request.app.state.settings.data_dir, mt.meeting_id)
+    s.delete(mt)
+    s.commit()
+    storage.remove_tree(folder)
+    return Response(status_code=204)

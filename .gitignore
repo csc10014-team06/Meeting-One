@@ -1,0 +1,8 @@
+# Claude Code: the shared setup (.claude/ and CLAUDE.local.md) is committed.
+# Only machine-local or generated files stay ignored.
+.claude/settings.local.json
+.claude/handoff/
+.claude/**/__pycache__/
+CLAUDE.local.md.bak
+.mcp.json
+.worktrees/

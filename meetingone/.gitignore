@@ -15,6 +15,9 @@ data/audio/*
 *.flac
 *.ogg
 
+# backend data dir: database, meeting audio, voice samples (D06, D11)
+var/
+
 # databases and uploads
 *.sqlite
 *.sqlite3
@@ -47,6 +50,7 @@ voice_samples/
 samples_private/
 ai/speech/out*/
 ai/speech/pretrained_models/
+pretrained_models/
 **/*.raw.chunk*.json
 **/*.16k.wav
 
