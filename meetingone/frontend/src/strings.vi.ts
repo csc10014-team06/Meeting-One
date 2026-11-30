@@ -158,7 +158,7 @@ export const t = {
     hostOnly: "Chỉ chủ trì gán tên người nói.",
   },
   meeting: {
-    tabs: { summary: "Biên bản", tasks: "Danh sách việc", transcript: "Bản ghi" },
+    tabs: { summary: "Biên bản", tasks: "Danh sách việc", transcript: "Bản ghi", ask: "Hỏi đáp" },
     review: "Duyệt & xác nhận",
     confirmedBanner: "Cuộc họp đã được xác nhận. Việc đã duyệt nằm trong “Việc của tôi” của từng người.",
     inReviewBanner: "Bản nháp do AI tạo. Chủ trì đang duyệt; danh sách có thể còn thay đổi.",
@@ -241,5 +241,16 @@ export const t = {
     now: "Đang phát",
     play: "Phát",
     pause: "Tạm dừng",
+  },
+  // OWNER: the Search member. Add Search strings only inside this block.
+  search: {
+    placeholder: "Tìm trong mọi cuộc họp…",
+    title: "Kết quả tìm kiếm",
+    comingSoon: "Tính năng tìm kiếm đang được xây dựng.",
+  },
+  // OWNER: the Ask member. Add Ask strings only inside this block.
+  ask: {
+    title: "Hỏi đáp về cuộc họp",
+    comingSoon: "Tính năng hỏi đáp đang được xây dựng.",
   },
 };

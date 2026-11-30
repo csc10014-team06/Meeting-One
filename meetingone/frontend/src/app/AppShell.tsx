@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useLogout } from "@/api/auth";
+import { SearchBox } from "@/features/search/SearchBox";
 import { Avatar, Icon, Logo } from "@/ui";
 import { t } from "@/strings.vi";
 import { useUser } from "./AuthProvider";
@@ -23,6 +24,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
           <Logo size={32} />
           <span className="brand-name">{t.app}</span>
         </Link>
+        <SearchBox />
         <nav className="nav">
           {NAV.map(([to, icon, label]) => (
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>

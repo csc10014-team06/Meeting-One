@@ -3,6 +3,9 @@ import { http, HttpResponse, delay } from "msw";
 import transcript001 from "../../../data/samples/meetingone_demo_001.transcript.json";
 import tasks001 from "../../../data/samples/meetingone_demo_001.tasks.json";
 import type { Meeting, Task, Transcript, User } from "@/api/types";
+// v0.3 contract: each feature owns its own mock file; this file only spreads them in.
+import { askHandlers } from "./ask";
+import { searchHandlers } from "./search";
 
 const A = "/api/v1";
 const now = () => new Date().toISOString();
@@ -95,4 +98,6 @@ export const handlers = [
   }),
   http.get(`${A}/me/tasks`, () => HttpResponse.json({ items: tasks.filter((t) => t.assignee.user_id === me?.user_id && t.status === "approved").map((t) => ({ ...t, work_status: t.work_status ?? "todo", meeting: { meeting_id: tr.meeting_id, title: meeting().title, meeting_date: tr.meeting_date } })) })),
   http.get(`${A}/me/voice-sample`, () => (me?.has_voice_sample ? HttpResponse.json({ sample_id: 1, duration_ms: 31000, consent_at: now(), created_at: now() }) : err(404, "not_found", "no voice sample"))),
+  ...searchHandlers,
+  ...askHandlers,
 ];

@@ -1,0 +1,15 @@
+// OWNER: the Search member. GET /search (docs/openapi.yaml, SearchPage). Change the shape only through a contract PR.
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./client";
+import type { SearchPage } from "./types";
+
+export const searchKey = (q: string, offset: number) => ["search", q, offset] as const;
+
+export function useSearch(q: string, offset = 0, limit = 20) {
+  const query = q.trim();
+  return useQuery({
+    queryKey: searchKey(query, offset),
+    queryFn: () => api<SearchPage>("/search", { query: { q: query, limit, offset } }),
+    enabled: query.length >= 2,
+  });
+}

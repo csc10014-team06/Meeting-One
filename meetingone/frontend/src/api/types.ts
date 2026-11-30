@@ -20,6 +20,13 @@ export type TaskReviewStatus = S["TaskReviewStatus"];
 export type WorkStatus = S["WorkStatus"];
 export type ErrorBody = S["ErrorBody"];
 export type Page<T> = { items: T[]; total: number; limit: number; offset: number };
+// v0.3 contract: Search (GET /search) and Ask (POST /meetings/{id}/ask)
+export type SnippetPart = S["SnippetPart"];
+export type SearchHit = S["SearchHit"];
+export type SearchPage = S["SearchPage"];
+export type AskRequest = S["AskRequest"];
+export type AskAnswer = S["AskAnswer"];
+export type Citation = S["Citation"];
 
 // transcript.schema.json (format 1.0.0), bundled into the generated file
 export type Transcript = S["transcript.schema"];
