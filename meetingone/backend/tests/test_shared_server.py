@@ -258,6 +258,38 @@ def test_parallel_uploads_cannot_pass_the_quota_together(make):
     assert len(_folders(app)) == 2
 
 
+def test_upload_finishing_does_not_count_twice(make, monkeypatch):
+    """Regression: between committing the meeting row and releasing its reservation, a second upload saw the same
+    meeting twice (database + reservation) and got a false 429 (flaky CI on the parallel test above)."""
+    import threading
+    import time
+
+    from backend.api import meetings as meetings_api
+    app, c = make(quota_meetings_per_day=2)
+    signup(c(), "a@b.vn", "An")
+    cookie = c().post(f"{A}/auth/login", json={"email": "a@b.vn", "password": PASSWORD}).cookies
+    real, first = meetings_api.serialize.meeting, threading.Event()
+
+    def slow(*a, **k):  # the first upload's row is committed, its response is still being built
+        if not first.is_set():
+            first.set()
+            time.sleep(0.5)
+        return real(*a, **k)
+    monkeypatch.setattr(meetings_api.serialize, "meeting", slow)
+    codes = []
+
+    def one():
+        cl = c()
+        cl.cookies.update(cookie)
+        codes.append(upload(cl, seconds=3).status_code)
+    t = threading.Thread(target=one)
+    t.start()
+    assert first.wait(10)
+    one()
+    t.join()
+    assert sorted(codes) == [202, 202]
+
+
 def test_signup_attempts_on_taken_emails_count(make):
     _, c = make(signup_per_ip_per_hour=3)
     signup(c("1.1.1.1"), "a@b.vn", "An")

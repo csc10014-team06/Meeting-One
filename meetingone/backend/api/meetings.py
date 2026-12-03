@@ -58,7 +58,8 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
     ids = [i for i in _ids(participant_ids) if i != user.user_id]
     if project is not None and participant_ids is None:  # default: everyone in the project
         ids = [x.user_id for x in project.members if x.user_id != user.user_id]
-    hidden = set(directory.hidden(s, request.app.state.introductions, user.user_id, ids))         if cfg.private_directory else set()
+    hidden = set(directory.hidden(s, request.app.state.introductions, user.user_id, ids)) \
+        if cfg.private_directory else set()
     members = list(s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars()) if ids else []
     members = [u for u in members if u.user_id not in hidden]  # hidden people answer like unknown ones
     if len(members) != len(ids):
@@ -91,7 +92,9 @@ def _store(request: Request, s: Session, cfg: Settings, book, token: str, user: 
     mt.participants = [m.Participant(user_id=user.user_id, role="host")] + \
                       [m.Participant(user_id=u.user_id, role="member") for u in members]
     s.add(mt)
-    s.commit()  # the worker thread must see the row
+    with book.lock:  # commit + release together: in between, quota checks would count this meeting twice
+        s.commit()  # the worker thread must see the row
+        book.release(token)
     jobs(request).submit(meeting_id, "speech")
     s.refresh(mt)
     return serialize.meeting(mt, user)
