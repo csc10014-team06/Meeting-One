@@ -47,11 +47,11 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   );
 }
 
-export function AuthTabs({ mode }: { mode: "signin" | "signup" }) {
+export function AuthTabs({ mode, signupOpen = true }: { mode: "signin" | "signup"; signupOpen?: boolean }) {
   return (
     <nav className="segmented" aria-label={t.a11y.account}>
       <Link to="/login" aria-current={mode === "signin" ? "page" : undefined}>{t.auth.signIn}</Link>
-      <Link to="/signup" aria-current={mode === "signup" ? "page" : undefined}>{t.auth.signUp}</Link>
+      {signupOpen && <Link to="/signup" aria-current={mode === "signup" ? "page" : undefined}>{t.auth.signUp}</Link>}
     </nav>
   );
 }

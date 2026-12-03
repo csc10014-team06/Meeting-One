@@ -21,6 +21,17 @@ def _float(name: str, default: float) -> float:
     return float(v) if v else default
 
 
+def _bool(name: str, default: bool) -> bool:
+    v = os.environ.get(name, "").strip().lower()
+    if not v:
+        return default
+    if v in ("1", "true", "yes", "on"):
+        return True
+    if v in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"{name} must be true or false, got {v!r}")
+
+
 def resolve_pipeline(env) -> tuple[str, str]:
     """PIPELINE=auto (default): the real AI when both API keys are set, else the fake replay of data/samples.
     PIPELINE=fake / real force a mode. Before this, an .env copied from .env.example said PIPELINE=fake, so the app
@@ -55,8 +66,21 @@ class Settings:
     fake_delay: float = 0.4         # seconds per fake pipeline step (shows progress in the UI)
     fake_fail: str = ""             # "speech" | "llm": the fake adapter fails once (demo of the error + retry path)
     min_voice_ms: int = 20_000
-    login_max_failures: int = 5
+    login_max_failures: int = 5     # per (email, client IP): a stranger cannot lock someone else's account
     login_window_s: int = 600
+    # Shared server (D16): anyone may sign up, so these protect the host. 0 / False = off (localhost default).
+    cookie_secure: bool = False     # true behind the HTTPS tunnel
+    signup_open: bool = True        # emergency switch: false -> sign-up answers 403 signup_closed
+    private_directory: bool = False  # GET /users shows only people you share a project/meeting with (+ exact e-mail)
+    login_ip_max_failures: int = 0  # failed sign-ins per client IP within login_window_s, then that IP waits
+    signup_per_ip_per_hour: int = 0
+    quota_meetings_per_day: int = 0     # per person, rolling 24 hours
+    quota_audio_min_per_day: int = 0    # per person, rolling 24 hours
+    daily_audio_min_limit: int = 0      # whole server, rolling 24 hours
+    max_audio_min: int = 0              # one file
+    user_storage_mb: int = 0            # meeting files hosted by one person
+    min_free_disk_gb: float = 0         # refuse uploads when the data disk has less free space
+    max_voice_sec: int = 0              # longest voice sample (the UI asks for about 30 s)
 
     @property
     def db_url(self) -> str:
@@ -81,11 +105,29 @@ class Settings:
             env_file=env_file,
             fake_delay=_float("FAKE_DELAY", 0.4),
             fake_fail=e.get("FAKE_FAIL", "").strip().lower(),
+            login_max_failures=_int("LOGIN_MAX_FAILURES", 5),
+            cookie_secure=_bool("COOKIE_SECURE", False),
+            signup_open=_bool("SIGNUP_OPEN", True),
+            private_directory=_bool("PRIVATE_DIRECTORY", False),
+            login_ip_max_failures=_int("LOGIN_IP_MAX_FAILURES", 0),
+            signup_per_ip_per_hour=_int("SIGNUP_PER_IP_PER_HOUR", 0),
+            quota_meetings_per_day=_int("QUOTA_MEETINGS_PER_DAY", 0),
+            quota_audio_min_per_day=_int("QUOTA_AUDIO_MIN_PER_DAY", 0),
+            daily_audio_min_limit=_int("DAILY_AUDIO_MIN_LIMIT", 0),
+            max_audio_min=_int("MAX_AUDIO_MIN", 0),
+            user_storage_mb=_int("USER_STORAGE_MB", 0),
+            min_free_disk_gb=_float("MIN_FREE_DISK_GB", 0),
+            max_voice_sec=_int("MAX_VOICE_SEC", 0),
         )
         if origins:
             s.allowed_origins = origins
         s.pipeline, s.pipeline_reason = resolve_pipeline(e)
         return s
+
+    @property
+    def quotas_on(self) -> bool:
+        return any((self.quota_meetings_per_day, self.quota_audio_min_per_day, self.daily_audio_min_limit,
+                    self.max_audio_min, self.user_storage_mb, self.min_free_disk_gb))
 
 
 @lru_cache

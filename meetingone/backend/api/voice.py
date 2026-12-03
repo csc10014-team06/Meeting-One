@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
 from ..db import models as m
-from ..services import storage
+from ..services import quota, storage
 from ..settings import Settings
 from . import serialize
 from .deps import current_user, db, settings
@@ -37,16 +37,20 @@ def upload_sample(file: UploadFile = File(...), consent: bool = Form(False), s: 
     if not consent:
         raise invalid("consent is required to store a voice sample", {"field": "consent"})
     ext = storage.extension(file, storage.VOICE_EXT)
+    quota.check_disk(cfg)
     folder = storage.voice_dir(cfg.data_dir, user.user_id)
     tmp_src = folder / f"upload-{uuid.uuid4().hex}{ext}"
     tmp_wav = folder / f"tmp-{uuid.uuid4().hex}.wav"
     try:
         storage.save_upload(file, tmp_src, 50)
         try:
-            storage.to_wav16k(tmp_src, tmp_wav)
+            storage.to_wav16k(tmp_src, tmp_wav, cfg.max_voice_sec or None)
         except Exception as e:
             raise invalid("cannot read this recording", {"reason": str(e)[:200]}) from e
         dur = storage.wav_duration_ms(tmp_wav)
+        if cfg.max_voice_sec and dur > cfg.max_voice_sec * 1000:  # shared server (D16): no hour-long "samples"
+            raise invalid(f"voice sample is too long; record at most {cfg.max_voice_sec} s",
+                          {"duration_ms": dur, "max_ms": cfg.max_voice_sec * 1000})
         if dur < cfg.min_voice_ms:
             raise invalid(f"voice sample is too short ({dur / 1000:.0f} s); record at least "
                           f"{cfg.min_voice_ms // 1000} s", {"duration_ms": dur, "min_ms": cfg.min_voice_ms})

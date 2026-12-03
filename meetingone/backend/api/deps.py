@@ -18,6 +18,12 @@ def settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
+def client_ip(request: Request) -> str:
+    """The caller's IP. Behind the tunnel uvicorn (proxy headers, trusting 127.0.0.1) already replaced the tunnel's
+    address with the right-most X-Forwarded-For entry, so this is the real visitor, not the tunnel."""
+    return request.client.host if request.client else "unknown"
+
+
 def db(request: Request) -> Iterator[Session]:
     s: Session = request.app.state.db.Session()
     try:

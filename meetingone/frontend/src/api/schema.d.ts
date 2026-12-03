@@ -47,7 +47,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in (sets the session cookie). Same error for unknown email and wrong password */
+        /**
+         * Sign in (sets the session cookie). Same error for unknown email and wrong password
+         * @description 429 after 5 failures for the same e-mail from the same IP within 10 minutes, or (shared server) too many failures from one IP.
+         */
         post: operations["login"];
         delete?: never;
         options?: never;
@@ -97,7 +100,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search users by name or email (participant picker) */
+        /**
+         * Search users by name or email (participant picker)
+         * @description With private_directory (shared server, D16) only people who share a project or meeting with the caller are listed; anyone else is found only by their exact e-mail, which also allows adding them as a participant or project member for 24 hours.
+         */
         get: operations["searchUsers"];
         put?: never;
         post?: never;
@@ -379,7 +385,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a meeting recording (starts processing); the caller becomes host
-         * @description Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint.
+         * @description Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint. On the shared server (D16) per-person and server quotas apply (rolling 24 hours); deleted meetings still count.
          */
         post: operations["createMeeting"];
         delete?: never;
@@ -1119,6 +1125,11 @@ export interface operations {
                     "application/json": {
                         ok?: boolean;
                         pipeline?: string;
+                        pipeline_reason?: string;
+                        /** @description false when the host closed sign-up (SIGNUP_OPEN=false, D16) */
+                        signup_open?: boolean;
+                        /** @description true when GET /users only lists your contacts (D16) */
+                        private_directory?: boolean;
                     };
                 };
             };
@@ -1146,8 +1157,26 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
+            /** @description signup_closed: the host closed sign-up (D16) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            /** @description rate_limited: too many new accounts from this IP (details.retry_after_s) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     login: {
@@ -1848,9 +1877,35 @@ export interface operations {
                     "application/json": components["schemas"]["Meeting"];
                 };
             };
-            413: components["responses"]["Error"];
+            /** @description file_too_large, or audio_too_long (details.max_audio_min, details.audio_min) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             415: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            /** @description quota_exceeded: details.quota is meetings_per_day | audio_min_per_day | server_audio_min_per_day | storage_mb, with limit, used, retry_after_s */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description server_storage_full: the host's disk is almost full */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getMeeting: {

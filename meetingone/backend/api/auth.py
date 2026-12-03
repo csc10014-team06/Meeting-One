@@ -12,7 +12,7 @@ from ..schemas.auth import LoginIn, MeUpdate, SignupIn
 from ..services import security
 from ..settings import Settings
 from . import serialize
-from .deps import current_user, db, settings
+from .deps import client_ip, current_user, db, settings
 from .errors import ApiError, conflict, invalid
 
 router = APIRouter(tags=["Auth"])
@@ -24,7 +24,7 @@ def _start_session(s: Session, response: Response, user: m.User, cfg: Settings) 
     s.add(m.SessionRow(token_hash=security.token_hash(token), user_id=user.user_id,
                        expires_at=expires.strftime("%Y-%m-%dT%H:%M:%S.000Z")))
     response.set_cookie(cfg.cookie_name, token, max_age=cfg.session_days * 86400, httponly=True, samesite="lax",
-                        secure=False, path="/")
+                        secure=cfg.cookie_secure, path="/")
 
 
 def _taken(s: Session, *, email: str | None = None, display_name: str | None = None, but: int | None = None) -> str | None:
@@ -38,7 +38,17 @@ def _taken(s: Session, *, email: str | None = None, display_name: str | None = N
 
 
 @router.post("/auth/signup", status_code=201)
-def signup(body: SignupIn, response: Response, s: Session = Depends(db), cfg: Settings = Depends(settings)):
+def signup(body: SignupIn, request: Request, response: Response, s: Session = Depends(db),
+           cfg: Settings = Depends(settings)):
+    if not cfg.signup_open:
+        raise ApiError(403, "signup_closed", "sign-up is closed on this server")
+    ip = client_ip(request)
+    limiter: security.LoginLimiter = request.app.state.signup_limiter
+    wait = limiter.retry_after(ip)
+    if wait:
+        raise ApiError(429, "rate_limited", "too many new accounts from this network, try again later",
+                       {"retry_after_s": wait})
+    limiter.failure(ip)  # every attempt counts, also "email already used": otherwise a free e-mail oracle
     field = _taken(s, email=body.email, display_name=body.display_name)
     if field:
         raise conflict(f"{field} is already used", {"field": field})
@@ -55,7 +65,10 @@ def signup(body: SignupIn, response: Response, s: Session = Depends(db), cfg: Se
 def login(body: LoginIn, request: Request, response: Response, s: Session = Depends(db),
           cfg: Settings = Depends(settings)):
     limiter: security.LoginLimiter = request.app.state.login_limiter
-    wait = limiter.retry_after(body.email)
+    by_ip: security.LoginLimiter = request.app.state.login_ip_limiter
+    ip = client_ip(request)
+    key = f"{body.email.lower()}|{ip}"  # per e-mail AND IP: a stranger cannot lock out someone else
+    wait = max(limiter.retry_after(key), by_ip.retry_after(ip))
     if wait:
         raise ApiError(429, "rate_limited", "too many failed sign-in attempts, try again later",
                        {"retry_after_s": wait})
@@ -63,9 +76,10 @@ def login(body: LoginIn, request: Request, response: Response, s: Session = Depe
     if u is None:
         security.burn_time(body.password)
     if u is None or not security.verify_password(u.password_hash, body.password):
-        limiter.failure(body.email)
+        limiter.failure(key)
+        by_ip.failure(ip)
         raise ApiError(401, "unauthenticated", "wrong email or password")
-    limiter.success(body.email)
+    limiter.success(key)
     _start_session(s, response, u, cfg)
     return serialize.user(u)
 
@@ -78,7 +92,7 @@ def logout(request: Request, s: Session = Depends(db), cfg: Settings = Depends(s
         if row:
             s.delete(row)
     response = Response(status_code=204)
-    response.delete_cookie(cfg.cookie_name, path="/")
+    response.delete_cookie(cfg.cookie_name, path="/", httponly=True, samesite="lax", secure=cfg.cookie_secure)
     return response
 
 
