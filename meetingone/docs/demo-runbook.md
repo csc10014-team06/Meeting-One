@@ -1,7 +1,19 @@
 # Demo runbook (D07)
 
 Order agreed in D07: **the real flow on a short recording, one planned error case, then a pre-processed meeting
-that is labelled as such.** Everything runs on the demo laptop (localhost); nothing has to be deployed.
+that is labelled as such.** The demo runs on the **shared link** (D16, `scripts/share.ps1` on the host machine);
+the fallback is the presenting laptop on localhost (`scripts/demo.ps1`, below), which needs nothing deployed.
+
+## Shared link (D16)
+
+The morning of the demo, on the host machine:
+1. Host on, plugged in, sleep off; `scripts\share.ps1` running; the `*.ts.net` link opens on a phone.
+2. Fresh backup: `scriptsackup.ps1` (check with `scriptsackup.ps1 --list`).
+3. `python -m backend.admin usage`: the presenters' quota is not used up by rehearsals (quotas count the last 24 h,
+   deleted meetings included). If needed, raise `QUOTA_*` in the host's `.env` for the day and restart `share`.
+4. Presenter signed in through the link, microphone allowed for the link's address.
+5. One short test meeting processed with `PIPELINE=real` (keys and the paid Gemini tier in the host's `.env` only).
+6. Fallback laptop has `scripts/demo` built and tested (the steps below), with the seeded demo meeting.
 
 ## The day before
 
@@ -53,3 +65,7 @@ that is labelled as such.** Everything runs on the demo laptop (localhost); noth
 | Server closed during processing | restart `scripts/demo.ps1`: the meeting shows "server restarted" with "Thử lại" |
 | Microphone blocked when recording a sample | lock icon in the address bar → allow the microphone for 127.0.0.1, "Thử lại" |
 | Wrong speaker names | fix them on "Gán tên người nói" (before confirming) — that is the point of checkpoint 1 |
+| Shared link does not open | on the host: `tailscale status` (signed in?), `tailscale funnel status`; restart `scripts\share.ps1`; first start can take 10 min for DNS. Still down → fallback laptop (`scripts/demo`) |
+| Funnel too slow for the upload | `scripts\share.ps1 -Provider cloudflare` (new link each start, uploads ≤ 95 MB: convert to m4a with `scripts/convert-audio.sh`) |
+| "413" or a Cloudflare error page on upload | Cloudflare mode refuses files over 100 MB: convert to m4a first |
+| "Bạn đã tạo … cuộc họp" / "… phút ghi âm" | quota reached: use another presenter's account, or raise `QUOTA_*` on the host and restart `share` |

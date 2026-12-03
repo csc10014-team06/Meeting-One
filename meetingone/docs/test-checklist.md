@@ -86,3 +86,23 @@ Mark each line: ✅ ok · ❌ bug (write the issue) · — not run.
 | 48 | Task manager: drag a card to Done, flag a task, host resolves it on Flags | columns move, host and member get a bell notification | e2e + pytest |
 | 49 | Project: create, add a member, start a meeting from the project page | members filled in, progress counts the project's tasks | pytest |
 | 46 | Language switch (Profile, sign-in page) | VI ↔ EN, every screen translated, choice kept after reload (D14) | |
+
+## Shared link (D16, proposed)
+Run through the shared HTTPS link from **3 laptops and 1 phone**, Chrome and Edge, with the host's `.env` set as in
+`.env.example` ("Shared server"). Write each failure as a GitHub issue with device + browser.
+
+| # | Check | Expected | Auto |
+|---|---|---|---|
+| 50 | Day 1: upload a 30 MB recording through the link, time it | under ~3 minutes; otherwise switch `SHARE_PROVIDER=cloudflare` and tell the team | |
+| 51 | Record a voice sample on each device through the link | the browser asks for the microphone (HTTPS) and the sample saves | |
+| 52 | A new account opens "Cuộc họp mới" → people search, types part of a member's name | nobody else listed; hint "gõ đúng email đầy đủ" shown | pytest |
+| 53 | Same account types a member's full e-mail, adds them | they appear and can be added; the meeting is created | pytest |
+| 54 | Upload more than the per-person quota (e.g. a 4th meeting in 24 h) | Vietnamese message with the wait time; nothing left on the host's disk | pytest + unit |
+| 55 | Upload a recording longer than `MAX_AUDIO_MIN` | "Bản ghi dài hơn … phút" | pytest + unit |
+| 56 | Wrong password 5 times from a phone on mobile data, then the right one from a laptop on Wi-Fi | the laptop still signs in (the lock is per e-mail + IP) | pytest |
+| 57 | Two members edit the review of the same meeting at once | both see the last saved values after reload; nothing is lost silently | |
+| 58 | 30-minute meeting upload through the link | finishes; processing page keeps polling | |
+| 59 | Host sets `SIGNUP_OPEN=false` and restarts `share` | sign-up tab and link gone; existing accounts still sign in | pytest + unit |
+| 60 | Host machine restarts, then `scripts\share.ps1` again | same `*.ts.net` link works; meetings and tasks are still there | |
+| 61 | `python -m backend.admin users` / `usage` / `lock <email>` on the host | usage per person; a locked account is signed out and cannot sign in | pytest |
+| 62 | `scripts\backup.ps1`, then restore the copy on another member's laptop (`--restore <copy> --to var`) | same meetings and tasks, audio plays | pytest |
