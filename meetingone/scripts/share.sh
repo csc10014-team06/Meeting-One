@@ -3,7 +3,8 @@
 # Tailscale Funnel (default, stable https://<machine>.<tailnet>.ts.net link) or a Cloudflare quick tunnel (fallback,
 # new https://*.trycloudflare.com link on every start). Stop with Ctrl+C: the tunnel is turned off too.
 #   bash meetingone/scripts/share.sh [funnel|cloudflare] [--skip-build]
-# Never runs backend.seed: on the shared link people sign up with their own e-mail (README, "Server chung").
+# Never runs backend.seed. Sign-up is closed on the shared link: the host creates the 7 team accounts with
+# `python -m backend.admin add` (README, "Server chung").
 set -euo pipefail
 cd "$(dirname "$0")/.."                                   # meetingone/
 
@@ -32,8 +33,7 @@ provider="${provider:-$(setting SHARE_PROVIDER funnel | tr '[:upper:]' '[:lower:
 
 missing=()
 on COOKIE_SECURE || missing+=("COOKIE_SECURE=true")
-on PRIVATE_DIRECTORY || missing+=("PRIVATE_DIRECTORY=true")
-positive SIGNUP_PER_IP_PER_HOUR || missing+=("SIGNUP_PER_IP_PER_HOUR (e.g. 5)")
+case "$(setting SIGNUP_OPEN true | tr '[:upper:]' '[:lower:]')" in 0|false|no|off) ;; *) missing+=("SIGNUP_OPEN=false") ;; esac
 positive MIN_FREE_DISK_GB || missing+=("MIN_FREE_DISK_GB (e.g. 10)")
 for q in LOGIN_IP_MAX_FAILURES QUOTA_MEETINGS_PER_DAY USER_STORAGE_MB MAX_VOICE_SEC; do
   positive "$q" || missing+=("$q (see .env.example)")

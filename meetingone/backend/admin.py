@@ -3,6 +3,12 @@
     python -m backend.admin users            every account: meetings and audio minutes in the last 24 h, storage
     python -m backend.admin usage            server totals for the last 24 h (compare with DAILY_AUDIO_MIN_LIMIT)
     python -m backend.admin lock <email>     sign the account out everywhere and replace its password with a random one
+    python -m backend.admin add <email> <display name> [--full-name ...] [--nickname ...]
+                                             create one team account with a random one-time password (printed once)
+
+The shared server has sign-up closed (SIGNUP_OPEN=false, D16): the host creates the 7 team accounts with `add`, sends
+each person their one-time password privately, and they change it on the Profile page. For a team member's display
+name (Long, N.Nhật, Truyền, M.Nhật, Hân, Diệu, Vy) the full name and nicknames come from backend/seed.py.
 
 Locking needs no database change: the person can no longer sign in, and their data stays for the host to review.
 To give the account back, the host runs `lock` and shares the printed one-time password privately (it is printed
@@ -13,10 +19,13 @@ import argparse
 import secrets
 import sys
 
+from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 
 from .db import models as m
 from .db.session import Database, upgrade
+from .schemas.auth import SignupIn
+from .seed import TEAM
 from .services import quota, security
 from .settings import Settings
 
@@ -81,6 +90,38 @@ def lock(cfg: Settings, email: str, show_password: bool = False, out=sys.stdout)
     return True
 
 
+def add(cfg: Settings, email: str, display_name: str, full_name: str | None = None,
+        nicknames: list[str] | None = None, out=sys.stdout) -> str | None:
+    """Create one account (sign-up is closed on the shared server). Returns the one-time password, None on error."""
+    team = {d.lower(): (full, nicks) for d, full, _key, nicks in TEAM}
+    known_full, known_nicks = team.get(display_name.strip().lower(), (None, []))
+    password = secrets.token_urlsafe(12)
+    try:
+        body = SignupIn(email=email, password=password, display_name=display_name,
+                        full_name=full_name or known_full or display_name,
+                        nicknames=nicknames if nicknames is not None else known_nicks)
+    except ValidationError as e:
+        print(f"not created: {e.errors()[0]['loc'][0]}: {e.errors()[0]['msg']}", file=out)
+        return None
+    db = _db(cfg)
+    try:
+        with db.session() as s:
+            for field, col, value in (("email", m.User.email, body.email),
+                                      ("display name", m.User.display_name, body.display_name)):
+                if s.execute(select(m.User.user_id).where(func.lower(col) == value.lower())).first():
+                    print(f"not created: {field} {value!r} is already used", file=out)
+                    return None
+            u = m.User(email=body.email, password_hash=security.hash_password(password), full_name=body.full_name,
+                       display_name=body.display_name)
+            u.nicknames = [m.Nickname(nickname=n) for n in body.nicknames if n.lower() != body.display_name.lower()]
+            s.add(u)
+    finally:
+        db.engine.dispose()
+    print(f"created {body.email} ({body.display_name}, {body.full_name})", file=out)
+    print(f"one-time password (send it privately, they change it on the Profile page): {password}", file=out)
+    return password
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m backend.admin", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -89,12 +130,19 @@ def main(argv=None) -> int:
     lk = sub.add_parser("lock", help="sign an account out everywhere and replace its password")
     lk.add_argument("email")
     lk.add_argument("--show-password", action="store_true", help="print the new random password (to give it back)")
+    ad = sub.add_parser("add", help="create one team account (sign-up is closed on the shared server)")
+    ad.add_argument("email")
+    ad.add_argument("display_name", help='name shown in the app, e.g. "M.Nhật"')
+    ad.add_argument("--full-name", help="default: from the team list in backend/seed.py, else the display name")
+    ad.add_argument("--nickname", action="append", dest="nicknames", help="repeat for several (default: team list)")
     a = ap.parse_args(argv)
     cfg = Settings.from_env()
     if a.cmd == "users":
         users(cfg)
     elif a.cmd == "usage":
         usage(cfg)
+    elif a.cmd == "add":
+        return 0 if add(cfg, a.email, a.display_name, a.full_name, a.nicknames) else 1
     else:
         return 0 if lock(cfg, a.email, a.show_password) else 1
     return 0

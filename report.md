@@ -5,6 +5,11 @@ Ngày 03/12/2026 · nhánh `truyen/shared-hosting` (cắt từ `main` `00720bc`)
 Mục tiêu: một máy trong nhóm (máy host) chạy MeetingOne, **ai cũng mở được qua một link HTTPS và tự đăng ký**, thay vì
 mỗi người một bản localhost. Dựa trên ý tưởng của "MeetingOne – Shared hosting plan" (W1–W7).
 
+> **Cập nhật (Long duyệt hướng đi):** server chung **chỉ cho 7 tài khoản của nhóm, tắt đăng ký**
+> (`SIGNUP_OPEN=false`, `share` không chạy nếu chưa tắt). Máy host tạo tài khoản bằng
+> `python -m backend.admin add <email> <tên hiển thị>` (in mật khẩu dùng một lần). Danh bạ riêng tư và giới hạn đăng
+> ký theo IP vẫn còn trong code nhưng để tắt. Các mục bên dưới nói "ai cũng đăng ký" là bản cũ.
+
 **Trạng thái:** code, script, test và tài liệu đã xong. **Chưa deploy thật**: còn thiếu máy host, tài khoản Tailscale
 và các bước làm tay ở mục 3.
 

@@ -2,7 +2,8 @@
 # Tailscale Funnel (default, stable https://<machine>.<tailnet>.ts.net link) or a Cloudflare quick tunnel (fallback,
 # new https://*.trycloudflare.com link on every start). Stop with Ctrl+C: the tunnel is turned off too.
 #   powershell -ExecutionPolicy Bypass -File meetingone\scripts\share.ps1 [-Provider funnel|cloudflare] [-SkipBuild]
-# Never runs backend.seed: on the shared link people sign up with their own e-mail (README, "Server chung").
+# Never runs backend.seed. Sign-up is closed on the shared link: the host creates the 7 team accounts with
+# `python -m backend.admin add` (README, "Server chung").
 param(
     [ValidateSet("", "funnel", "cloudflare")][string]$Provider = "",
     [switch]$SkipBuild
@@ -33,11 +34,10 @@ function Test-Positive([string]$Name) { $v = 0; return [int]::TryParse((Get-Sett
 if (-not $Provider) { $Provider = (Get-Setting "SHARE_PROVIDER" "funnel").ToLower() }
 if ($Provider -notin @("funnel", "cloudflare")) { throw "SHARE_PROVIDER must be funnel or cloudflare" }
 
-# Refuse to publish a server that is not protected (anyone can sign up on the shared link).
+# Refuse to publish a server that is not protected (the link is public; only the 7 team accounts may sign in).
 $missing = @()
 if (-not (Test-On "COOKIE_SECURE")) { $missing += "COOKIE_SECURE=true" }
-if (-not (Test-On "PRIVATE_DIRECTORY")) { $missing += "PRIVATE_DIRECTORY=true" }
-if (-not (Test-Positive "SIGNUP_PER_IP_PER_HOUR")) { $missing += "SIGNUP_PER_IP_PER_HOUR (e.g. 5)" }
+if ((Get-Setting "SIGNUP_OPEN" "true").ToLower() -notin @("0", "false", "no", "off")) { $missing += "SIGNUP_OPEN=false" }
 if (-not (Test-Positive "MIN_FREE_DISK_GB")) { $missing += "MIN_FREE_DISK_GB (e.g. 10)" }
 foreach ($q in "LOGIN_IP_MAX_FAILURES", "QUOTA_MEETINGS_PER_DAY", "USER_STORAGE_MB", "MAX_VOICE_SEC") {
     if (-not (Test-Positive $q)) { $missing += "$q (see .env.example)" }

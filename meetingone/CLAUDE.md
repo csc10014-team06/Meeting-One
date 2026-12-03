@@ -2,7 +2,7 @@
 
 Read this first. It is the shared context for everyone on the team, so keep it short and true.
 Course project CS252, team of 7. Development runs on **localhost**; one shared host publishes the app over HTTPS
-(Tailscale Funnel) for anyone to sign up (D16, proposed). Team language is Vietnamese
+(Tailscale Funnel) for the 7 team accounts only, sign-up closed (D16, proposed). Team language is Vietnamese
 (English technical terms mixed in); reply in simple Vietnamese when the user writes Vietnamese.
 
 ## What the app does

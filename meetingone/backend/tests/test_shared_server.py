@@ -265,7 +265,7 @@ def test_upload_finishing_does_not_count_twice(make, monkeypatch):
     import time
 
     from backend.api import meetings as meetings_api
-    app, c = make(quota_meetings_per_day=2)
+    _, c = make(quota_meetings_per_day=2)
     signup(c(), "a@b.vn", "An")
     cookie = c().post(f"{A}/auth/login", json={"email": "a@b.vn", "password": PASSWORD}).cookies
     real, first = meetings_api.serialize.meeting, threading.Event()
@@ -320,3 +320,19 @@ def test_audio_length_is_decoded_not_read_from_the_header(make, monkeypatch):
     monkeypatch.setattr(storage, "duration_ms", lambda path: 1_000)  # a header claiming one second
     r = upload(a, seconds=70)
     assert r.status_code == 413 and err(r)["code"] == "audio_too_long"
+
+
+def test_admin_add_creates_team_accounts_while_signup_is_closed(make, settings):
+    _, c = make(signup_open=False)
+    assert c().post(f"{A}/auth/signup", json={"email": "x@b.vn", "password": PASSWORD, "full_name": "X",
+                                              "display_name": "X"}).status_code == 403
+    out = io.StringIO()
+    pw = admin.add(settings, "MNhat@B.vn", "M.Nhật", out=out)
+    assert pw and pw in out.getvalue()
+    me = c().post(f"{A}/auth/login", json={"email": "mnhat@b.vn", "password": pw})
+    assert me.status_code == 200
+    assert me.json()["full_name"] == "Đặng Minh Nhật"          # team defaults from backend/seed.py
+    assert admin.add(settings, "mnhat@b.vn", "Someone", out=out) is None   # e-mail taken
+    assert admin.add(settings, "other@b.vn", "m.nhật", out=out) is None    # display name taken
+    assert admin.add(settings, "not-an-email", "Z", out=out) is None
+    assert admin.add(settings, "guest@b.vn", "Guest", full_name="Khách", nicknames=[], out=out)

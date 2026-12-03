@@ -8,7 +8,7 @@ the fallback is the presenting laptop on localhost (`scripts/demo.ps1`, below), 
 
 The morning of the demo, on the host machine:
 1. Host on, plugged in, sleep off; `scripts\share.ps1` running; the `*.ts.net` link opens on a phone.
-2. Fresh backup: `scriptsackup.ps1` (check with `scriptsackup.ps1 --list`).
+2. Fresh backup: `scripts\backup.ps1` (check with `scripts\backup.ps1 --list`).
 3. `python -m backend.admin usage`: the presenters' quota is not used up by rehearsals (quotas count the last 24 h,
    deleted meetings included). If needed, raise `QUOTA_*` in the host's `.env` for the day and restart `share`.
 4. Presenter signed in through the link, microphone allowed for the link's address.
