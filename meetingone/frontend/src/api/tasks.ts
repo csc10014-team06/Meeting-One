@@ -17,7 +17,7 @@ export function useSummary(id: string, enabled = true) {
 
 export type TaskPatch = Partial<{
   title: string;
-  assignee: { user_id: number | null } | null;
+  assignee: { user_id: number } | { guest_id: number } | null;
   deadline: string | null;
   deadline_text: string | null;
   status: "draft" | "approved" | "rejected";
@@ -44,6 +44,7 @@ export function useUpdateTask(id: string) {
 export type TaskCreate = {
   title: string;
   assignee_user_id: number | null;
+  assignee_guest_id?: number | null;
   deadline: string | null;
   deadline_text: string | null;
   evidence: { segment_id: string; quote?: string }[];
@@ -80,6 +81,6 @@ export function confirmBlockers(details: Record<string, unknown> | undefined): {
 export function localBlockers(tasks: Task[]) {
   return {
     drafts: [] as string[],
-    unassigned: tasks.filter((t) => t.status !== "rejected" && !t.assignee.user_id).map((t) => t.task_id),
+    unassigned: tasks.filter((t) => t.status !== "rejected" && !t.assignee.user_id && !t.assignee.guest_id).map((t) => t.task_id),
   };
 }

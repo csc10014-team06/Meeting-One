@@ -12,6 +12,7 @@ export type MeetingStatus = S["MeetingStatus"];
 export type MeetingStatusInfo = S["MeetingStatusInfo"];
 export type ReviewState = S["ReviewState"];
 export type Speaker = S["Speaker"];
+export type Guest = S["Guest"];
 export type Task = S["Task"];
 export type MyTask = S["MyTask"];
 export type Evidence = S["Evidence"];

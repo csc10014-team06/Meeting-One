@@ -103,7 +103,7 @@ def resolve(flag_id: int, body: ResolveIn, s: Session = Depends(db), user: m.Use
         old = t.assignee_user_id
         u = s.get(m.User, body.user_id)
         spk = [sp.speaker_id for sp in repo.speakers(s, mt.meeting_id) if sp.user_id == u.user_id]
-        t.assignee_user_id, t.assignee_display_name = u.user_id, u.display_name
+        t.assignee_user_id, t.assignee_guest_id, t.assignee_display_name = u.user_id, None, u.display_name
         t.assignee_speaker_id = spk[0] if len(spk) == 1 else None
         t.work_status, t.work_updated_at, t.progress_note, t.progress_note_at = "todo", now, None, None
         notify(s, u.user_id, "task_reassigned", {"task_title": t.title, "by": by}, "/tasks", skip=user.user_id)

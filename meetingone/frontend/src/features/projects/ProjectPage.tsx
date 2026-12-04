@@ -2,14 +2,17 @@ import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useUserSearch } from "@/api/auth";
 import { ApiError } from "@/api/client";
+import { useMeetings, useSetMeetingProject } from "@/api/meetings";
 import type { Meeting, MyTask, ProjectOverview } from "@/api/types";
 import { useProjectMember, useProjectOverview } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
+import { asViewed, useViewAs } from "@/app/viewAs";
 import { daysUntil, fmtDate, fmtShort } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Avatar, Button, Chip, DuePill, Empty, ErrorBox, Icon, Input, Pill, Spinner, useToast } from "@/ui";
+import { Avatar, Button, Chip, DuePill, Empty, ErrorBox, Icon, Input, Modal, Pill, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "@/features/meetings/common";
+import { attachError } from "@/features/meetings/guestNames";
 import { WorkPill } from "@/features/tasks/TaskManagerPage";
 import { Avatars, Pbar } from "./ProjectsPage";
 import { ProjectForm } from "./ProjectForm";
@@ -17,15 +20,66 @@ import { ProjectForm } from "./ProjectForm";
 type Tab = "overview" | "meetings" | "tasks" | "members";
 const overdue = (x: MyTask) => x.column !== "done" && x.column !== "flagged" && !!x.deadline && daysUntil(x.deadline) < 0;
 
-export function MeetingList({ items }: { items: Meeting[] }) {
+const meetingName = (m: Meeting) => m.title || m.audio?.file_name || m.meeting_id;
+
+/** Host only: take the meeting out of the project (the meeting and its tasks stay). */
+function DetachButton({ m }: { m: Meeting }) {
+  const set = useSetMeetingProject(m.meeting_id);
+  const toast = useToast();
+  return (
+    <Button variant="soft" size="sm" busy={set.isPending}
+            onClick={() => window.confirm(t.attach.detachConfirm(meetingName(m))) && set.mutate(null, {
+              onSuccess: () => toast(t.attach.detached),
+              onError: (e) => toast(attachError(e) ?? t.common.networkError),
+            })}>
+      {t.attach.detach}
+    </Button>
+  );
+}
+
+function AttachRow({ m, projectId }: { m: Meeting; projectId: number }) {
+  const set = useSetMeetingProject(m.meeting_id);
+  const toast = useToast();
+  return (
+    <div className="list-row">
+      <span>
+        <span className="t">{meetingName(m)}</span>
+        <small>{fmtDate(m.meeting_date)} · {statusInfo(m)[0]}</small>
+      </span>
+      <Button variant="outline" size="sm" busy={set.isPending}
+              onClick={() => set.mutate(projectId, {
+                onSuccess: () => toast(t.attach.added),
+                onError: (e) => toast(attachError(e) ?? t.common.networkError),
+              })}>
+        {t.attach.add}
+      </Button>
+    </div>
+  );
+}
+
+/** Meetings I host that are in no project yet (client filter of GET /meetings?limit=100). */
+function AttachMeetingDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
+  const meetings = useMeetings(100);
+  const free = (meetings.data?.items ?? []).filter((m) => m.my_role === "host" && !m.project);
+  return (
+    <Modal open wide onOpenChange={(o) => !o && onClose()} title={t.attach.addExisting} description={t.attach.addExistingSub}
+           footer={<Button variant="outline" onClick={onClose}>{t.common.close}</Button>}>
+      {meetings.isLoading ? <Spinner label={t.common.loading} /> : meetings.isError ? <ErrorBox error={meetings.error} onRetry={() => meetings.refetch()} />
+        : free.length ? <div style={{ maxHeight: 360, overflow: "auto" }}>{free.map((m) => <AttachRow key={m.meeting_id} m={m} projectId={projectId} />)}</div>
+        : <p className="hint">{t.attach.noCandidates}</p>}
+    </Modal>
+  );
+}
+
+export function MeetingList({ items, detach }: { items: Meeting[]; detach?: boolean }) {
   if (!items.length) return <Empty title={t.project.noMeetings}>{t.project.noMeetingsSub}</Empty>;
   return (
     <>
       {items.map((m) => {
         const [label, tone] = statusInfo(m);
         const n = m.task_counts?.total ?? 0;
-        return (
-          <Link key={m.meeting_id} className="list-row" to={meetingLink(m)}>
+        const link = (
+          <Link key={m.meeting_id} className="list-row" to={meetingLink(m)} style={detach ? { flex: 1 } : undefined}>
             <span className="row-main">
               <span className={`day pill p-${tone}`}>{Number(m.meeting_date?.slice(8, 10)) || "–"}</span>
               <span>
@@ -38,6 +92,9 @@ export function MeetingList({ items }: { items: Meeting[] }) {
             <Pill tone={tone}>{label}</Pill>
           </Link>
         );
+        return detach && m.my_role === "host"
+          ? <div key={m.meeting_id} style={{ display: "flex", alignItems: "center", gap: 10 }}>{link}<DetachButton m={m} /></div>
+          : link;
       })}
     </>
   );
@@ -104,7 +161,7 @@ function Overview({ d }: { d: ProjectOverview }) {
 function Tasks({ d }: { d: ProjectOverview }) {
   const [who, setWho] = useState<number | "all" | "none">("all");
   const [st, setSt] = useState<string>("any");
-  const list = d.tasks.filter((x) => (who === "all" || (who === "none" ? !x.assignee.user_id : x.assignee.user_id === who))
+  const list = d.tasks.filter((x) => (who === "all" || (who === "none" ? !x.assignee.user_id && !x.assignee.guest_id : x.assignee.user_id === who))
     && (st === "any" || (st === "overdue" ? overdue(x) : x.column === st)));
   const statuses: [string, string][] = [["any", t.project.any], ["todo", t.tm.cols.todo], ["in_progress", t.tm.cols.in_progress],
     ["done", t.tm.cols.done], ["flagged", t.tm.cols.flagged], ["overdue", t.project.overdue]];
@@ -213,10 +270,13 @@ export function ProjectPage() {
   const [params, setParams] = useSearchParams();
   const tab = (["overview", "meetings", "tasks", "members"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
   const q = useProjectOverview(pid);
+  const view = useViewAs();
   const [settings, setSettings] = useState(false);
+  const [attach, setAttach] = useState(false);
   if (q.isError) return q.error instanceof ApiError && q.error.status === 404 ? <Navigate to="/projects" replace /> : <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data) return <Spinner label={t.common.loading} />;
-  const d = q.data;
+  // "View as participant" (demo): my hosted meetings show as a member's, so host-only actions are hidden
+  const d = { ...q.data, meetings: q.data.meetings.map((m) => asViewed(m, view)) };
   const p = d.project;
   const owner = p.owner?.user_id === me.user_id;
   const tabs: [Tab, string][] = [["overview", t.project.tabs.overview], ["meetings", t.project.tabs.meetings(d.meetings.length)],
@@ -242,10 +302,19 @@ export function ProjectPage() {
         ))}
       </nav>
       {tab === "overview" && <Overview d={d} />}
-      {tab === "meetings" && <section className="card box"><h2>{t.project.meetings}</h2><MeetingList items={d.meetings} /></section>}
+      {tab === "meetings" && (
+        <section className="card box">
+          <div className="box-head">
+            <h2>{t.project.meetings}</h2>
+            {!p.archived && view === "host" && <Button variant="outline" size="sm" onClick={() => setAttach(true)}><Icon name="plus" size={14} /> {t.attach.addExisting}</Button>}
+          </div>
+          <MeetingList items={d.meetings} detach />
+        </section>
+      )}
       {tab === "tasks" && <Tasks d={d} />}
       {tab === "members" && <Members d={d} owner={owner} />}
       {settings && <ProjectForm project={p} onClose={() => setSettings(false)} />}
+      {attach && <AttachMeetingDialog projectId={p.project_id} onClose={() => setAttach(false)} />}
     </>
   );
 }

@@ -30,7 +30,7 @@ def test_upgrade_from_empty(tmp_path):
     t = _tables(db)
     assert {"users", "user_nicknames", "sessions", "voice_samples", "meeting_participants", "meetings", "speakers",
             "segments", "tasks", "task_evidence", "pipeline_runs", "speakers_rename", "meetings_touch", "projects",
-            "project_members", "task_flags", "notifications"} <= t
+            "project_members", "task_flags", "notifications", "meeting_guests"} <= t
     upgrade(f"sqlite:///{db.as_posix()}")  # idempotent
 
 
@@ -103,3 +103,38 @@ def test_flag_constraints(tmp_path):
         c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'bad reason')")
     c.execute("DELETE FROM tasks")
     assert c.execute("SELECT count(*) FROM task_flags").fetchone()[0] == 0
+
+
+def test_guests_0004(tmp_path):
+    """0004 (D16): guests per meeting; naming a speaker as a guest assigns that speaker's tasks to the guest."""
+    db = tmp_path / "g.db"
+    url = f"sqlite:///{db.as_posix()}"
+    upgrade(url)
+    c = sqlite3.connect(db)
+    idx = "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('tasks_assignee_guest', 'speakers_guest')"
+    assert {r[0] for r in c.execute(idx)} == {"tasks_assignee_guest", "speakers_guest"}
+    c.execute("PRAGMA foreign_keys = ON")
+    c.execute("INSERT INTO meetings (meeting_id, meeting_date, audio_path) VALUES ('m', '2026-11-16', 'a')")
+    c.execute("INSERT INTO meeting_guests (meeting_id, display_name) VALUES ('m', 'Cô Hoa')")
+    with pytest.raises(sqlite3.IntegrityError):  # 1..60 characters
+        c.execute("INSERT INTO meeting_guests (meeting_id, display_name) VALUES ('m', '')")
+    c.execute("INSERT INTO speakers (meeting_id, speaker_id) VALUES ('m', 'spk_01')")
+    c.execute("INSERT INTO tasks (meeting_id, task_id, title, assignee_speaker_id) VALUES ('m', 'task_001', 'X', 'spk_01')")
+    c.execute("UPDATE speakers SET guest_id = 1, display_name = 'Cô Hoa' WHERE speaker_id = 'spk_01'")
+    assert c.execute("SELECT assignee_guest_id, assignee_user_id, assignee_display_name FROM tasks").fetchone() == \
+        (1, None, "Cô Hoa")
+    c.execute("DELETE FROM meeting_guests")  # ON DELETE SET NULL
+    assert c.execute("SELECT assignee_guest_id FROM tasks").fetchone() == (None,)
+    assert c.execute("SELECT guest_id FROM speakers").fetchone() == (None,)
+    c.execute("DELETE FROM meetings")  # cascade
+    c.commit()
+    c.close()
+    command.downgrade(_cfg(url), "0003")
+    t = _tables(db)
+    assert "meeting_guests" not in t and "speakers_rename" in t
+    c = sqlite3.connect(db)
+    assert "guest_id" not in {r[1] for r in c.execute("PRAGMA table_info(speakers)")}
+    assert list(c.execute(idx)) == []
+    c.close()
+    command.upgrade(_cfg(url), "head")
+    assert "meeting_guests" in _tables(db)

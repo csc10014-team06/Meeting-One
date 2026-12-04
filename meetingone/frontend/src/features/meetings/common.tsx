@@ -5,6 +5,7 @@ import type { Meeting } from "@/api/types";
 import { fmtLongDate, fmtMinutes } from "@/lib/time";
 import { Avatar, Icon, Pill, type Tone } from "@/ui";
 import { t } from "@/i18n";
+import { MeetingPeople } from "./MeetingPeople";
 
 /** Where a click on a meeting goes, by status and role (prototype meetingLink). */
 export function meetingLink(m: Pick<Meeting, "meeting_id" | "status" | "review_state" | "my_role">): string {
@@ -28,7 +29,7 @@ export function StatusPill({ m }: { m: Pick<Meeting, "status" | "review_state"> 
 
 export const isProcessing = (status: string) => PROCESSING.includes(status);
 
-/** Meeting header (v2): breadcrumb, title, "date · host · length · status", participants on the right.
+/** Meeting header (v2): breadcrumb, title, "date · host · length · status", project and guests (D16), participants on the right.
  *  With `heading` it is a step page (processing, speakers, review): the page name is the title, the meeting name
  *  moves into the breadcrumb, and `lead` explains the step. */
 export function MeetingHead({ m, right, heading, lead, crumb }: {
@@ -51,6 +52,7 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
             {m.is_demo && <span className="demo-label">{t.common.demoLabel}</span>}
           </div>
         )}
+        <MeetingPeople m={m} />
       </div>
       <div className="m-head-side">
         <span className="stack" aria-label={t.meeting.participants(m.participants.length)} title={m.participants.map((p) => p.display_name).join(", ")}>

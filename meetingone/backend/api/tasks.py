@@ -49,15 +49,25 @@ def _check_deadline(v: str | None) -> str | None:
     return v
 
 
-def _assign(s: Session, mt: m.Meeting, t: m.Task, user_id: int | None) -> None:
-    if user_id is None:
-        t.assignee_user_id = t.assignee_display_name = t.assignee_speaker_id = None
+def _assign(s: Session, mt: m.Meeting, t: m.Task, user_id: int | None, guest_id: int | None = None) -> None:
+    """At most one assignee: a participant account or a guest of this meeting (D16); none keeps both NULL (P02)."""
+    if user_id is not None and guest_id is not None:
+        raise invalid("give either user_id or guest_id, not both", {"field": "assignee"})
+    t.assignee_user_id = t.assignee_guest_id = t.assignee_display_name = t.assignee_speaker_id = None
+    if user_id is None and guest_id is None:
         return
-    if not repo.is_participant(mt, user_id):
-        raise invalid("the assignee must be a participant of the meeting", {"field": "assignee"})
-    u = s.get(m.User, user_id)
-    t.assignee_user_id, t.assignee_display_name = u.user_id, u.display_name
-    spk = [sp.speaker_id for sp in repo.speakers(s, mt.meeting_id) if sp.user_id == user_id]
+    if user_id is not None:
+        if not repo.is_participant(mt, user_id):
+            raise invalid("the assignee must be a participant of the meeting", {"field": "assignee"})
+        u = s.get(m.User, user_id)
+        t.assignee_user_id, t.assignee_display_name = u.user_id, u.display_name
+        spk = [sp.speaker_id for sp in repo.speakers(s, mt.meeting_id) if sp.user_id == user_id]
+    else:
+        g = next((x for x in mt.guests if x.guest_id == guest_id), None)
+        if g is None:
+            raise invalid("the assignee must be a guest of this meeting", {"field": "assignee"})
+        t.assignee_guest_id, t.assignee_display_name = g.guest_id, g.display_name
+        spk = [sp.speaker_id for sp in repo.speakers(s, mt.meeting_id) if sp.guest_id == guest_id]
     t.assignee_speaker_id = spk[0] if len(spk) == 1 else None  # speaker_id only when that person speaks
 
 
@@ -91,6 +101,7 @@ def get_task(task_id: str, a: MeetingAccess = Depends(access), s: Session = Depe
 class AssigneeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user_id: int | None = None
+    guest_id: int | None = None
 
 
 class TaskUpdate(BaseModel):
@@ -128,7 +139,8 @@ def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(acces
             raise invalid("title cannot be empty", {"field": "title"})
         t.title = body.title
     if "assignee" in fields:
-        _assign(s, mt, t, body.assignee.user_id if body.assignee else None)
+        _assign(s, mt, t, body.assignee.user_id if body.assignee else None,
+                body.assignee.guest_id if body.assignee else None)
     if "deadline" in fields:
         t.deadline = body.deadline
     if "deadline_text" in fields:
@@ -152,6 +164,7 @@ class TaskCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=300)
     assignee_user_id: int | None = None
+    assignee_guest_id: int | None = None
     deadline: str | None = None
     deadline_text: str | None = Field(default=None, max_length=300)
     evidence: list[EvidenceIn] = Field(min_length=1, max_length=5)
@@ -186,7 +199,7 @@ def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session
     t = m.Task(meeting_id=mt.meeting_id, task_id=task_id, title=body.title, deadline=body.deadline,
                deadline_text=body.deadline_text, confidence=None, source="manual", review_status="approved",
                reviewed_at=now, reviewed_by_user_id=a.user.user_id, reviewed_by=a.user.display_name)
-    _assign(s, mt, t, body.assignee_user_id)
+    _assign(s, mt, t, body.assignee_user_id, body.assignee_guest_id)
     t.evidence = evidence
     s.add(t)
     s.flush()
@@ -235,7 +248,8 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
     tasks = _tasks(s, mt.meeting_id)
     approve = bool(body and body.approve_drafts)
     drafts = [] if approve else [t.task_id for t in tasks if t.review_status == "draft"]
-    unassigned = [t.task_id for t in tasks if t.review_status != "rejected" and t.assignee_user_id is None]
+    unassigned = [t.task_id for t in tasks if t.review_status != "rejected"
+                  and t.assignee_user_id is None and t.assignee_guest_id is None]
     if drafts or unassigned:
         raise conflict("review every task and give each kept task an assignee before confirming",
                        {"draft_task_ids": drafts, "unassigned_task_ids": unassigned})
@@ -247,7 +261,7 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
         if t.review_status == "approved":
             t.work_status, t.work_updated_at = "todo", now
     mt.review_state, mt.confirmed_at = "confirmed", now
-    per_person: dict[int, int] = {}
+    per_person: dict[int, int] = {}  # accounts only: guests get no notifications (D16)
     for t in tasks:
         if t.review_status == "approved" and t.assignee_user_id:
             per_person[t.assignee_user_id] = per_person.get(t.assignee_user_id, 0) + 1

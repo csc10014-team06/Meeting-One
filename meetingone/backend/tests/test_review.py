@@ -141,3 +141,112 @@ def test_confirm_approves_kept_drafts(done):
     assert after[ids[0]]["status"] == "rejected" and after[ids[0]]["work_status"] is None
     assert all(after[t]["status"] == "approved" and after[t]["work_status"] == "todo" for t in ids[1:])
     assert {t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]} == set(ids[1:])
+
+
+def test_guest_assignee_confirm_and_project_lists(done):
+    """D16: a task can go to a guest; confirm accepts it; it shows in the project with the guest's name, never in
+    anyone's My tasks and never as a notification."""
+    host, vy, mid, vy_id, app = done["host"], done["vy"], done["mid"], done["vy_id"], done["app"]
+    gid = host.post(f"{A}/meetings/{mid}/guests", json={"display_name": "Cô Hoa"}).json()["guests"][0]["guest_id"]
+    other = host.post(f"{A}/meetings", files={"file": ("b.wav", b"RIFF", "audio/wav")},
+                      data={"meeting_date": "2026-11-17", "guest_names": ["Tú"]}).json()
+    app.state.jobs.wait_idle()
+    other_gid = other["guests"][0]["guest_id"]
+    ids = [t["task_id"] for t in tasks(host, mid)["tasks"]]
+
+    r = host.patch(f"{A}/meetings/{mid}/tasks/{ids[0]}", json={"assignee": {"guest_id": gid}})
+    assert r.status_code == 200
+    assert r.json()["assignee"] == {"speaker_id": None, "display_name": "Cô Hoa", "user_id": None, "guest_id": gid}
+    both = host.patch(f"{A}/meetings/{mid}/tasks/{ids[0]}", json={"assignee": {"guest_id": gid, "user_id": vy_id}})
+    assert both.status_code == 422
+    assert host.patch(f"{A}/meetings/{mid}/tasks/{ids[0]}", json={"assignee": {"guest_id": other_gid}}).status_code == 422
+    # switching to an account clears the guest, and back
+    r = host.patch(f"{A}/meetings/{mid}/tasks/{ids[1]}", json={"assignee": {"guest_id": gid}})
+    r = host.patch(f"{A}/meetings/{mid}/tasks/{ids[1]}", json={"assignee": {"user_id": vy_id}})
+    assert r.json()["assignee"]["guest_id"] is None and r.json()["assignee"]["user_id"] == vy_id
+    for tid in ids[2:]:
+        host.patch(f"{A}/meetings/{mid}/tasks/{tid}", json={"status": "rejected"})
+    # a manual task for the guest
+    g = host.get(f"{A}/meetings/{mid}/transcript").json()["segments"][0]
+    r = host.post(f"{A}/meetings/{mid}/tasks", json={"title": "Gửi tài liệu", "assignee_guest_id": gid,
+                                                     "evidence": [{"segment_id": g["segment_id"]}]})
+    assert r.status_code == 201 and r.json()["assignee"]["guest_id"] == gid
+    assert host.post(f"{A}/meetings/{mid}/tasks", json={"title": "X", "assignee_guest_id": gid, "assignee_user_id": vy_id,
+                                                        "evidence": [{"segment_id": g["segment_id"]}]}).status_code == 422
+    manual = r.json()["task_id"]
+    assert host.delete(f"{A}/meetings/{mid}/guests/{gid}").json()["error"]["details"]["task_ids"] == [ids[0], manual]
+
+    r = host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True})
+    assert r.status_code == 200, r.text
+    assert [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]] == [ids[1]]
+    assert host.get(f"{A}/me/tasks").json()["items"] == []
+    assert [n["params"]["count"] for n in vy.get(f"{A}/me/notifications").json()["items"]
+            if n["kind"] == "tasks_assigned"] == [1]
+
+    pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [vy_id]}).json()["project_id"]
+    assert host.put(f"{A}/meetings/{mid}/project", json={"project_id": pid}).status_code == 200  # after confirm
+    ov = vy.get(f"{A}/projects/{pid}/overview").json()
+    guest_tasks = [t for t in ov["tasks"] if t["assignee"]["guest_id"] == gid]
+    assert {t["task_id"] for t in guest_tasks} == {ids[0], manual}
+    assert all(t["assignee"]["display_name"] == "Cô Hoa" and t["assignee"]["user_id"] is None for t in guest_tasks)
+    assert {x["display_name"] for x in ov["by_member"]} == {"Long", "Vy"}
+
+
+def test_naming_a_speaker_as_guest_moves_its_tasks(done):
+    host, mid = done["host"], done["mid"]
+    gid = host.post(f"{A}/meetings/{mid}/guests", json={"display_name": "Cô Hoa"}).json()["guests"][0]["guest_id"]
+    before = next(t["assignee"] for t in tasks(host, mid)["tasks"] if t["assignee"]["speaker_id"])
+    spk = before["speaker_id"]
+    assert before["user_id"] is not None and before["guest_id"] is None  # recognised by voice: an account first
+    assert host.put(f"{A}/meetings/{mid}/speakers/{spk}", json={"guest_id": gid}).status_code == 200
+    mine = [t["assignee"] for t in tasks(host, mid)["tasks"] if t["assignee"]["speaker_id"] == spk]
+    assert mine and all(a == {"speaker_id": spk, "display_name": "Cô Hoa", "user_id": None, "guest_id": gid}
+                        for a in mine)
+    host.put(f"{A}/meetings/{mid}/speakers/{spk}", json={"display_name": "Ai đó"})  # free text clears the guest
+    mine = [t["assignee"] for t in tasks(host, mid)["tasks"] if t["assignee"]["speaker_id"] == spk]
+    assert all(a["guest_id"] is None and a["user_id"] is None and a["display_name"] == "Ai đó" for a in mine)
+
+
+def test_ai_names_map_to_guests_but_stay_drafts(app, client):
+    """save_transcript / save_tasks: an AI name equal to a guest (any case, NFD) -> the guest, never an account; an
+    unknown or ambiguous name -> no assignee (P02); every task stays draft (rule 1)."""
+    import unicodedata
+
+    from backend.db import models as m
+    from backend.db import repo
+    from backend.tests.test_meetings_flow import upload_with_guests
+    host = client
+    signup(host, "host@b.vn", "Long")
+    tu1, tu2 = new_client(app), new_client(app)
+    ids = [signup(tu1, "t1@b.vn", "Tuấn", ["Tú"])["user_id"],  # two people nicknamed "Tú"
+           signup(tu2, "t2@b.vn", "Tùng", ["Tú"])["user_id"]]
+    mid = upload_with_guests(host, ["Cô Hoa"], ids).json()["meeting_id"]
+    app.state.jobs.wait_idle()
+    ev = [{"segment_id": "seg_0001", "quote": "báo cáo"}]
+
+    def task(tid, sid, name):
+        return {"task_id": tid, "title": "Viết báo cáo", "assignee": {"speaker_id": sid, "display_name": name},
+                "deadline": None, "deadline_text": None, "confidence": 0.9, "evidence": ev}
+    with app.state.db.session() as s:
+        mt = s.get(m.Meeting, mid)
+        gid = mt.guests[0].guest_id
+        repo.save_transcript(s, mt, {
+            "speakers": [{"speaker_id": "spk_01", "display_name": "cô hoa"},
+                         {"speaker_id": "spk_02", "display_name": None}],
+            "segments": [{"segment_id": "seg_0001", "speaker_id": "spk_01", "start_ms": 0, "end_ms": 1500,
+                          "text": "Tôi viết báo cáo."}],
+            "audio": {}}, {})
+        sp = s.get(m.Speaker, (mid, "spk_01"))
+        assert (sp.guest_id, sp.user_id, sp.display_name) == (gid, None, "Cô Hoa")
+        repo.save_tasks(s, mt, {"tasks": [
+            task("task_001", None, unicodedata.normalize("NFD", "CÔ HOA")),  # by name
+            task("task_002", "spk_01", "Cô Hoa"),                               # via the speaker
+            task("task_003", None, "Ai đó"),                                    # unknown
+            task("task_004", None, "Tú"),                                       # ambiguous: two nicknames
+            task("task_005", "spk_02", None)]})
+        got = {t.task_id: (t.assignee_guest_id, t.assignee_user_id, t.review_status)
+               for t in s.query(m.Task).filter(m.Task.meeting_id == mid)}
+        assert got == {"task_001": (gid, None, "draft"), "task_002": (gid, None, "draft"),
+                       "task_003": (None, None, "draft"), "task_004": (None, None, "draft"),
+                       "task_005": (None, None, "draft")}
+        s.rollback()

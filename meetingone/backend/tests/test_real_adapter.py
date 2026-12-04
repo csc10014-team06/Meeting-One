@@ -62,7 +62,7 @@ def test_real_pipeline_two_phases(real_app):
         assert host.get(f"{A}/meetings/{mid}/status").json()["status"] == "done"
         tasks = host.get(f"{A}/meetings/{mid}/tasks").json()
         t = tasks["tasks"][0]
-        assert t["assignee"] == {"speaker_id": "spk_02", "display_name": "Vy", "user_id": vy_id}
+        assert t["assignee"] == {"speaker_id": "spk_02", "display_name": "Vy", "user_id": vy_id, "guest_id": None}
         assert t["deadline"] == "2026-11-11T22:00" and t["status"] == "draft" and tasks["summary"] == "Họp ngắn."
         # the prompt was built from the meeting's participants, not the hard-coded team
         work = app.state.settings.data_dir / "meetings" / mid / "work"

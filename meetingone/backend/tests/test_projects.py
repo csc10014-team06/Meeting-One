@@ -133,6 +133,7 @@ def test_task_manager_flag_and_resolve(confirmed):
     r = host.post(f"{A}/flags/{fid}/resolve", json={"action": "reassign", "user_id": confirmed["an_id"],
                                                     "reply": "An takes it"})
     assert r.status_code == 200 and r.json()["resolution"] == "reassigned"
+    assert r.json()["task"]["assignee"]["user_id"] == confirmed["an_id"] and r.json()["task"]["assignee"]["guest_id"] is None
     assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "keep"}).status_code == 409
     assert [t["task_id"] for t in an.get(f"{A}/me/tasks").json()["items"]] == [t1]
     assert "task_reassigned" in kinds(an) and "flag_resolved" in kinds(vy)
@@ -167,3 +168,72 @@ def test_task_manager_flag_and_resolve(confirmed):
     assert n["unread"] == 0 and all(x["read"] for x in n["items"])
     one = host.get(f"{A}/me/notifications").json()["items"][0]["notification_id"]
     assert host.post(f"{A}/me/notifications/read", json={"ids": [one]}).json()["items"][0]["read"] is True
+
+
+def test_attach_and_detach_a_meeting(app, team):
+    """PUT /meetings/{id}/project: host only, a project the host is a member of, not archived; null detaches.
+    Participants are not added to the project."""
+    host, vy, an = team["host"], team["vy"], team["an"]
+    pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [team["vy_id"]]}).json()["project_id"]
+    r = host.post(f"{A}/meetings", files={"file": ("hop.wav", open_wav(), "audio/wav")},
+                  data={"title": "Họp lẻ", "meeting_date": "2026-11-16", "participant_ids": str(team["an_id"])})
+    mid = r.json()["meeting_id"]
+    assert r.json()["project"] is None
+    app.state.jobs.wait_idle()
+
+    assert an.put(f"{A}/meetings/{mid}/project", json={"project_id": pid}).status_code == 403   # participant
+    assert vy.put(f"{A}/meetings/{mid}/project", json={"project_id": pid}).status_code == 404   # not in the meeting
+    assert host.put(f"{A}/meetings/{mid}/project", json={}).status_code == 422                 # project_id required
+    vy_pid = vy.post(f"{A}/projects", json={"name": "Vy's"}).json()["project_id"]
+    assert host.put(f"{A}/meetings/{mid}/project", json={"project_id": vy_pid}).status_code == 404  # not a member
+    assert host.put(f"{A}/meetings/{mid}/project", json={"project_id": 9999}).status_code == 404
+
+    r = host.put(f"{A}/meetings/{mid}/project", json={"project_id": pid})
+    assert r.status_code == 200 and r.json()["project"] == {"project_id": pid, "name": "Library app", "archived": False}
+    p = host.get(f"{A}/projects/{pid}").json()
+    assert p["stats"]["meetings"] == 1 and {x["display_name"] for x in p["members"]} == {"Long", "Vy"}  # An not added
+    ov = host.get(f"{A}/projects/{pid}/overview").json()
+    assert [x["meeting_id"] for x in ov["meetings"]] == [mid]
+    assert [x["meeting_id"] for x in host.get(f"{A}/meetings", params={"project_id": pid}).json()["items"]] == [mid]
+
+    r = host.put(f"{A}/meetings/{mid}/project", json={"project_id": None})
+    assert r.status_code == 200 and r.json()["project"] is None
+    assert host.get(f"{A}/projects/{pid}").json()["stats"]["meetings"] == 0
+
+    host.patch(f"{A}/projects/{pid}", json={"archived": True})
+    r = host.put(f"{A}/meetings/{mid}/project", json={"project_id": pid})
+    assert r.status_code == 422 and r.json()["error"]["details"]["field"] == "project_id"
+
+    # attaching gives the project owner flag rights, so the owner must be the caller or have taken part in the meeting
+    vy_owned = vy.post(f"{A}/projects", json={"name": "Vy owns", "member_ids": [team["h"]["user_id"]]}).json()["project_id"]
+    r = host.put(f"{A}/meetings/{mid}/project", json={"project_id": vy_owned})
+    assert r.status_code == 403 and r.json() == {"error": {
+        "code": "forbidden", "message": "the project owner must take part in the meeting",
+        "details": {"field": "project_id"}}}
+    an_owned = an.post(f"{A}/projects", json={"name": "An owns", "member_ids": [team["h"]["user_id"]]}).json()["project_id"]
+    r = host.put(f"{A}/meetings/{mid}/project", json={"project_id": an_owned})  # An is a participant
+    assert r.status_code == 200 and r.json()["project"]["project_id"] == an_owned
+    # the current project again is a no-op, even once it is archived
+    an.patch(f"{A}/projects/{an_owned}", json={"archived": True})
+    r = host.put(f"{A}/meetings/{mid}/project", json={"project_id": an_owned})
+    assert r.status_code == 200 and r.json()["project"]["project_id"] == an_owned
+
+
+def test_project_stats_count_only_visible_meetings(app, team):
+    """stats() uses the same meetings as the overview: a member does not count tasks of meetings they cannot open."""
+    host, vy = team["host"], team["vy"]
+    pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [team["vy_id"]]}).json()["project_id"]
+    r = host.post(f"{A}/meetings", files={"file": ("hop.wav", open_wav(), "audio/wav")},
+                  data={"title": "Without Vy", "meeting_date": "2026-11-16", "project_id": str(pid),
+                        "participant_ids": str(team["an_id"])})
+    mid = r.json()["meeting_id"]
+    app.state.jobs.wait_idle()
+    host.post(f"{A}/meetings/{mid}/speakers/confirm")
+    app.state.jobs.wait_idle()
+    for t in host.get(f"{A}/meetings/{mid}/tasks").json()["tasks"]:
+        host.patch(f"{A}/meetings/{mid}/tasks/{t['task_id']}", json={"assignee": {"user_id": team["h"]["user_id"]}})
+    assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 200
+    assert host.get(f"{A}/projects/{pid}").json()["stats"]["tasks"] > 0
+    assert vy.get(f"{A}/projects/{pid}").json()["stats"] == {
+        "meetings": 0, "tasks": 0, "done": 0, "open": 0, "flagged": 0, "progress": 0.0, "last_meeting_date": None}
+    assert vy.get(f"{A}/projects/{pid}/overview").json()["tasks"] == []

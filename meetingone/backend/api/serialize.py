@@ -50,6 +50,7 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "error": _error(mt),
         "host": user_brief(mt.host) if mt.host else None,
         "participants": [{**user_brief(p.user), "role": p.role} for p in parts],
+        "guests": [guest(g) for g in sorted(mt.guests, key=lambda g: g.guest_id)],
         "my_role": my_role,
         "audio": {"file_name": mt.audio_file_name, "duration_ms": mt.audio_duration_ms or 0, "language": mt.language},
         "has_playback": bool(mt.playback_path),
@@ -59,6 +60,10 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "simulated": simulated(mt),
         "created_at": mt.created_at, "updated_at": mt.updated_at, "confirmed_at": mt.confirmed_at,
     }
+
+
+def guest(g: m.Guest) -> dict:
+    return {"guest_id": g.guest_id, "display_name": g.display_name}
 
 
 def project_brief(p: m.Project) -> dict:
@@ -100,6 +105,7 @@ def speaker(sp: m.Speaker, segs: list[m.Segment]) -> dict:
     mine = [g for g in segs if g.speaker_id == sp.speaker_id]
     sample = max(mine, key=lambda g: (g.end_ms - g.start_ms, -g.start_ms), default=None)
     return {"speaker_id": sp.speaker_id, "display_name": sp.display_name, "user_id": sp.user_id,
+            "guest_id": sp.guest_id,
             "named_by": sp.named_by, "match_score": sp.match_score,
             "talk_time_ms": sum(g.end_ms - g.start_ms for g in mine), "n_segments": len(mine),
             "sample_segment": segment(sample) if sample else None}
@@ -114,7 +120,7 @@ def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
                    **({"start_ms": g.start_ms, "end_ms": g.end_ms, "speaker_id": g.speaker_id, "text": g.text} if g else {})})
     return {"task_id": t.task_id, "title": t.title,
             "assignee": {"speaker_id": t.assignee_speaker_id, "display_name": t.assignee_display_name,
-                         "user_id": t.assignee_user_id},
+                         "user_id": t.assignee_user_id, "guest_id": t.assignee_guest_id},
             "deadline": t.deadline, "deadline_text": t.deadline_text, "evidence": ev, "confidence": t.confidence,
             "status": t.review_status, "source": t.source, "work_status": t.work_status,
             "progress_note": t.progress_note, "updated_at": t.updated_at}

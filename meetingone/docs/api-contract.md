@@ -51,7 +51,7 @@ answers `404`; host-only actions answer `403 forbidden` to participants. New err
 | POST | `/meetings/{id}/speakers/confirm` | Checkpoint 1; starts summary + task extraction |
 | PATCH | `/meetings/{id}/segments/{segment_id}` | Edit text only; `409` when a task quote would stop matching |
 | POST | `/meetings/{id}/tasks` | Manual task, at least one evidence segment (rule 5) |
-| POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee user |
+| POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee (user or guest, D16) |
 
 Changes: `POST /meetings` takes `participant_ids` (comma-separated, caller = host); `GET /meetings` lists only my
 meetings; status gains `awaiting_speakers` (between `transcribing` and `summarizing`, `review_state = naming_speakers`);
@@ -62,8 +62,45 @@ Lifecycle: `queued -> diarizing -> transcribing -> awaiting_speakers` (host name
 (`review_state = in_review`, host approves/rejects/edits) `-> confirm` (`review_state = confirmed`, read-only, approved
 tasks appear in "My tasks"). `failed` at any processing step, with Retry.
 
+## Guests and attaching a meeting to a project (D16)
+A **guest** is a name only (someone at the meeting without an account): it can name a speaker and be a task assignee,
+but gives **no access** (no login, no "My tasks", no notifications, no flags). Guests belong to one meeting.
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/meetings/{id}/guests` | `{display_name}`; adds a guest, `201` + Meeting |
+| DELETE | `/meetings/{id}/guests/{guest_id}` | Removes a guest, `204`; `404` if not a guest of this meeting |
+| PUT | `/meetings/{id}/project` | `{project_id: int \| null}`; attaches the meeting to a project, `null` detaches; `200` + Meeting |
+
+- Add/remove guests: host only (`403`), and only before confirm (`409 conflict` when confirmed).
+- Guest names: stored Unicode **NFC** with whitespace collapsed, 1-60 characters, at most **20** guests per meeting.
+  A name must contain a letter or digit and no invisible/control characters (Unicode categories Cc/Cf: zero-width
+  space, bidi controls...). A name must be unique in the meeting, compared after NFC + Python `casefold()` (so a
+  decomposed "ậ" equals the precomposed one), against every participant's `display_name`, `full_name`
+  and nicknames, and against the other guests. `N.Nhật` and `M.Nhật` are different names. Breaking a rule: `422
+  invalid_request` with `details.field = "display_name"` (+ `details.name` on a clash).
+- Deleting a guest that is still an assignee or a speaker name: `409 conflict`, `details: {task_ids: [...], speaker_ids: [...]}`.
+- Upload: `POST /meetings` also takes the repeated form field `guest_names` (same rules; `details.field = "guest_names"`).
+- Meeting gains `guests: [{guest_id, display_name}]` (always present, maybe empty).
+- Task `assignee` gains `guest_id`: `{speaker_id, display_name, user_id, guest_id}`; at most one of `user_id` / `guest_id`
+  is set; unknown assignee = both `null` (P02). `PATCH` task `assignee` takes `{user_id}`, `{guest_id}` or `null`
+  (both ids -> `422`; a guest of another meeting -> `422`). `POST /meetings/{id}/tasks` takes optional `assignee_guest_id`.
+- Speaker gains `guest_id`; `PUT /speakers/{speaker_id}` takes `{user_id}`, `{guest_id}` or `{display_name}` (one replaces
+  the others; the speaker's tasks are renamed as before). A free-text `display_name` follows the same character rules
+  (NFC, letter/digit, no Cc/Cf, max 60): `422`, `details: {field: "display_name"}`.
+- Name matching (AI speaker/assignee names -> people) uses the same NFC + casefold; a participant always wins over a
+  guest with the same name (a guest clashing with a participant renamed later is left out of the pipeline).
+- Confirm: a task assigned to a guest counts as **assigned**. Only accounts get notifications and "My tasks".
+- `PUT /meetings/{id}/project`: host only (`403`); also allowed after confirm. The project must be one the caller is a
+  member of (`404` otherwise or if unknown) and not archived (`422`, `details.field = "project_id"`). Because the project
+  owner can see and resolve flags of the meeting's tasks, the caller must **own the project or the project owner must be a
+  participant of the meeting**; otherwise `403 forbidden`, message `"the project owner must take part in the meeting"`,
+  `details: {field: "project_id"}`. Sending the current `project_id` again is a no-op `200` (even if that project is now
+  archived); `null` detaches. Participants are **not** added to the project automatically.
+
 ## Upload
-`POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`).
+`POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`),
+`guest_names` (repeated, optional; see D16 above).
 Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
 
 ## Status
@@ -80,7 +117,8 @@ Deadline = local `YYYY-MM-DDTHH:MM` (23:59 when only the day was said, D10); unk
 
 ## Speaker naming
 `PUT /meetings/{id}/speakers/{speaker_id}` body `{"display_name": "N.Nhật"}` (`null` clears). The server updates `speakers[]` in the transcript and
-`assignee.display_name` of all tasks with that `speaker_id`; `speaker_id` never changes. Use `N.Nhật` / `M.Nhật`, never just "Nhật".
+`assignee.display_name` of all tasks with that `speaker_id`; `speaker_id` never changes. v0.2 also takes `{user_id}`, and
+D16 `{guest_id}` (see Guests above). Use `N.Nhật` / `M.Nhật`, never just "Nhật".
 
 ## Pagination
 List endpoints use `?limit=` (1-100, default 20) and `?offset=` (default 0). Response: `{ "items": [...], "total": 42, "limit": 20, "offset": 0 }`.

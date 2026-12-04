@@ -9,7 +9,7 @@ import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Select, Spinner, use
 import { t } from "@/i18n";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
-import { AddTaskDialog, TaskEditDialog, participantOptions } from "./TaskDialogs";
+import { AddTaskDialog, TaskEditDialog, parsePerson, personOptions, personValue } from "./TaskDialogs";
 
 /** Below this the row shows "Low confidence". Display only (rule 2): it never approves, assigns or hides anything. */
 const LOW_CONFIDENCE = 0.6;
@@ -35,12 +35,12 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
       </div>
       <Select
         aria-label={`${t.review.assignee}: ${task.title}`}
-        className={!task.assignee.user_id && !removed ? "warn" : ""}
-        value={task.assignee.user_id ? String(task.assignee.user_id) : ""}
+        className={!personValue(task.assignee) && !removed ? "warn" : ""}
+        value={personValue(task.assignee)}
         disabled={update.isPending || removed}
-        onChange={(v) => patch({ assignee: v ? { user_id: Number(v) } : null })}
-        emptyLabel={task.assignee.display_name && !task.assignee.user_id ? `${task.assignee.display_name} (?)` : t.review.choosePerson}
-        options={participantOptions(m)}
+        onChange={(v) => patch({ assignee: parsePerson(v) })}
+        emptyLabel={task.assignee.display_name && !personValue(task.assignee) ? `${task.assignee.display_name} (?)` : t.review.choosePerson}
+        options={personOptions(m)}
       />
       <input
         type="datetime-local"

@@ -11,6 +11,11 @@ test("confirm (approve_drafts, D13) is blocked only by kept tasks without an ass
   expect(b).toEqual({ drafts: [], unassigned: ["b", "e"] });
 });
 
+test("a task assigned to a guest (D16) counts as assigned", () => {
+  const g: Task = { ...task("g", "draft", null), assignee: { speaker_id: null, display_name: "Chị Lan", user_id: null, guest_id: 7 } };
+  expect(localBlockers([g, task("h", "draft", null)]).unassigned).toEqual(["h"]);
+});
+
 test("409 details are read safely", () => {
   expect(confirmBlockers({ draft_task_ids: ["task_0001"], unassigned_task_ids: [] })).toEqual({ drafts: ["task_0001"], unassigned: [] });
   expect(confirmBlockers(undefined)).toEqual({ drafts: [], unassigned: [] });
