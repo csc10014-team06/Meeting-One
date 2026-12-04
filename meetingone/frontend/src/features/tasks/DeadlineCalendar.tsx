@@ -7,8 +7,11 @@ import { t } from "@/i18n";
 import { byDeadlineDay, monthGrid, monthOf, shiftMonth, type Month } from "./calendarGrid";
 
 const key = (x: MyTask) => `${x.meeting.meeting_id}/${x.task_id}`;
+// A day takes the colour of its most pressing task: Flagged red > To do yellow > In progress blue > Done green.
+export const URGENCY = ["flagged", "todo", "in_progress", "done"] as const;
+export const dayStatus = (tasks: MyTask[]) => URGENCY.find((s) => tasks.some((x) => x.column === s)) ?? null;
 
-/** Task manager · Calendar: a month grid where every day with a deadline is highlighted light yellow. Clicking a day
+/** Task manager · Calendar: a month grid where every day with a deadline is coloured by its tasks' status. Clicking a day
  *  lists its tasks below. Tasks without a deadline are not placed on a day (rule 6); a line says how many there are. */
 export function DeadlineCalendar({ items, statusPill }: { items: MyTask[]; statusPill: (x: MyTask) => React.ReactNode }) {
   const today = todayIso();
@@ -38,7 +41,8 @@ export function DeadlineCalendar({ items, statusPill }: { items: MyTask[]; statu
                   if (!day) return <td key={j} className="cal-out" />;
                   const tasks = days.get(day) ?? [];
                   const open = tasks.filter((x) => x.column !== "done").length;
-                  const cls = ["cal-day", tasks.length ? "has-due" : "", day === today ? "today" : "", day === picked ? "picked" : "",
+                  const st = dayStatus(tasks);
+                  const cls = ["cal-day", tasks.length ? `has-due due-${st}` : "", day === today ? "today" : "", day === picked ? "picked" : "",
                     open && day < today ? "late" : ""].filter(Boolean).join(" ");
                   return (
                     <td key={j}>
@@ -46,7 +50,7 @@ export function DeadlineCalendar({ items, statusPill }: { items: MyTask[]; statu
                               aria-label={`${fmtLongDate(day)}${tasks.length ? ` · ${t.cal.count(tasks.length)}` : ""}`}
                               onClick={() => setPicked(day === picked ? null : day)}>
                         <span className="cal-num">{Number(day.slice(8))}</span>
-                        {tasks.slice(0, 2).map((x) => <span key={key(x)} className={`cal-task ${x.column === "done" ? "done" : ""}`}>{x.title}</span>)}
+                        {tasks.slice(0, 2).map((x) => <span key={key(x)} className={`cal-task st-${x.column}`}>{x.title}</span>)}
                         {tasks.length > 2 && <span className="cal-more">{t.cal.more(tasks.length - 2)}</span>}
                       </button>
                     </td>
@@ -56,7 +60,10 @@ export function DeadlineCalendar({ items, statusPill }: { items: MyTask[]; statu
             ))}
           </tbody>
         </table>
-        <p className="hint cal-legend"><i className="cal-swatch" aria-hidden="true" /> {t.cal.legend}{noDate ? ` · ${t.cal.noDate(noDate)}` : ""}</p>
+        <div className="cal-legend">
+          {URGENCY.map((s) => <span key={s} className="cal-key"><i className={`cal-swatch due-${s}`} aria-hidden="true" />{t.tm.cols[s]}</span>)}
+        </div>
+        <p className="hint">{t.cal.legend}{noDate ? ` · ${t.cal.noDate(noDate)}` : ""}</p>
       </section>
 
       {picked && (

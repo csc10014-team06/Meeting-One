@@ -167,24 +167,42 @@
 .kcard .kact > .sel { flex: 1 1 100%; }
 .sel.input-sel { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-default); background: #fff; font-weight: 500; }
 
-/* Task manager · Calendar: days with a deadline are light yellow (--highlight-soft), today is outlined. */
+/* Status colours (one per work status, everywhere): To do yellow, In progress blue, Done green, Flagged red. */
+.p-todo { background: var(--highlight-soft); color: #7a5b00; }
+.kcol.todo .kcol-head { color: #7a5b00; }
+.kcol.in_progress .kcol-head { color: var(--info); }
+.kcol.done .kcol-head { color: var(--success); }
+.kcard { border-left: 4px solid var(--border-default); }
+.kcol.todo .kcard { border-left-color: #f2c94c; }
+.kcol.in_progress .kcard { border-left-color: var(--info); }
+.kcol.done .kcard { border-left-color: var(--success); }
+.kcol.flagged .kcard { border-left-color: var(--danger); }
+
+/* Task manager · Calendar: a day with deadlines takes the colour of its most pressing task; today is outlined. */
 .cal .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .cal .cal-head h2 { flex: 1; margin: 0; text-align: center; }
 .cal-grid { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
 .cal-grid th { font-size: 12px; font-weight: 700; color: var(--ink-400); padding: 4px 0; text-align: center; }
 .cal-grid td { padding: 0; vertical-align: top; }
-.cal-day { width: 100%; min-height: 84px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px; border-radius: 10px; border: 1px solid transparent; background: var(--bg-subtle, #f5f2ea); text-align: left; cursor: pointer; overflow: hidden; }
+.cal-day { width: 100%; min-height: 84px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px; border-radius: 10px; border: 1px solid transparent; background: var(--bg-subtle); text-align: left; cursor: pointer; overflow: hidden; }
 .cal-day:hover { border-color: var(--ink-400); }
-.cal-day.has-due { background: var(--highlight-soft); border-color: #f2dc7a; }
+.due-todo { background: var(--highlight-soft) !important; border-color: #f2dc7a !important; }
+.due-in_progress { background: var(--info-tint) !important; border-color: #b7c9e8 !important; }
+.due-done { background: var(--success-tint) !important; border-color: #b4d9c3 !important; }
+.due-flagged { background: var(--danger-tint) !important; border-color: #e8b4ae !important; }
 .cal-day.late .cal-num { color: var(--danger); }
 .cal-day.today { outline: 2px solid var(--ink-900); outline-offset: -2px; }
-.cal-day.picked { border-color: var(--ink-900); box-shadow: 0 0 0 2px var(--highlight); }
+.cal-day.picked { border-color: var(--ink-900) !important; box-shadow: 0 0 0 2px var(--highlight); }
 .cal-num { font-size: 13px; font-weight: 700; color: var(--ink-700); }
-.cal-task { font-size: 11px; line-height: 1.3; color: var(--ink-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-task.done { color: var(--ink-400); text-decoration: line-through; }
-.cal-more { font-size: 11px; font-weight: 700; color: var(--warning); }
-.cal-legend { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.cal-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--highlight-soft); border: 1px solid #f2dc7a; }
+.cal-task { font-size: 11px; line-height: 1.3; color: var(--ink-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 5px; border-left: 3px solid var(--ink-400); }
+.cal-task.st-todo { border-left-color: #e0b100; }
+.cal-task.st-in_progress { border-left-color: var(--info); }
+.cal-task.st-done { border-left-color: var(--success); color: var(--ink-400); text-decoration: line-through; }
+.cal-task.st-flagged { border-left-color: var(--danger); }
+.cal-more { font-size: 11px; font-weight: 700; color: var(--ink-600); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--ink-700); }
+.cal-key { display: inline-flex; align-items: center; gap: 6px; }
+.cal-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid; }
 @media (max-width: 640px) {
   .cal-day { min-height: 44px; padding: 4px; align-items: center; }
   .cal-task, .cal-more { display: none; }

@@ -85,7 +85,7 @@ export function HomePage() {
             )) : <Empty title={t.home2.noProjects}>{t.home2.noProjectsSub}</Empty>}
         </section>
         <section className="card box" aria-labelledby="hd">
-          <h2 id="hd">{t.home.dueSoon} <Link className="lnk" to="/tasks?view=calendar">{t.home2.taskManager}</Link></h2>
+          <h2 id="hd">{t.home.dueSoon} <Link className="lnk" to="/tasks">{t.home2.taskManager}</Link></h2>
           {soon.length ? soon.map((x) => {
             const late = x.column !== "flagged" && !!x.deadline && daysUntil(x.deadline) < 0;
             return (
