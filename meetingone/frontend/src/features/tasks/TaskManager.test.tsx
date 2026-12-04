@@ -7,6 +7,7 @@ import { UserProvider } from "@/app/AuthProvider";
 import { PlayerProvider } from "@/player/PlayerProvider";
 import { ToastProvider } from "@/ui";
 import { t } from "@/i18n";
+import { fmtLongDate, todayIso } from "@/lib/time";
 import { TaskManagerPage } from "./TaskManagerPage";
 
 const me: User = { user_id: 2, email: "vy@x.vn", full_name: "Thái Hà Vy", display_name: "Vy", nicknames: [], has_voice_sample: true, created_at: "" };
@@ -21,7 +22,7 @@ function task(id: string, column: MyTask["column"], extra: Partial<MyTask> = {})
   };
 }
 
-function setup(items: MyTask[]) {
+function setup(items: MyTask[], path = "/tasks") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   const data: MyTasksResponse = {
     items,
@@ -31,7 +32,7 @@ function setup(items: MyTask[]) {
   qc.setQueryData(wk.myTasks, data);
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <UserProvider value={me}>
           <ToastProvider><PlayerProvider><TaskManagerPage /></PlayerProvider></ToastProvider>
         </UserProvider>
@@ -75,4 +76,18 @@ test("project chips filter the board", () => {
   fireEvent.click(screen.getByRole("button", { name: "Library app" }));
   expect(screen.queryByText("Việc z")).toBeNull();
   expect(screen.getByText("Việc a")).toBeInTheDocument();
+});
+
+test("?view=calendar opens the calendar: a day with a deadline is highlighted and lists its tasks", () => {
+  const today = todayIso();
+  setup([task("a", "todo", { deadline: `${today}T23:59` }), task("b", "done", { deadline: `${today}T10:00` }), task("n", "todo")], "/tasks?view=calendar");
+  expect(screen.getByRole("button", { name: t.tm.calendar })).toHaveAttribute("aria-pressed", "true");
+  const day = screen.getByRole("button", { name: `${fmtLongDate(today)} · ${t.cal.count(2)}` });
+  expect(day).toHaveClass("has-due");
+  expect(screen.getByText(t.cal.noDate(1), { exact: false })).toBeInTheDocument(); // no deadline -> not on a day
+  fireEvent.click(day);
+  const list = screen.getByRole("region", { name: fmtLongDate(today) });
+  expect(within(list).getByText("Việc a")).toBeInTheDocument();
+  expect(within(list).getByText("Việc b")).toBeInTheDocument();
+  expect(within(list).queryByText("Việc n")).toBeNull();
 });

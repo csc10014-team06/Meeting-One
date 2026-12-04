@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useMeeting } from "@/api/meetings";
 import type { FlagReason, MyTask, TaskColumn, WorkStatus } from "@/api/types";
@@ -9,6 +9,7 @@ import { fmtAgo } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Button, Chip, DuePill, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, type Tone, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { DeadlineCalendar } from "./DeadlineCalendar";
 
 const COLS: TaskColumn[] = ["todo", "in_progress", "done", "flagged"];
 const WORK: WorkStatus[] = ["todo", "in_progress", "done"];
@@ -25,9 +26,13 @@ export function WorkPill({ status }: { status: string | null | undefined }) {
 const key = (x: MyTask) => `${x.meeting.meeting_id}/${x.task_id}`;
 const byDeadline = (a: MyTask, b: MyTask) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9");
 
-function readView(): "board" | "list" {
+type View = "board" | "list" | "calendar";
+const VIEWS: View[] = ["board", "list", "calendar"];
+const asView = (v: string | null): View | null => (VIEWS.includes(v as View) ? (v as View) : null);
+
+function readView(): View {
   try {
-    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "board";
+    return asView(localStorage.getItem(VIEW_KEY)) ?? "board";
   } catch {
     return "board";
   }
@@ -239,12 +244,15 @@ export function TaskManagerPage() {
   const update = useUpdateMyTask();
   const withdraw = useWithdrawFlag();
   const toast = useToast();
-  const [view, setView] = useState<"board" | "list">(readView);
+  const [params, setParams] = useSearchParams();
+  // ?view=calendar (the Home link "Task manager →") wins over the remembered view
+  const [view, setView] = useState<View>(() => asView(params.get("view")) ?? readView());
   const [proj, setProj] = useState<number | "all">("all");
   const [noting, setNoting] = useState<MyTask | null>(null);
   const [flagging, setFlagging] = useState<MyTask | null>(null);
-  const pickView = (v: "board" | "list") => {
+  const pickView = (v: View) => {
     setView(v);
+    if (params.has("view")) setParams({}, { replace: true });
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* per-viewer convenience only */ }
   };
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t.common.networkError);
@@ -269,6 +277,7 @@ export function TaskManagerPage() {
         <div className="segmented" role="group" aria-label={t.tm.view}>
           <button type="button" aria-pressed={view === "board"} onClick={() => pickView("board")}>{t.tm.board}</button>
           <button type="button" aria-pressed={view === "list"} onClick={() => pickView("list")}>{t.tm.list}</button>
+          <button type="button" aria-pressed={view === "calendar"} onClick={() => pickView("calendar")}>{t.tm.calendar}</button>
         </div>
       </header>
       <div className="chips" role="group" aria-label={t.tm.filterProject}>
@@ -280,7 +289,9 @@ export function TaskManagerPage() {
       {q.isLoading ? <Spinner label={t.common.loading} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         : !all.length ? <section className="card empty"><Empty title={t.tm.empty}>{t.tm.emptySub}</Empty></section>
-        : view === "board" ? <Board items={items} h={h} /> : <List items={items} h={h} />}
+        : view === "board" ? <Board items={items} h={h} />
+        : view === "list" ? <List items={items} h={h} />
+        : <DeadlineCalendar items={items} statusPill={(x) => <WorkPill status={x.column} />} />}
       {noting && <NoteDialog task={noting} onClose={() => setNoting(null)} />}
       {flagging && <FlagDialog task={flagging} onClose={() => setFlagging(null)} />}
     </>
