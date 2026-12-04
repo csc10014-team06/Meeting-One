@@ -10,6 +10,11 @@ import { t } from "@/i18n";
 
 type Mode = "keep" | "edit" | "reassign" | "remove";
 
+/** Who a flag can be given to (D17): anyone in the meeting except the person who flagged it (the server refuses them).
+ *  Other assignees stay in the list: picking one just takes the flagger off the task. */
+export const reassignOptions = <P extends { user_id: number }>(participants: P[], f: Pick<FlagItem, "by">) =>
+  participants.filter((p) => p.user_id !== f.by?.user_id);
+
 function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; preset?: number; onClose: () => void }) {
   const resolve = useResolveFlag();
   const toast = useToast();
@@ -20,7 +25,7 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
   const [deadline, setDeadline] = useState(f.task.deadline ?? "");
   const [who, setWho] = useState(preset ? String(preset) : f.suggested ? String(f.suggested.user_id) : "");
   const [err, setErr] = useState<string | null>(null);
-  const people = (m.data?.participants ?? []).filter((p) => p.user_id !== f.task.assignee.user_id)
+  const people = reassignOptions(m.data?.participants ?? [], f)
     .map((p) => ({ value: String(p.user_id), label: p.full_name || p.display_name }));
   const submit = () => {
     let body: Resolve;
@@ -97,7 +102,7 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
         <b>{tk.title}</b>
         <div>
           {tk.project?.name ?? t.project.noProject} · {tk.meeting.title || tk.meeting.meeting_date}
-          {" · "}{t.flags.assignedTo(tk.assignee.display_name ?? t.flags.nobody)}
+          {" · "}{t.flags.assignedTo(tk.assignees.map((a) => a.display_name).filter(Boolean).join(", ") || t.flags.nobody)}
           {" · "}{t.flags.due(fmtDeadline(tk.deadline))}
           {tk.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={tk.meeting.meeting_id} ev={e} />)}
         </div>

@@ -5,11 +5,11 @@ import { useMeeting, useTranscript } from "@/api/meetings";
 import { confirmBlockers, localBlockers, useConfirmMeeting, useSummary, useTasks, useUpdateTask, type TaskPatch } from "@/api/tasks";
 import type { Meeting, Task } from "@/api/types";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Select, Spinner, useToast } from "@/ui";
+import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
-import { AddTaskDialog, TaskEditDialog, parsePerson, personOptions, personValue } from "./TaskDialogs";
+import { AddTaskDialog, AssigneePicker, TaskEditDialog, assigneesPayload, needsPerson, personOptions, pickedFromRows } from "./TaskDialogs";
 
 /** Below this the row shows "Low confidence". Display only (rule 2): it never approves, assigns or hides anything. */
 const LOW_CONFIDENCE = 0.6;
@@ -21,6 +21,7 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
     onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
   });
   const removed = task.status === "rejected";
+  const picked = pickedFromRows(task.assignees);
   return (
     <div className={`rv-row ${removed ? "removed" : ""}`}>
       <div>
@@ -33,13 +34,14 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
           {task.deadline_text && <span className="hint">“{task.deadline_text}”</span>}
         </div>
       </div>
-      <Select
-        aria-label={`${t.review.assignee}: ${task.title}`}
-        className={!personValue(task.assignee) && !removed ? "warn" : ""}
-        value={personValue(task.assignee)}
+      {/* several people (D17): each change replaces the task's list at once */}
+      <AssigneePicker
+        compact
+        label={`${t.review.assignee}: ${task.title}`}
+        value={picked}
         disabled={update.isPending || removed}
-        onChange={(v) => patch({ assignee: parsePerson(v) })}
-        emptyLabel={task.assignee.display_name && !personValue(task.assignee) ? `${task.assignee.display_name} (?)` : t.review.choosePerson}
+        warn={!removed && needsPerson(picked)}
+        onChange={(next) => patch({ assignees: assigneesPayload(next) })}
         options={personOptions(m)}
       />
       <input

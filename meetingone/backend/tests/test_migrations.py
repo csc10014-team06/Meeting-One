@@ -30,7 +30,7 @@ def test_upgrade_from_empty(tmp_path):
     t = _tables(db)
     assert {"users", "user_nicknames", "sessions", "voice_samples", "meeting_participants", "meetings", "speakers",
             "segments", "tasks", "task_evidence", "pipeline_runs", "speakers_rename", "meetings_touch", "projects",
-            "project_members", "task_flags", "notifications", "meeting_guests"} <= t
+            "project_members", "task_flags", "notifications", "meeting_guests", "task_assignees", "tasks_touch"} <= t
     upgrade(f"sqlite:///{db.as_posix()}")  # idempotent
 
 
@@ -51,11 +51,14 @@ def test_upgrade_keeps_a_draft_database(tmp_path):
     assert c.execute("SELECT status, review_state FROM meetings").fetchone() == ("done", "in_review")
     assert c.execute("SELECT count(*) FROM tasks").fetchone()[0] == len(tk["tasks"])
     assert c.execute("PRAGMA foreign_key_check").fetchall() == []
+    # 0005: each named assignee became row 1 of task_assignees
+    named = [t for t in tk["tasks"] if t["assignee"]["speaker_id"] or t["assignee"]["display_name"]]
+    assert c.execute("SELECT count(*), max(position) FROM task_assignees").fetchone() == (len(named), 1)
     # extended trigger: naming a speaker with an account renames + assigns its tasks
     c.execute("INSERT INTO users (email, password_hash, full_name, display_name) VALUES ('a@b.vn','h','A','N.Nhật2')")
     c.execute("UPDATE speakers SET user_id = 1, display_name = 'N.Nhật2' WHERE meeting_id = 'm1' AND speaker_id = 'spk_02'")
-    assert c.execute("SELECT DISTINCT assignee_user_id, assignee_display_name FROM tasks "
-                     "WHERE assignee_speaker_id = 'spk_02'").fetchall() == [(1, "N.Nhật2")]
+    assert c.execute("SELECT DISTINCT user_id, display_name FROM task_assignees "
+                     "WHERE speaker_id = 'spk_02'").fetchall() == [(1, "N.Nhật2")]
     # 0003: the old meeting went into the project "General"
     assert c.execute("SELECT p.name FROM meetings m JOIN projects p USING (project_id)").fetchall() == [("General",)]
 
@@ -92,13 +95,17 @@ def test_flag_constraints(tmp_path):
     assert c.execute("SELECT count(*) FROM projects").fetchone()[0] == 0  # empty database: no "General" project
     c.execute("INSERT INTO meetings (meeting_id, meeting_date, audio_path) VALUES ('m', '2026-11-16', 'a')")
     c.execute("INSERT INTO tasks (meeting_id, task_id, title) VALUES ('m', 'task_001', 'Viết báo cáo')")
-    c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'blocked')")
-    with pytest.raises(sqlite3.IntegrityError):  # one open flag per task
-        c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'other')")
+    for i in (1, 2):
+        c.execute(f"INSERT INTO users (email, password_hash, full_name, display_name) VALUES ('u{i}@b.vn','h','U','U{i}')")
+    c.execute("INSERT INTO task_flags (meeting_id, task_id, by_user_id, reason) VALUES ('m', 'task_001', 1, 'blocked')")
+    with pytest.raises(sqlite3.IntegrityError):  # one open flag per task and person (D17)
+        c.execute("INSERT INTO task_flags (meeting_id, task_id, by_user_id, reason) VALUES ('m', 'task_001', 1, 'other')")
+    c.execute("INSERT INTO task_flags (meeting_id, task_id, by_user_id, reason) VALUES ('m', 'task_001', 2, 'other')")
+    c.execute("DELETE FROM task_flags WHERE by_user_id = 2")
     with pytest.raises(sqlite3.IntegrityError):  # resolved needs a resolution
         c.execute("UPDATE task_flags SET resolved_at = 'x'")
     c.execute("UPDATE task_flags SET resolved_at = 'x', resolution = 'kept'")
-    c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'other')")  # history kept
+    c.execute("INSERT INTO task_flags (meeting_id, task_id, by_user_id, reason) VALUES ('m', 'task_001', 1, 'other')")  # history kept
     with pytest.raises(sqlite3.IntegrityError):
         c.execute("INSERT INTO task_flags (meeting_id, task_id, reason) VALUES ('m', 'task_001', 'bad reason')")
     c.execute("DELETE FROM tasks")
@@ -109,7 +116,7 @@ def test_guests_0004(tmp_path):
     """0004 (D16): guests per meeting; naming a speaker as a guest assigns that speaker's tasks to the guest."""
     db = tmp_path / "g.db"
     url = f"sqlite:///{db.as_posix()}"
-    upgrade(url)
+    command.upgrade(_cfg(url), "0004")
     c = sqlite3.connect(db)
     idx = "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('tasks_assignee_guest', 'speakers_guest')"
     assert {r[0] for r in c.execute(idx)} == {"tasks_assignee_guest", "speakers_guest"}
@@ -138,3 +145,97 @@ def test_guests_0004(tmp_path):
     c.close()
     command.upgrade(_cfg(url), "head")
     assert "meeting_guests" in _tables(db)
+
+
+def _db_at_0004_with_tasks(tmp_path):
+    """A 0004 database: users An (1), Vy (2); guest Cô Hoa (1); speakers spk_01 (An), spk_02 (unnamed); tasks:
+    t1 An in_progress + note, t2 guest done, t3 AI name only, t4 nobody, t5 speaker spk_02 only, t6 draft An."""
+    db = tmp_path / "m.db"
+    url = f"sqlite:///{db.as_posix()}"
+    command.upgrade(_cfg(url), "0004")
+    c = sqlite3.connect(db)
+    c.execute("PRAGMA foreign_keys = ON")
+    for i, n in ((1, "An"), (2, "Vy")):
+        c.execute(f"INSERT INTO users (email, password_hash, full_name, display_name) VALUES ('{n}@b.vn','h','{n}','{n}')")
+    c.execute("INSERT INTO meetings (meeting_id, meeting_date, audio_path, status, progress, review_state, confirmed_at) "
+              "VALUES ('m', '2026-11-16', 'a', 'done', 100, 'confirmed', 'x')")
+    c.execute("INSERT INTO meeting_guests (meeting_id, display_name) VALUES ('m', 'Cô Hoa')")
+    c.execute("INSERT INTO speakers (meeting_id, speaker_id, display_name, user_id) VALUES ('m', 'spk_01', 'An', 1)")
+    c.execute("INSERT INTO speakers (meeting_id, speaker_id) VALUES ('m', 'spk_02')")
+    ok = "review_status, reviewed_at) VALUES"
+    c.execute(f"INSERT INTO tasks (meeting_id, task_id, title, assignee_speaker_id, assignee_display_name, "
+              f"assignee_user_id, work_status, work_updated_at, progress_note, progress_note_at, {ok} "
+              f"('m', 't1', 'A', 'spk_01', 'An', 1, 'in_progress', 'w', 'half', 'n', 'approved', 'r')")
+    c.execute(f"INSERT INTO tasks (meeting_id, task_id, title, assignee_display_name, assignee_guest_id, work_status, "
+              f"{ok} ('m', 't2', 'B', 'Cô Hoa', 1, 'done', 'approved', 'r')")
+    c.execute("INSERT INTO tasks (meeting_id, task_id, title, assignee_display_name) VALUES ('m', 't3', 'C', 'Ai đó')")
+    c.execute("INSERT INTO tasks (meeting_id, task_id, title) VALUES ('m', 't4', 'D')")
+    c.execute("INSERT INTO tasks (meeting_id, task_id, title, assignee_speaker_id) VALUES ('m', 't5', 'E', 'spk_02')")
+    c.execute("INSERT INTO tasks (meeting_id, task_id, title, assignee_user_id) VALUES ('m', 't6', 'F', 1)")
+    c.execute("INSERT INTO task_flags (meeting_id, task_id, by_user_id, reason) VALUES ('m', 't1', 1, 'blocked')")
+    c.commit()
+    c.close()
+    return db, url
+
+
+def test_multi_assignee_0005(tmp_path):
+    """0005 (D17): assignee + work status + note move into task_assignees row 1; constraints; trigger; down and up."""
+    db, url = _db_at_0004_with_tasks(tmp_path)
+    command.upgrade(_cfg(url), "head")
+    c = sqlite3.connect(db)
+    c.execute("PRAGMA foreign_keys = ON")
+    cols = {r[1] for r in c.execute("PRAGMA table_info(tasks)")}
+    assert not cols & {"assignee_speaker_id", "assignee_display_name", "assignee_user_id", "assignee_guest_id",
+                       "work_status", "work_updated_at", "progress_note", "progress_note_at"}
+    rows = c.execute("SELECT task_id, position, user_id, guest_id, speaker_id, display_name, work_status, "
+                     "work_updated_at, progress_note, progress_note_at FROM task_assignees ORDER BY task_id").fetchall()
+    assert rows == [("t1", 1, 1, None, "spk_01", "An", "in_progress", "w", "half", "n"),
+                    ("t2", 1, None, 1, None, "Cô Hoa", "done", None, None, None),
+                    ("t3", 1, None, None, None, "Ai đó", None, None, None, None),
+                    ("t5", 1, None, None, "spk_02", None, None, None, None, None),
+                    ("t6", 1, 1, None, None, None, None, None, None, None)]
+    assert c.execute("SELECT count(*) FROM tasks").fetchone()[0] == 6
+    assert c.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert c.execute("SELECT count(*) FROM task_flags").fetchone()[0] == 1
+
+    # XOR: never an account and a guest on the same row; one row per person and task
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO task_assignees (meeting_id, task_id, position, user_id, guest_id) VALUES ('m','t4',1,1,1)")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO task_assignees (meeting_id, task_id, position, user_id) VALUES ('m','t1',2,1)")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO task_assignees (meeting_id, task_id, position, guest_id) VALUES ('m','t2',2,1)")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO task_assignees (meeting_id, task_id, position, work_status) VALUES ('m','t4',1,'late')")
+    c.execute("INSERT INTO task_assignees (meeting_id, task_id, position, user_id, work_status) "
+              "VALUES ('m','t1',2,2,'done')")  # a second person on t1
+    c.execute("INSERT INTO task_flags (meeting_id, task_id, by_user_id, reason) VALUES ('m', 't1', 2, 'other')")
+
+    # trigger: naming spk_02 as Vy assigns t5 to her; naming spk_01 as Vy drops t1's row 1 (Vy is already on t1)
+    c.execute("UPDATE speakers SET user_id = 2, display_name = 'Vy' WHERE speaker_id = 'spk_02'")
+    assert c.execute("SELECT user_id, display_name FROM task_assignees WHERE task_id = 't5'").fetchall() == [(2, "Vy")]
+    c.execute("UPDATE speakers SET user_id = 2, display_name = 'Vy' WHERE speaker_id = 'spk_01'")
+    assert c.execute("SELECT position, user_id FROM task_assignees WHERE task_id = 't1'").fetchall() == [(2, 2)]
+    c.execute("UPDATE speakers SET user_id = NULL, guest_id = 1, display_name = 'Cô Hoa' WHERE speaker_id = 'spk_02'")
+    assert c.execute("SELECT user_id, guest_id FROM task_assignees WHERE task_id = 't5'").fetchall() == [(None, 1)]
+    # cascade: deleting a task deletes its rows; deleting a user leaves an unresolved row
+    c.execute("DELETE FROM tasks WHERE task_id = 't6'")
+    assert c.execute("SELECT count(*) FROM task_assignees WHERE task_id = 't6'").fetchone()[0] == 0
+    c.commit()
+    c.close()
+
+    command.downgrade(_cfg(url), "0004")
+    c = sqlite3.connect(db)
+    assert "task_assignees" not in _tables(db)
+    got = dict((r[0], r[1:]) for r in c.execute(
+        "SELECT task_id, assignee_user_id, assignee_guest_id, assignee_display_name, work_status, progress_note "
+        "FROM tasks ORDER BY task_id"))
+    assert got["t1"] == (2, None, None, "done", None)  # the first remaining row (position 2)
+    assert got["t2"] == (None, 1, "Cô Hoa", "done", None) and got["t4"] == (None, None, None, None, None)
+    assert c.execute("SELECT count(*) FROM task_flags WHERE resolved_at IS NULL").fetchone()[0] == 1  # one per task
+    assert c.execute("PRAGMA foreign_key_check").fetchall() == []
+    c.close()
+    command.upgrade(_cfg(url), "head")
+    c = sqlite3.connect(db)
+    assert c.execute("SELECT task_id, user_id FROM task_assignees WHERE task_id = 't1'").fetchall() == [("t1", 2)]
+    c.close()

@@ -2,7 +2,7 @@
 import { http, HttpResponse, delay } from "msw";
 import transcript001 from "../../../data/samples/meetingone_demo_001.transcript.json";
 import tasks001 from "../../../data/samples/meetingone_demo_001.tasks.json";
-import type { Guest, Meeting, ProjectBrief, Task, Transcript, User } from "@/api/types";
+import type { Guest, Meeting, ProjectBrief, Task, TaskAssignee, Transcript, User, WorkStatus } from "@/api/types";
 
 const A = "/api/v1";
 const now = () => new Date().toISOString();
@@ -34,15 +34,28 @@ const tr = structuredClone(transcript001) as Transcript;
 const userByName = (n: string | null) => users.find((u) => u.display_name === n) ?? null;
 const brief = (u: MockUser) => ({ user_id: u.user_id, display_name: u.display_name, full_name: u.full_name, email: u.email, has_voice_sample: u.has_voice_sample });
 const seg = (id: string) => tr.segments.find((s) => s.segment_id === id)!;
+const row = (x: Partial<TaskAssignee>): TaskAssignee =>
+  ({ speaker_id: null, display_name: null, user_id: null, guest_id: null, work_status: null, progress_note: null, ...x });
 const tasks: Task[] = (tasks001 as any).tasks.map((t: any, i: number) => ({
   ...t,
   assignee: { ...t.assignee, user_id: userByName(t.assignee.display_name)?.user_id ?? null, guest_id: null },
+  // D17: the AI gives 0 or 1 person; a name with no account stays unresolved (both ids null)
+  assignees: t.assignee.display_name || t.assignee.speaker_id
+    ? [row({ speaker_id: t.assignee.speaker_id, display_name: t.assignee.display_name, user_id: userByName(t.assignee.display_name)?.user_id ?? null })]
+    : [],
   evidence: t.evidence.map((e: any) => ({ ...e, start_ms: seg(e.segment_id).start_ms, end_ms: seg(e.segment_id).end_ms, speaker_id: seg(e.segment_id).speaker_id, text: seg(e.segment_id).text })),
   status: i < 3 ? "approved" : "draft",
   source: "ai",
   work_status: null,
   updated_at: now(),
 }));
+
+/** Task status computed from every person's own status (D17). */
+const taskWork = (rows: TaskAssignee[]): WorkStatus | null => {
+  const st = rows.map((r) => r.work_status);
+  if (!st.length || st.some((x) => x === null)) return null;
+  return st.every((x) => x === "done") ? "done" : st.some((x) => x === "in_progress" || x === "done") ? "in_progress" : "todo";
+};
 
 function meeting(): Meeting {
   const host = users[4];
@@ -110,13 +123,43 @@ export const handlers = [
     const t = tasks.find((x) => x.task_id === params.taskId);
     if (!t) return err(404, "not_found", "task not found");
     const b = (await request.json()) as any;
-    if (b.assignee !== undefined) {
-      const u = users.find((x) => x.user_id === b.assignee?.user_id);
-      const g = guests.find((x) => x.guest_id === b.assignee?.guest_id);
-      t.assignee = { speaker_id: null, display_name: u?.display_name ?? g?.display_name ?? null, user_id: u?.user_id ?? null, guest_id: g?.guest_id ?? null };
+    if (b.assignee !== undefined && b.assignees !== undefined) return err(422, "invalid_request", "give assignees or assignee, not both", { field: "assignees" });
+    if (b.assignee !== undefined) b.assignees = b.assignee && (b.assignee.user_id || b.assignee.guest_id) ? [b.assignee] : [];
+    if (b.assignees !== undefined) {
+      // D17: the list replaces the old one, in order; [] = nobody
+      const list = b.assignees as { user_id?: number | null; guest_id?: number | null }[];
+      if (list.length > 30) return err(422, "invalid_request", "at most 30 assignees", { field: "assignees" });
+      const rows: TaskAssignee[] = [];
+      for (const a of list) {
+        if (!!a.user_id === !!a.guest_id) return err(422, "invalid_request", "each assignee is either a user_id or a guest_id", { field: "assignees" });
+        const u = users.find((x) => x.user_id === a.user_id);
+        const g = guests.find((x) => x.guest_id === a.guest_id);
+        if (!u && !g) return err(422, "invalid_request", "an assignee must be a participant or a guest of the meeting", { field: "assignees" });
+        if (rows.some((r) => (u && r.user_id === u.user_id) || (g && r.guest_id === g.guest_id)))
+          return err(422, "invalid_request", "the same person is listed twice", { field: "assignees" });
+        rows.push(row({ display_name: u?.display_name ?? g!.display_name, user_id: u?.user_id ?? null, guest_id: g?.guest_id ?? null }));
+      }
+      t.assignees = rows;
+      t.assignee = rows[0] ? { speaker_id: rows[0].speaker_id, display_name: rows[0].display_name, user_id: rows[0].user_id, guest_id: rows[0].guest_id }
+        : { speaker_id: null, display_name: null, user_id: null, guest_id: null };
       delete b.assignee;
+      delete b.assignees;
     }
     Object.assign(t, b, { updated_at: now() });
+    return HttpResponse.json(t);
+  }),
+  // D17: the host sets a guest's part of a task (only after confirm; the mock meeting stays in review, so this is for
+  // component work and checks the shape only)
+  http.patch(`${A}/meetings/:id/tasks/:taskId/assignees/guest/:guestId`, async ({ params, request }) => {
+    const t = tasks.find((x) => x.task_id === params.taskId);
+    if (!t) return err(404, "not_found", "task not found");
+    const r = t.assignees.find((a) => a.guest_id === Number(params.guestId));
+    if (!r) return err(404, "not_found", "the guest is not an assignee of this task");
+    const b = (await request.json()) as { work_status?: WorkStatus; progress_note?: string | null };
+    if (b.work_status === undefined && b.progress_note === undefined) return err(422, "invalid_request", "nothing to change");
+    if (b.work_status !== undefined) r.work_status = b.work_status;
+    if (b.progress_note !== undefined) r.progress_note = b.progress_note;
+    t.work_status = taskWork(t.assignees);
     return HttpResponse.json(t);
   }),
   http.post(`${A}/meetings/:id/guests`, async ({ request }) => {
@@ -130,7 +173,7 @@ export const handlers = [
   }),
   http.delete(`${A}/meetings/:id/guests/:guestId`, ({ params }) => {
     const gid = Number(params.guestId);
-    const used = tasks.filter((t) => t.assignee.guest_id === gid).map((t) => t.task_id);
+    const used = tasks.filter((t) => t.assignees.some((a) => a.guest_id === gid)).map((t) => t.task_id);
     if (used.length) return err(409, "conflict", "the guest still has tasks", { task_ids: used, speaker_ids: [] });
     const i = guests.findIndex((g) => g.guest_id === gid);
     if (i < 0) return err(404, "not_found", "guest not found");
@@ -145,10 +188,13 @@ export const handlers = [
     return HttpResponse.json(meeting());
   }),
   http.get(`${A}/me/tasks`, () => {
-    const items = tasks.filter((t) => t.assignee.user_id === me?.user_id && t.status === "approved").map((t) => ({
-      ...t, work_status: t.work_status ?? "todo", column: t.work_status ?? "todo", flag: null, project: null, progress_note: null,
-      meeting: { meeting_id: tr.meeting_id, title: meeting().title, meeting_date: tr.meeting_date, host: null },
-    }));
+    const items = tasks.filter((t) => t.assignees.some((a) => a.user_id === me?.user_id) && t.status === "approved").map((t) => {
+      const mine = t.assignees.find((a) => a.user_id === me?.user_id)!;
+      return {
+        ...t, work_status: mine.work_status ?? "todo", column: mine.work_status ?? "todo", flag: null, flags: [], project: null, progress_note: mine.progress_note,
+        meeting: { meeting_id: tr.meeting_id, title: meeting().title, meeting_date: tr.meeting_date, host: null },
+      };
+    });
     const counts = { todo: 0, in_progress: 0, done: 0, flagged: 0 } as Record<string, number>;
     items.forEach((x) => { counts[x.column] += 1; });
     return HttpResponse.json({ items, counts, projects: [] });

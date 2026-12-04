@@ -23,6 +23,13 @@ export function WorkPill({ status }: { status: string | null | undefined }) {
   return <Pill tone={TONE[status] ?? "neutral"}>{t.tm.cols[status] ?? status}</Pill>;
 }
 
+/** D17: names of the OTHER assignees who flagged this task (my own flag is `task.flag`); null when none. My own
+ *  column and status stay mine: someone else's flag does not block me. */
+export function othersFlagged(task: Pick<MyTask, "flag" | "flags">): string | null {
+  const names = (task.flags ?? []).filter((f) => f.flag_id !== task.flag?.flag_id).map((f) => f.by?.display_name ?? "?");
+  return names.length ? names.join(", ") : null;
+}
+
 const key = (x: MyTask) => `${x.meeting.meeting_id}/${x.task_id}`;
 const byDeadline = (a: MyTask, b: MyTask) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9");
 
@@ -68,6 +75,7 @@ function Card({ task, h, onDragStart }: { task: MyTask; h: Handlers; onDragStart
       <span className="kt">{task.title}</span>
       <span className="km">{task.project?.name ?? t.project.noProject} · {task.meeting.title || task.meeting.meeting_date}</span>
       {task.progress_note && !flagged && <span className="kn">{t.tm.notePrefix} {task.progress_note}</span>}
+      {!task.flag && othersFlagged(task) && <span className="kn bad">{t.tm.otherFlagged(othersFlagged(task)!)}</span>}
       {task.flag && (
         <span className="kn bad">
           {t.tm.reasons[task.flag.reason]}{task.flag.suggested ? ` · ${t.tm.suggested(task.flag.suggested.display_name)}` : ""} · {t.tm.waiting}

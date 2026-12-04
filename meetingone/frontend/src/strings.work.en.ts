@@ -95,6 +95,7 @@ export const workEn: typeof workVi = {
     noProject: "No project",
   },
   tm: {
+    otherFlagged: (names: string) => `Flagged by ${names} · waiting for the host`,
     title: "Task manager",
     sub: "Every task assigned to you, from every project",
     board: "Board",
@@ -213,6 +214,7 @@ export const workEn: typeof workVi = {
         return `${s(p.by)} kept “${s(p.task_title)}” as is${reply}`;
       },
       task_reassigned: (p: P) => `${s(p.by)} gave you a task: “${s(p.task_title)}”.`,
+      task_edited: (p: P) => `${s(p.by)} updated “${s(p.task_title)}” (title or deadline).`,
       project_added: (p: P) => `${s(p.by)} added you to the project “${s(p.project_name)}”.`,
     } as Record<string, (p: P) => string>,
   },

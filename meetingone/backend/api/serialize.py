@@ -111,16 +111,33 @@ def speaker(sp: m.Speaker, segs: list[m.Segment]) -> dict:
             "sample_segment": segment(sample) if sample else None}
 
 
-def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
-    """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup."""
+def assignee(a: m.TaskAssignee) -> dict:
+    return {"speaker_id": a.speaker_id, "display_name": a.display_name, "user_id": a.user_id, "guest_id": a.guest_id,
+            "work_status": a.work_status, "progress_note": a.progress_note}
+
+
+NO_ASSIGNEE = {"speaker_id": None, "display_name": None, "user_id": None, "guest_id": None}
+
+
+def task(t: m.Task, segs: dict[str, m.Segment], me: int | None = None) -> dict:
+    """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup.
+
+    D17: `assignees` lists every person with their own work status / note; `assignee` is the first of them (or the
+    all-null object, P02) for the tasks.schema.json shape. `work_status` is the task's computed status and
+    `progress_note` the first assignee's note, except with `me` (My tasks): then both are the caller's own row."""
     ev = []
     for e in t.evidence:
         g = segs.get(e.segment_id)
         ev.append({"segment_id": e.segment_id, "quote": e.quote,
                    **({"start_ms": g.start_ms, "end_ms": g.end_ms, "speaker_id": g.speaker_id, "text": g.text} if g else {})})
+    rows = sorted(t.assignees, key=lambda a: a.position)
+    first = rows[0] if rows else None
+    mine = next((a for a in rows if me is not None and a.user_id == me), None)
+    work_status = (mine.work_status if t.review_status == "approved" else None) if mine else t.work_status
+    note = mine.progress_note if mine else first.progress_note if first else None
     return {"task_id": t.task_id, "title": t.title,
-            "assignee": {"speaker_id": t.assignee_speaker_id, "display_name": t.assignee_display_name,
-                         "user_id": t.assignee_user_id, "guest_id": t.assignee_guest_id},
+            "assignee": {k: getattr(first, k) for k in NO_ASSIGNEE} if first else dict(NO_ASSIGNEE),
+            "assignees": [assignee(a) for a in rows],
             "deadline": t.deadline, "deadline_text": t.deadline_text, "evidence": ev, "confidence": t.confidence,
-            "status": t.review_status, "source": t.source, "work_status": t.work_status,
-            "progress_note": t.progress_note, "updated_at": t.updated_at}
+            "status": t.review_status, "source": t.source, "work_status": work_status,
+            "progress_note": note, "updated_at": t.updated_at}

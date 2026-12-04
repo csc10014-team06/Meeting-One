@@ -14,11 +14,18 @@ import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "@/features/meetings/common";
 import { attachError } from "@/features/meetings/guestNames";
 import { WorkPill } from "@/features/tasks/TaskManagerPage";
+import { AssigneeList, personStatus } from "@/features/tasks/AssigneeStatus";
 import { Avatars, Pbar } from "./ProjectsPage";
 import { ProjectForm } from "./ProjectForm";
 
 type Tab = "overview" | "meetings" | "tasks" | "members";
 const overdue = (x: MyTask) => x.column !== "done" && x.column !== "flagged" && !!x.deadline && daysUntil(x.deadline) < 0;
+
+/** D17: a person filter matches a task when they are ANY of its assignees. */
+export const hasAssignee = (x: Pick<MyTask, "assignees">, uid: number) => x.assignees.some((a) => a.user_id === uid);
+/** Tasks where this member's OWN part is still open (to do / in progress, not flagged by them). */
+export const openFor = (tasks: MyTask[], uid: number) => tasks.filter((x) => x.assignees.some((a) => a.user_id === uid
+  && ["todo", "in_progress"].includes(personStatus(a, x.flags) ?? ""))).length;
 
 const meetingName = (m: Meeting) => m.title || m.audio?.file_name || m.meeting_id;
 
@@ -161,7 +168,7 @@ function Overview({ d }: { d: ProjectOverview }) {
 function Tasks({ d }: { d: ProjectOverview }) {
   const [who, setWho] = useState<number | "all" | "none">("all");
   const [st, setSt] = useState<string>("any");
-  const list = d.tasks.filter((x) => (who === "all" || (who === "none" ? !x.assignee.user_id && !x.assignee.guest_id : x.assignee.user_id === who))
+  const list = d.tasks.filter((x) => (who === "all" || (who === "none" ? !x.assignees.some((a) => a.user_id || a.guest_id) : hasAssignee(x, who)))
     && (st === "any" || (st === "overdue" ? overdue(x) : x.column === st)));
   const statuses: [string, string][] = [["any", t.project.any], ["todo", t.tm.cols.todo], ["in_progress", t.tm.cols.in_progress],
     ["done", t.tm.cols.done], ["flagged", t.tm.cols.flagged], ["overdue", t.project.overdue]];
@@ -193,7 +200,7 @@ function Tasks({ d }: { d: ProjectOverview }) {
                       {x.meeting.title || x.meeting.meeting_date} · {x.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={x.meeting.meeting_id} ev={e} />)}
                     </small>
                   </td>
-                  <td><span className="who-cell"><Avatar name={x.assignee.display_name} id={x.assignee.user_id} size={24} /> {x.assignee.display_name ?? t.project.unassigned}</span></td>
+                  <td><AssigneeList rows={x.assignees} flags={x.flags} /></td>
                   <td><DuePill deadline={x.deadline} done={x.column === "done"} /></td>
                   <td><WorkPill status={x.column} /></td>
                   <td style={{ textAlign: "right" }}>{x.column === "flagged" && d.can_resolve_flags && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}</td>
@@ -213,7 +220,7 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
   const [q, setQ] = useState("");
   const search = useUserSearch(q);
   const others = (search.data ?? []).filter((u) => !d.project.members.some((m) => m.user_id === u.user_id));
-  const open = (uid: number) => d.tasks.filter((x) => x.assignee.user_id === uid && (x.column === "todo" || x.column === "in_progress")).length;
+  const open = (uid: number) => openFor(d.tasks, uid);
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t.common.networkError);
   return (
     <>
