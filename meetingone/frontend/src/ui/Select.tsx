@@ -2,7 +2,7 @@ import * as RS from "@radix-ui/react-select";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 
-export type SelectOption = { value: string; label: ReactNode; text?: string };
+export type SelectOption = { value: string; label: ReactNode; text?: string; disabled?: boolean };
 
 // Radix does not allow an item with value "": the "nothing chosen" option uses this value internally.
 const NONE = "__none__";
@@ -26,7 +26,7 @@ export function Select({ value, onChange, options, emptyLabel, placeholder, clas
           <RS.ScrollUpButton className="sel-scroll"><Chevron up /></RS.ScrollUpButton>
           <RS.Viewport className="sel-viewport">
             {emptyLabel !== undefined && <Item value={NONE} label={emptyLabel} />}
-            {options.map((o) => <Item key={o.value} value={o.value} label={o.label} text={o.text} />)}
+            {options.map((o) => <Item key={o.value} value={o.value} label={o.label} text={o.text} disabled={o.disabled} />)}
           </RS.Viewport>
           <RS.ScrollDownButton className="sel-scroll"><Chevron /></RS.ScrollDownButton>
         </RS.Content>
@@ -35,9 +35,9 @@ export function Select({ value, onChange, options, emptyLabel, placeholder, clas
   );
 }
 
-function Item({ value, label, text }: { value: string; label: ReactNode; text?: string }) {
+function Item({ value, label, text, disabled }: { value: string; label: ReactNode; text?: string; disabled?: boolean }) {
   return (
-    <RS.Item className="sel-item" value={value} textValue={text}>
+    <RS.Item className="sel-item" value={value} textValue={text} disabled={disabled}>
       <RS.ItemText>{label}</RS.ItemText>
       <RS.ItemIndicator className="sel-check"><Icon name="check" size={14} /></RS.ItemIndicator>
     </RS.Item>

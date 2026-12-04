@@ -9,7 +9,30 @@ import { fmtClock } from "@/lib/time";
 import { Button, Field, Input, Modal, Select, useToast } from "@/ui";
 import { t } from "@/i18n";
 
-export const participantOptions = (m: Meeting) => m.participants.map((p) => ({ value: String(p.user_id), label: p.display_name }));
+// One picker value for "a participant or a guest" (D16): "u:<user_id>" / "g:<guest_id>", "" = nobody.
+export type Person = { user_id: number } | { guest_id: number };
+
+/** Participants, then guests tagged "Guest". */
+export const personOptions = (m: Pick<Meeting, "participants" | "guests">) => [
+  ...m.participants.map((p) => ({ value: `u:${p.user_id}`, label: p.display_name, text: p.display_name })),
+  ...(m.guests ?? []).map((g) => ({ value: `g:${g.guest_id}`, label: `${g.display_name} · ${t.guests.tag}`, text: g.display_name })),
+];
+
+/** The picker value of an assignee or speaker ("" when neither a user nor a guest). */
+export const personValue = (x: { user_id?: number | null; guest_id?: number | null }) =>
+  x.user_id ? `u:${x.user_id}` : x.guest_id ? `g:${x.guest_id}` : "";
+
+/** Inverse of personValue: null for "" or anything that is not u:<n> / g:<n>. */
+export function parsePerson(v: string): Person | null {
+  const r = /^([ug]):(\d+)$/.exec(v);
+  if (!r) return null;
+  return r[1] === "u" ? { user_id: Number(r[2]) } : { guest_id: Number(r[2]) };
+}
+
+const assigneeIds = (p: Person | null) => ({
+  assignee_user_id: p && "user_id" in p ? p.user_id : null,
+  assignee_guest_id: p && "guest_id" in p ? p.guest_id : null,
+});
 
 function errText(e: unknown) {
   return e instanceof ApiError ? e.message : e ? t.common.networkError : null;
@@ -18,7 +41,7 @@ function errText(e: unknown) {
 // Same limits as the backend (TaskPatch / TaskCreate). A deadline is a local date AND time, YYYY-MM-DDTHH:MM (D10).
 const title = z.string().trim().min(1, t.review.errTitle).max(300, t.review.errTitle);
 const deadline = z.string().regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?$/, t.review.errDeadline);
-const assignee = z.string(); // "" = nobody yet, else a participant's user_id
+const assignee = z.string(); // "" = nobody yet, else personValue(): "u:<user_id>" or "g:<guest_id>"
 
 export const editSchema = z.object({ title, deadline, deadline_text: z.string().trim().max(300), assignee });
 export const addSchema = z.object({
@@ -32,7 +55,7 @@ type AddForm = z.infer<typeof addSchema>;
 export function TaskEditDialog({ m, task, onClose }: { m: Meeting; task: Task; onClose: () => void }) {
   const update = useUpdateTask(m.meeting_id);
   const toast = useToast();
-  const before = task.assignee.user_id ? String(task.assignee.user_id) : "";
+  const before = personValue(task.assignee);
   const { register, control, handleSubmit, formState: { errors } } = useForm<EditForm>({
     resolver: zodResolver(editSchema),
     defaultValues: { title: task.title, deadline: task.deadline ?? "", deadline_text: task.deadline_text ?? "", assignee: before },
@@ -43,7 +66,7 @@ export function TaskEditDialog({ m, task, onClose }: { m: Meeting; task: Task; o
       title: v.title,
       deadline: v.deadline || null,
       deadline_text: v.deadline_text || null,
-      ...(v.assignee !== before ? { assignee: v.assignee ? { user_id: Number(v.assignee) } : null } : {}),
+      ...(v.assignee !== before ? { assignee: parsePerson(v.assignee) } : {}),
     },
   }, { onSuccess: () => { toast(t.review.saved); onClose(); } }));
   return (
@@ -56,7 +79,7 @@ export function TaskEditDialog({ m, task, onClose }: { m: Meeting; task: Task; o
         <Field label={t.review.assignee} htmlFor="edWho">
           <Controller control={control} name="assignee" render={({ field }) => (
             <Select id="edWho" className="select" value={field.value} onChange={field.onChange}
-                    emptyLabel={t.common.unassigned} options={participantOptions(m)} />
+                    emptyLabel={t.common.unassigned} options={personOptions(m)} />
           )} />
         </Field>
         <div className="grid2">
@@ -86,7 +109,7 @@ export function AddTaskDialog({ m, transcript, onClose }: { m: Meeting; transcri
   const names = useMemo(() => Object.fromEntries(transcript.speakers.map((s, i) => [s.speaker_id, s.display_name ?? t.speakers.voice(i + 1)])), [transcript]);
   const segs = transcript.segments.filter((g) => !q || g.text.toLowerCase().includes(q.toLowerCase()));
   const save = handleSubmit((v) => create.mutate({
-    title: v.title, assignee_user_id: v.assignee ? Number(v.assignee) : null, deadline: v.deadline || null, deadline_text: null,
+    title: v.title, ...assigneeIds(parsePerson(v.assignee)), deadline: v.deadline || null, deadline_text: null,
     evidence: v.evidence.map((segment_id) => ({ segment_id })),
   }, { onSuccess: () => { toast(t.review.saved); onClose(); } }));
   return (
@@ -100,7 +123,7 @@ export function AddTaskDialog({ m, transcript, onClose }: { m: Meeting; transcri
           <Field label={t.review.assignee} htmlFor="adWho">
             <Controller control={control} name="assignee" render={({ field }) => (
               <Select id="adWho" className="select" value={field.value} onChange={field.onChange}
-                      emptyLabel={t.common.unassigned} options={participantOptions(m)} />
+                      emptyLabel={t.common.unassigned} options={personOptions(m)} />
             )} />
           </Field>
           <Field label={t.review.deadline} htmlFor="adDl" error={errors.deadline?.message}>

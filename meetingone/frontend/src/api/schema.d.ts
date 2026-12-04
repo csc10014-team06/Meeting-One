@@ -408,6 +408,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a guest (name only, no account and no access) to the meeting (host only, before confirm)
+         * @description The name (1-60 characters, stored Unicode NFC with whitespace collapsed, at least one letter or digit, no
+         *     Cc/Cf characters such as zero-width space or bidi controls) must not equal (NFC + casefold) a participant's
+         *     display_name, nickname or full name or another guest (422, `details.field = display_name`, + `details.name`
+         *     on a clash). At most 20 guests.
+         *     409 once the meeting is confirmed.
+         */
+        post: operations["addGuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/guests/{guest_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+                guest_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a guest (host only, before confirm)
+         * @description 409 `conflict` with `details.task_ids` / `details.speaker_ids` while a task is assigned to the guest or a
+         *     speaker is named as the guest (reassign or rename them first), and once the meeting is confirmed.
+         */
+        delete: operations["removeGuest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Attach the meeting to a project, or detach it with null (host only, also after confirm)
+         * @description The project must be one the caller is a member of (404 otherwise) and not archived (422). Attaching gives the
+         *     project owner flag rights on the meeting, so the caller must own the project or the project owner must be a
+         *     participant of the meeting: otherwise 403 `{"error": {"code": "forbidden", "message": "the project owner must
+         *     take part in the meeting", "details": {"field": "project_id"}}}`. Sending the meeting's current project_id is a
+         *     no-op 200 (even if that project is archived). null detaches. Participants are not added to the project.
+         */
+        put: operations["setMeetingProject"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/status": {
         parameters: {
             query?: never;
@@ -478,7 +554,8 @@ export interface paths {
         put?: never;
         /**
          * Checkpoint 2 - host confirms the reviewed tasks (meeting becomes read-only)
-         * @description 409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee user,
+         * @description 409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee (neither
+         *     a user nor a guest),
          *     or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
          *     decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Approved tasks
          *     then get `work_status = todo`.
@@ -678,8 +755,12 @@ export interface paths {
         get?: never;
         /**
          * Name a speaker (host only)
-         * @description Body `{user_id}` (must be a participant; display_name becomes that user's) or `{display_name}` (free text,
-         *     null clears). The server propagates the name and user to every task with this `speaker_id`.
+         * @description Body `{user_id}` (must be a participant; display_name becomes that user's), `{guest_id}` (a guest of this
+         *     meeting; display_name becomes the guest's) or `{display_name}` (free text, null clears; clears user and guest;
+         *     stored NFC with whitespace collapsed, max 60 characters, needs a letter or digit and no Cc/Cf characters,
+         *     else 422 `details.field = display_name`).
+         *     Giving both user_id and guest_id is 422. The server propagates the name, user and guest to every task with
+         *     this `speaker_id`.
          */
         put: operations["nameSpeaker"];
         post?: never;
@@ -765,6 +846,8 @@ export interface components {
             error?: components["schemas"]["ErrorBody"] | null;
             host: components["schemas"]["UserBrief"];
             participants: components["schemas"]["Participant"][];
+            /** @description People without an account (D16), oldest first */
+            guests: components["schemas"]["Guest"][];
             /** @enum {string} */
             my_role: "host" | "member";
             /** @description duration_ms may be unknown (0) until transcribing is done */
@@ -806,6 +889,7 @@ export interface components {
             speaker_id: string;
             display_name: string | null;
             user_id?: number | null;
+            guest_id?: number | null;
             /** @enum {string|null} */
             named_by?: "voice_profile" | "reviewer" | null;
             /** @description Cosine similarity of the voice match, display only (rule 2) */
@@ -816,7 +900,19 @@ export interface components {
         };
         SpeakerUpdate: {
             user_id?: number | null;
+            guest_id?: number | null;
             display_name?: string | null;
+        };
+        Guest: {
+            guest_id: number;
+            display_name: string;
+        };
+        GuestIn: {
+            display_name: string;
+        };
+        MeetingProjectIn: {
+            /** @description null detaches the meeting from its project */
+            project_id: number | null;
         };
         Summary: {
             meeting_id: string;
@@ -842,6 +938,8 @@ export interface components {
             speaker_id: string | null;
             display_name: string | null;
             user_id?: number | null;
+            /** @description Set when the assignee is a guest (D16); at most one of user_id / guest_id */
+            guest_id?: number | null;
         };
         /** @description A task as in `schemas/tasks.schema.json` plus review fields. */
         Task: {
@@ -1003,6 +1101,8 @@ export interface components {
         TaskCreate: {
             title: string;
             assignee_user_id?: number | null;
+            /** @description A guest of this meeting; not together with assignee_user_id */
+            assignee_guest_id?: number | null;
             deadline?: string | null;
             deadline_text?: string | null;
             evidence: {
@@ -1013,9 +1113,10 @@ export interface components {
         };
         TaskUpdate: {
             title?: string;
-            /** @description {user_id} of a participant; null or {user_id: null} clears */
+            /** @description {user_id} of a participant or {guest_id} of a guest of this meeting (both is 422); null or {} clears */
             assignee?: {
                 user_id?: number | null;
+                guest_id?: number | null;
             } | null;
             deadline?: string | null;
             deadline_text?: string | null;
@@ -1835,6 +1936,14 @@ export interface operations {
                     participant_ids?: string;
                     /** @description Project the meeting belongs to (member, not archived) */
                     project_id?: number;
+                    /**
+                     * @description Repeated form field, one guest (no account) per value. Names are stored Unicode NFC with whitespace
+                     *     collapsed; blank values are ignored. 422 (`details.field = guest_names`) for more than 20 names, a
+                     *     name with invisible/control characters (Unicode Cc/Cf, e.g. zero-width space) or without a letter or
+                     *     digit, or a name that equals (NFC + casefold) a participant's display_name, nickname or full name,
+                     *     or another guest (then also `details.name`).
+                     */
+                    guest_names?: string[];
                 };
             };
         };
@@ -1896,6 +2005,89 @@ export interface operations {
             };
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    addGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestIn"];
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+                guest_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setMeetingProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingProjectIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getMeetingStatus: {

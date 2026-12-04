@@ -1,11 +1,13 @@
-"""/meetings: upload (caller = host), list mine, get, status, retry, playback audio with Range."""
+"""/meetings: upload (caller = host), list mine, get, status, retry, playback audio with Range, guests (D16),
+attach to / detach from a project."""
 from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -15,10 +17,12 @@ from ..services import storage
 from ..settings import Settings
 from . import serialize
 from .deps import MeetingAccess, access, current_user, db, settings
-from .errors import ApiError, conflict, invalid
+from .errors import ApiError, conflict, invalid, not_found
+from .projects import member_project
 
 router = APIRouter(tags=["Meetings"])
 STATUSES = ("queued", "diarizing", "transcribing", "awaiting_speakers", "summarizing", "done", "failed")
+MAX_GUESTS = 20
 
 
 def jobs(request: Request):
@@ -36,11 +40,36 @@ def _ids(raw: str | None) -> list[int]:
     return list(dict.fromkeys(out))
 
 
+def _guest_name(raw: str | None, field: str) -> str:
+    """Stored NFC with whitespace collapsed; invisible/control characters or no letter/digit -> 422."""
+    name = repo.clean_name(raw)
+    if not 1 <= len(name) <= 60:
+        raise invalid("a guest name has 1 to 60 characters", {"field": field})
+    if not repo.name_ok(name):
+        raise invalid(repo.NAME_RULE, {"field": field})
+    return name
+
+
+def _guest_names(raw: list[str], people: list[m.User]) -> list[str]:
+    """Guests (D16) given at upload: names unique in the meeting, never a participant's name, nickname or full name."""
+    given = [x for x in raw if repo.clean_name(x)]
+    if len(given) > MAX_GUESTS:
+        raise invalid(f"at most {MAX_GUESTS} guests", {"field": "guest_names"})
+    names = [_guest_name(x, "guest_names") for x in given]
+    taken = set().union(*(repo.user_names(u) for u in people))
+    for n in names:
+        key = repo.norm_name(n)
+        if key in taken:
+            raise invalid("this name is already used in the meeting", {"field": "guest_names", "name": n})
+        taken.add(key)
+    return names
+
+
 @router.post("/meetings", status_code=202)
 def create_meeting(request: Request, file: UploadFile = File(...), title: str | None = Form(None),
                    meeting_date: str | None = Form(None), language: str = Form("vi-VN"),
                    participant_ids: str | None = Form(None), project_id: int | None = Form(None),
-                   s: Session = Depends(db),
+                   guest_names: list[str] = Form([]), s: Session = Depends(db),
                    user: m.User = Depends(current_user), cfg: Settings = Depends(settings)):
     ext = storage.extension(file, storage.MEETING_EXT)
     date = (meeting_date or "").strip() or dt.date.today().isoformat()
@@ -62,6 +91,7 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
     if len(members) != len(ids):
         raise invalid("unknown participant", {"field": "participant_ids",
                                               "unknown": sorted(set(ids) - {u.user_id for u in members})})
+    guests = _guest_names(guest_names, [user, *members])
     meeting_id = storage.new_meeting_id()
     folder = storage.meeting_dir(cfg.data_dir, meeting_id)
     original = folder / f"original{ext}"
@@ -76,6 +106,7 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
                    status_message="queued", project_id=project.project_id if project else None)
     mt.participants = [m.Participant(user_id=user.user_id, role="host")] + \
                       [m.Participant(user_id=u.user_id, role="member") for u in members]
+    mt.guests = [m.Guest(display_name=n, added_by_user_id=user.user_id) for n in guests]
     s.add(mt)
     s.commit()  # the worker thread must see the row
     jobs(request).submit(meeting_id, "speech")
@@ -137,3 +168,70 @@ def audio(a: MeetingAccess = Depends(access)):
     if path is None or not path.exists():
         raise ApiError(409, "not_ready", "the playback file is not ready yet")
     return FileResponse(path, media_type=storage.media_type(path), headers={"Cache-Control": "private, max-age=3600"})
+
+
+class GuestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    display_name: str
+
+
+@router.post("/meetings/{meeting_id}/guests", status_code=201)
+def add_guest(body: GuestIn, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """A guest (D16) is a name only: a speaker name and an assignee, never access to the meeting."""
+    a.require_editable()
+    mt = a.meeting
+    name = _guest_name(body.display_name, "display_name")
+    if len(mt.guests) >= MAX_GUESTS:
+        raise invalid(f"at most {MAX_GUESTS} guests", {"field": "display_name"})
+    if repo.name_taken(s, mt, name):
+        raise invalid("this name is already used in the meeting", {"field": "display_name", "name": name})
+    mt.guests.append(m.Guest(display_name=name, added_by_user_id=a.user.user_id))
+    s.flush()
+    return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+@router.delete("/meetings/{meeting_id}/guests/{guest_id}", status_code=204)
+def remove_guest(guest_id: int, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    a.require_editable()
+    mt = a.meeting
+    g = next((x for x in mt.guests if x.guest_id == guest_id), None)
+    if g is None:
+        raise not_found("guest")
+    task_ids = list(s.execute(select(m.Task.task_id).where(m.Task.meeting_id == mt.meeting_id,
+                                                           m.Task.assignee_guest_id == guest_id)
+                              .order_by(m.Task.task_id)).scalars())
+    speaker_ids = list(s.execute(select(m.Speaker.speaker_id).where(m.Speaker.meeting_id == mt.meeting_id,
+                                                                    m.Speaker.guest_id == guest_id)
+                                 .order_by(m.Speaker.speaker_id)).scalars())
+    if task_ids or speaker_ids:
+        raise conflict("the guest is still a speaker name or an assignee",
+                       {"task_ids": task_ids, "speaker_ids": speaker_ids})
+    mt.guests.remove(g)
+    s.flush()
+    return Response(status_code=204)
+
+
+class MeetingProjectIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: int | None
+
+
+@router.put("/meetings/{meeting_id}/project")
+def set_project(body: MeetingProjectIn, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """Attach the meeting to a project the host is a member of (also after confirm), or detach it with null.
+    Attaching gives the project owner flag rights on the meeting, so the caller must own the project or its owner must
+    have taken part in the meeting. The current project again is a no-op. Participants are not added to the project."""
+    a.require_host()
+    mt = a.meeting
+    if body.project_id is None:
+        mt.project_id = None
+    elif body.project_id != mt.project_id:
+        p = member_project(s, body.project_id, a.user)
+        if p.archived:
+            raise invalid("the project is archived", {"field": "project_id"})
+        if p.owner_user_id != a.user.user_id and not repo.is_participant(mt, p.owner_user_id):
+            raise ApiError(403, "forbidden", "the project owner must take part in the meeting", {"field": "project_id"})
+        mt.project_id = p.project_id
+    s.flush()
+    s.refresh(mt)
+    return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))

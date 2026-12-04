@@ -81,7 +81,8 @@ def stats(s: Session, p: m.Project, user: m.User) -> dict:
     vis = work.visible_meetings(user)
     n_meet = s.execute(select(func.count()).select_from(m.Meeting).where(
         m.Meeting.project_id == p.project_id, m.Meeting.meeting_id.in_(vis))).scalar_one()
-    rows = s.execute(work.live_tasks().where(m.Meeting.project_id == p.project_id)).all()
+    rows = s.execute(work.live_tasks().where(m.Meeting.project_id == p.project_id,
+                                             m.Meeting.meeting_id.in_(vis))).all()  # same rows as overview()
     flags = work.open_flags(s, [(t.meeting_id, t.task_id) for t, _ in rows])
     done = sum(1 for t, _ in rows if t.work_status == "done" and (t.meeting_id, t.task_id) not in flags)
     last = s.execute(select(func.max(m.Meeting.meeting_date)).where(

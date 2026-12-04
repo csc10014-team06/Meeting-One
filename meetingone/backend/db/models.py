@@ -104,6 +104,8 @@ class Meeting(Base):
                                                      passive_deletes=True)
     tasks: Mapped[list["Task"]] = relationship(cascade="all, delete-orphan", order_by="Task.task_id",
                                                passive_deletes=True)
+    guests: Mapped[list["Guest"]] = relationship(cascade="all, delete-orphan", order_by="Guest.guest_id",
+                                                 lazy="selectin", passive_deletes=True)
 
 
 class Participant(Base):
@@ -115,6 +117,16 @@ class Participant(Base):
     user: Mapped[User] = relationship(lazy="joined")
 
 
+class Guest(Base):
+    """Someone without an account who took part (D16): a name only, never access or notifications."""
+    __tablename__ = "meeting_guests"
+    guest_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"))
+    display_name: Mapped[str] = mapped_column(String)
+    added_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+
 class Speaker(Base):
     __tablename__ = "speakers"
     meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
@@ -122,6 +134,7 @@ class Speaker(Base):
     display_name: Mapped[str | None] = mapped_column(String)
     named_by: Mapped[str | None] = mapped_column(String)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    guest_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_guests.guest_id", ondelete="SET NULL"))
     match_score: Mapped[float | None] = mapped_column()
     updated_at: Mapped[str] = mapped_column(String, default=now_iso)
 
@@ -149,6 +162,7 @@ class Task(Base):
     assignee_speaker_id: Mapped[str | None] = mapped_column(String)
     assignee_display_name: Mapped[str | None] = mapped_column(String)
     assignee_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    assignee_guest_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_guests.guest_id", ondelete="SET NULL"))
     deadline: Mapped[str | None] = mapped_column(String)
     deadline_text: Mapped[str | None] = mapped_column(Text)
     confidence: Mapped[float | None] = mapped_column()

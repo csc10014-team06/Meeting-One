@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 import json
+import logging
+import unicodedata
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from . import models as m
+
+log = logging.getLogger("meetingone")
+NAME_RULE = "a name needs a letter or digit and no invisible or control characters"
 
 
 def participants(s: Session, meeting: m.Meeting) -> list[m.User]:
@@ -14,10 +19,10 @@ def participants(s: Session, meeting: m.Meeting) -> list[m.User]:
 
 
 def participant_by_name(s: Session, meeting: m.Meeting, name: str | None) -> m.User | None:
-    if not name:
+    n = norm_name(name)
+    if not n:
         return None
-    n = name.strip().lower()
-    hits = [u for u in participants(s, meeting) if u.display_name.lower() == n]
+    hits = [u for u in participants(s, meeting) if norm_name(u.display_name) == n]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -25,16 +30,65 @@ def is_participant(meeting: m.Meeting, user_id: int) -> bool:
     return any(p.user_id == user_id for p in meeting.participants)
 
 
+def clean_name(name: str | None) -> str:
+    """A typed name as stored: Unicode NFC (a decomposed 'ậ' == the precomposed one) + whitespace collapsed."""
+    return " ".join(unicodedata.normalize("NFC", name or "").split())
+
+
+def name_ok(name: str) -> bool:
+    """No control/format characters (zero-width space, bidi overrides...) and at least one letter or digit."""
+    return not any(unicodedata.category(c) in ("Cc", "Cf") for c in name) and any(c.isalnum() for c in name)
+
+
+def norm_name(name: str | None) -> str:
+    """NFC + whitespace collapsed + casefold: 'n.nhật' == 'N.NHẬT', but N.Nhật and M.Nhật stay different."""
+    return clean_name(name).casefold()
+
+
+def user_names(u: m.User) -> set[str]:
+    """Every name a person is called by (display_name, full name, nicknames), normalised."""
+    return {norm_name(u.display_name), norm_name(u.full_name), *(norm_name(x.nickname) for x in u.nicknames)}
+
+
+def guests(meeting: m.Meeting) -> list[m.Guest]:
+    return sorted(meeting.guests, key=lambda g: g.guest_id)
+
+
+def guest_by_name(meeting: m.Meeting, name: str | None) -> m.Guest | None:
+    """A guest never wins over a participant: a name any participant is called by (e.g. after a rename) is not a
+    guest's."""
+    n = norm_name(name)
+    if not n or any(n in user_names(p.user) for p in meeting.participants):
+        return None
+    hits = [g for g in guests(meeting) if norm_name(g.display_name) == n]
+    return hits[0] if len(hits) == 1 else None
+
+
+def name_taken(s: Session, meeting: m.Meeting, name: str, ignore_guest_id: int | None = None) -> bool:
+    """A guest name must not equal a participant's display_name, nickname or full name, nor another guest (D16)."""
+    n = norm_name(name)
+    if any(n in user_names(u) for u in participants(s, meeting)):
+        return True
+    return any(norm_name(g.display_name) == n for g in guests(meeting) if g.guest_id != ignore_guest_id)
+
+
 def pipeline_participants(s: Session, meeting: m.Meeting) -> list[dict]:
     """-> ai.pipeline participants: display_name (unique), aliases (nicknames + full name), active voice sample."""
-    out = []
+    out, taken = [], set()
     for u in participants(s, meeting):
+        taken |= user_names(u)
         aliases = [n.nickname for n in u.nicknames]
         if u.full_name and u.full_name.lower() != u.display_name.lower():
             aliases.append(u.full_name)
         sample = u.active_sample
         out.append({"display_name": u.display_name, "aliases": aliases,
                     "sample_paths": [sample.file_path] if sample else []})
+    for g in guests(meeting):  # guests: a name only, no voice sample (D16)
+        if norm_name(g.display_name) in taken:  # a participant was renamed to a guest's name later: the person wins
+            log.warning("meeting %s: guest %s has a participant's name, left out of the pipeline",
+                        meeting.meeting_id, g.guest_id)
+            continue
+        out.append({"display_name": g.display_name, "aliases": [], "sample_paths": []})
     return out
 
 
@@ -50,15 +104,16 @@ def clear_results(s: Session, meeting_id: str, *, keep_transcript: bool = False)
 
 
 def save_transcript(s: Session, meeting: m.Meeting, transcript: dict, report: dict) -> None:
-    """Speakers named by voice samples are linked to the participant with that display_name; the cosine score is
-    kept for display only (rule 2)."""
+    """Speakers named by voice samples are linked to the participant (else the guest) with that display_name; the
+    cosine score is kept for display only (rule 2)."""
     clear_results(s, meeting.meeting_id)
     scores = {r.get("speaker_id"): r.get("similarity") for r in (report or {}).get("speakers", []) if r.get("speaker_id")}
     for sp in transcript["speakers"]:
         user = participant_by_name(s, meeting, sp["display_name"])
+        guest = None if user else guest_by_name(meeting, sp["display_name"])
         s.add(m.Speaker(meeting_id=meeting.meeting_id, speaker_id=sp["speaker_id"],
-                        display_name=user.display_name if user else sp["display_name"],
-                        user_id=user.user_id if user else None,
+                        display_name=user.display_name if user else guest.display_name if guest else sp["display_name"],
+                        user_id=user.user_id if user else None, guest_id=guest.guest_id if guest else None,
                         named_by="voice_profile" if sp["display_name"] else None,
                         match_score=scores.get(sp["speaker_id"]) if sp["display_name"] else None))
     s.flush()
@@ -82,11 +137,14 @@ def apply_voice_matches(s: Session, meeting: m.Meeting, matches: list[dict]) -> 
             continue
         r = by_id[sp.speaker_id]
         user = participant_by_name(s, meeting, r.get("assigned_to"))
-        if user:
-            sp.user_id, sp.display_name, sp.named_by = user.user_id, user.display_name, "voice_profile"
+        # Guests have no voice sample today, so the guest branch only matters if guests ever get samples.
+        guest = None if user else guest_by_name(meeting, r.get("assigned_to"))
+        if user or guest:
+            sp.user_id, sp.guest_id = (user.user_id, None) if user else (None, guest.guest_id)
+            sp.display_name, sp.named_by = (user or guest).display_name, "voice_profile"
             sp.match_score = r.get("similarity")
         else:
-            sp.user_id = sp.display_name = sp.named_by = sp.match_score = None
+            sp.user_id = sp.guest_id = sp.display_name = sp.named_by = sp.match_score = None
         sp.updated_at = m.now_iso()
     s.flush()
 
@@ -101,16 +159,17 @@ def save_tasks(s: Session, meeting: m.Meeting, tasks: dict) -> None:
             raise ValueError(f"{t['task_id']} has no evidence (rule 5)")
         sid = t["assignee"]["speaker_id"]
         name = t["assignee"]["display_name"]
-        user_id = None
+        user_id = guest_id = None
         if sid and sid in speakers:
-            user_id = speakers[sid].user_id
-        if user_id is None:
+            user_id, guest_id = speakers[sid].user_id, speakers[sid].guest_id
+        if user_id is None and guest_id is None:
             u = participant_by_name(s, meeting, name)
-            user_id = u.user_id if u else None
+            g = None if u else guest_by_name(meeting, name)
+            user_id, guest_id = (u.user_id if u else None), (g.guest_id if g else None)
         task = m.Task(meeting_id=meeting.meeting_id, task_id=t["task_id"], title=t["title"],
                       assignee_speaker_id=sid if sid in speakers else None, assignee_display_name=name,
-                      assignee_user_id=user_id, deadline=t["deadline"], deadline_text=t.get("deadline_text"),
-                      confidence=t.get("confidence"), source="ai")
+                      assignee_user_id=user_id, assignee_guest_id=guest_id, deadline=t["deadline"],
+                      deadline_text=t.get("deadline_text"), confidence=t.get("confidence"), source="ai")
         task.evidence = [m.Evidence(meeting_id=meeting.meeting_id, task_id=t["task_id"], position=i,
                                     segment_id=e["segment_id"], quote=e["quote"])
                          for i, e in enumerate(t["evidence"], 1)]

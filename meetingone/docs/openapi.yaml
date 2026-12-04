@@ -8,6 +8,8 @@ info:
     Times are milliseconds. Audio is expected to be Vietnamese (`audio.language` = `vi-VN`).
     v0.2 (technical plan 15/11, D11): accounts with a session cookie, voice samples, participants, two review
     checkpoints (name speakers, host confirm), evidence audio, "My tasks".
+    Guests (D16): people without an account, added by name to one meeting. A guest can name a speaker and be a task's
+    assignee, but never signs in, sees the meeting, gets notifications or appears in "My tasks".
     Every endpoint except `/health`, `/auth/signup` and `/auth/login` needs the session cookie (401 otherwise).
     A meeting the caller does not take part in answers 404; host-only actions answer 403 for participants.
 servers:
@@ -403,6 +405,16 @@ paths:
                 language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
                 participant_ids: { type: string, description: "Comma-separated user ids (the host is always added); default with project_id: every project member" }
                 project_id: { type: integer, description: "Project the meeting belongs to (member, not archived)" }
+                guest_names:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, minLength: 1, maxLength: 60 }
+                  description: |
+                    Repeated form field, one guest (no account) per value. Names are stored Unicode NFC with whitespace
+                    collapsed; blank values are ignored. 422 (`details.field = guest_names`) for more than 20 names, a
+                    name with invisible/control characters (Unicode Cc/Cf, e.g. zero-width space) or without a letter or
+                    digit, or a name that equals (NFC + casefold) a participant's display_name, nickname or full name,
+                    or another guest (then also `details.name`).
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "413": { $ref: "#/components/responses/Error" }
@@ -449,6 +461,63 @@ paths:
         "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/guests:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    post:
+      tags: [Meetings]
+      summary: Add a guest (name only, no account and no access) to the meeting (host only, before confirm)
+      description: |
+        The name (1-60 characters, stored Unicode NFC with whitespace collapsed, at least one letter or digit, no
+        Cc/Cf characters such as zero-width space or bidi controls) must not equal (NFC + casefold) a participant's
+        display_name, nickname or full name or another guest (422, `details.field = display_name`, + `details.name`
+        on a clash). At most 20 guests.
+        409 once the meeting is confirmed.
+      operationId: addGuest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/GuestIn" } } }
+      responses:
+        "201": { description: Added, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/guests/{guest_id}:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+      - { name: guest_id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Meetings]
+      summary: Remove a guest (host only, before confirm)
+      description: |
+        409 `conflict` with `details.task_ids` / `details.speaker_ids` while a task is assigned to the guest or a
+        speaker is named as the guest (reassign or rename them first), and once the meeting is confirmed.
+      operationId: removeGuest
+      responses:
+        "204": { description: Removed }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/project:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    put:
+      tags: [Meetings]
+      summary: Attach the meeting to a project, or detach it with null (host only, also after confirm)
+      description: |
+        The project must be one the caller is a member of (404 otherwise) and not archived (422). Attaching gives the
+        project owner flag rights on the meeting, so the caller must own the project or the project owner must be a
+        participant of the meeting: otherwise 403 `{"error": {"code": "forbidden", "message": "the project owner must
+        take part in the meeting", "details": {"field": "project_id"}}}`. Sending the meeting's current project_id is a
+        no-op 200 (even if that project is archived). null detaches. Participants are not added to the project.
+      operationId: setMeetingProject
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MeetingProjectIn" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/status:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     get:
@@ -488,7 +557,8 @@ paths:
       tags: [Tasks]
       summary: Checkpoint 2 - host confirms the reviewed tasks (meeting becomes read-only)
       description: |
-        409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee user,
+        409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee (neither
+        a user nor a guest),
         or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
         decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Approved tasks
         then get `work_status = todo`.
@@ -666,8 +736,12 @@ paths:
       tags: [Speakers]
       summary: Name a speaker (host only)
       description: |
-        Body `{user_id}` (must be a participant; display_name becomes that user's) or `{display_name}` (free text,
-        null clears). The server propagates the name and user to every task with this `speaker_id`.
+        Body `{user_id}` (must be a participant; display_name becomes that user's), `{guest_id}` (a guest of this
+        meeting; display_name becomes the guest's) or `{display_name}` (free text, null clears; clears user and guest;
+        stored NFC with whitespace collapsed, max 60 characters, needs a letter or digit and no Cc/Cf characters,
+        else 422 `details.field = display_name`).
+        Giving both user_id and guest_id is 422. The server propagates the name, user and guest to every task with
+        this `speaker_id`.
       operationId: nameSpeaker
       requestBody:
         required: true
@@ -787,7 +861,7 @@ components:
       enum: [todo, in_progress, done]
     Meeting:
       type: object
-      required: [meeting_id, status, created_at, host, participants, my_role]
+      required: [meeting_id, status, created_at, host, participants, guests, my_role]
       properties:
         meeting_id: { type: string }
         title: { type: [string, "null"] }
@@ -799,6 +873,7 @@ components:
         error: { oneOf: [{ $ref: "#/components/schemas/ErrorBody" }, { type: "null" }] }
         host: { $ref: "#/components/schemas/UserBrief" }
         participants: { type: array, items: { $ref: "#/components/schemas/Participant" } }
+        guests: { type: array, items: { $ref: "#/components/schemas/Guest" }, description: "People without an account (D16), oldest first" }
         my_role: { type: string, enum: [host, member] }
         audio:
           allOf: [{ $ref: "schemas/transcript.schema.json#/properties/audio" }]
@@ -830,6 +905,7 @@ components:
         speaker_id: { type: string }
         display_name: { type: [string, "null"] }
         user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"] }
         named_by: { type: [string, "null"], enum: [voice_profile, reviewer, null] }
         match_score: { type: [number, "null"], description: "Cosine similarity of the voice match, display only (rule 2)" }
         talk_time_ms: { type: integer }
@@ -837,9 +913,29 @@ components:
         sample_segment: { $ref: "#/components/schemas/EvidenceSegment" }
     SpeakerUpdate:
       type: object
+      additionalProperties: false
       properties:
         user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"] }
         display_name: { type: [string, "null"] }
+    Guest:
+      type: object
+      required: [guest_id, display_name]
+      properties:
+        guest_id: { type: integer }
+        display_name: { type: string, minLength: 1, maxLength: 60 }
+    GuestIn:
+      type: object
+      additionalProperties: false
+      required: [display_name]
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 60 }
+    MeetingProjectIn:
+      type: object
+      additionalProperties: false
+      required: [project_id]
+      properties:
+        project_id: { type: [integer, "null"], description: "null detaches the meeting from its project" }
     Summary:
       type: object
       required: [meeting_id, summary]
@@ -871,6 +967,7 @@ components:
         speaker_id: { type: [string, "null"] }
         display_name: { type: [string, "null"] }
         user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"], description: "Set when the assignee is a guest (D16); at most one of user_id / guest_id" }
     Task:
       description: A task as in `schemas/tasks.schema.json` plus review fields.
       type: object
@@ -1044,6 +1141,7 @@ components:
       properties:
         title: { type: string, minLength: 1 }
         assignee_user_id: { type: [integer, "null"] }
+        assignee_guest_id: { type: [integer, "null"], description: "A guest of this meeting; not together with assignee_user_id" }
         deadline: { type: [string, "null"] }
         deadline_text: { type: [string, "null"] }
         evidence:
@@ -1056,7 +1154,11 @@ components:
       minProperties: 1
       properties:
         title: { type: string, minLength: 1 }
-        assignee: { type: [object, "null"], properties: { user_id: { type: [integer, "null"] } }, description: "{user_id} of a participant; null or {user_id: null} clears" }
+        assignee:
+          type: [object, "null"]
+          additionalProperties: false
+          properties: { user_id: { type: [integer, "null"] }, guest_id: { type: [integer, "null"] } }
+          description: "{user_id} of a participant or {guest_id} of a guest of this meeting (both is 422); null or {} clears"
         deadline: { type: [string, "null"] }
         deadline_text: { type: [string, "null"] }
         status: { $ref: "#/components/schemas/TaskReviewStatus" }

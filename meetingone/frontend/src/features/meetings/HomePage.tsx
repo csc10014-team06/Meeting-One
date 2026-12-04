@@ -9,6 +9,7 @@ import { t } from "@/i18n";
 import { WorkPill } from "@/features/tasks/TaskManagerPage";
 import { Pbar } from "@/features/projects/ProjectsPage";
 import { meetingLink, statusInfo } from "./common";
+import { FaqSection } from "./FaqSection";
 
 function Stat({ label, value, link, to, icon, bg, col }: { label: string; value: number; link: string; to?: string; icon: string; bg: string; col: string }) {
   return (
@@ -125,6 +126,8 @@ export function HomePage() {
             );
           })}
       </section>
+
+      <FaqSection />
     </>
   );
 }
