@@ -9,6 +9,7 @@ import { ToastProvider } from "@/ui";
 import { t } from "@/i18n";
 import { fmtLongDate, todayIso } from "@/lib/time";
 import { TaskManagerPage } from "./TaskManagerPage";
+import { dayStatus } from "./DeadlineCalendar";
 
 const me: User = { user_id: 2, email: "vy@x.vn", full_name: "Thái Hà Vy", display_name: "Vy", nicknames: [], has_voice_sample: true, created_at: "" };
 
@@ -46,7 +47,7 @@ test("board shows four columns and puts each task in its column", () => {
     task("a", "todo", { progress_note: "xong giao diện" }),
     task("b", "in_progress"),
     task("c", "flagged", { flag: { flag_id: 1, reason: "not_my_task", note: null, by: { user_id: 2, display_name: "Vy" }, suggested: { user_id: 3, display_name: "An" }, created_at: new Date().toISOString(), resolved_at: null, resolution: null, reply: null } }),
-  ]);
+  ], "/tasks?view=board");
   for (const c of ["todo", "in_progress", "done", "flagged"]) expect(screen.getByRole("region", { name: t.tm.cols[c] })).toBeInTheDocument();
   const flagged = screen.getByRole("region", { name: t.tm.cols.flagged });
   expect(within(flagged).getByText("Việc c")).toBeInTheDocument();
@@ -57,7 +58,7 @@ test("board shows four columns and puts each task in its column", () => {
 });
 
 test("flagging needs a reason, and the list view shows the same tasks", () => {
-  setup([task("a", "todo")]);
+  setup([task("a", "todo")], "/tasks?view=board");
   fireEvent.click(screen.getByRole("button", { name: new RegExp(t.tm.flag) }));
   fireEvent.click(screen.getByRole("button", { name: t.tm.send }));
   expect(screen.getByRole("alert")).toHaveTextContent(t.tm.errReason);
@@ -72,22 +73,30 @@ test("flagging needs a reason, and the list view shows the same tasks", () => {
 });
 
 test("project chips filter the board", () => {
-  setup([task("a", "todo"), task("z", "todo", { project: null })]);
+  setup([task("a", "todo"), task("z", "todo", { project: null })], "/tasks?view=board");
   fireEvent.click(screen.getByRole("button", { name: "Library app" }));
   expect(screen.queryByText("Việc z")).toBeNull();
   expect(screen.getByText("Việc a")).toBeInTheDocument();
 });
 
-test("?view=calendar opens the calendar: a day with a deadline is highlighted and lists its tasks", () => {
+test("the task manager opens on the calendar: a day with a deadline is coloured and lists its tasks", () => {
   const today = todayIso();
-  setup([task("a", "todo", { deadline: `${today}T23:59` }), task("b", "done", { deadline: `${today}T10:00` }), task("n", "todo")], "/tasks?view=calendar");
+  setup([task("a", "todo", { deadline: `${today}T23:59` }), task("b", "done", { deadline: `${today}T10:00` }), task("n", "todo")]);
   expect(screen.getByRole("button", { name: t.tm.calendar })).toHaveAttribute("aria-pressed", "true");
   const day = screen.getByRole("button", { name: `${fmtLongDate(today)} · ${t.cal.count(2)}` });
-  expect(day).toHaveClass("has-due");
+  expect(day).toHaveClass("has-due", "due-todo"); // To do (yellow) wins over Done (green) on the same day
   expect(screen.getByText(t.cal.noDate(1), { exact: false })).toBeInTheDocument(); // no deadline -> not on a day
   fireEvent.click(day);
   const list = screen.getByRole("region", { name: fmtLongDate(today) });
   expect(within(list).getByText("Việc a")).toBeInTheDocument();
   expect(within(list).getByText("Việc b")).toBeInTheDocument();
   expect(within(list).queryByText("Việc n")).toBeNull();
+});
+
+test("dayStatus picks the most pressing status: Flagged > To do > In progress > Done", () => {
+  expect(dayStatus([task("a", "done"), task("b", "in_progress")])).toBe("in_progress");
+  expect(dayStatus([task("a", "done"), task("b", "todo"), task("c", "in_progress")])).toBe("todo");
+  expect(dayStatus([task("a", "todo"), task("c", "flagged")])).toBe("flagged");
+  expect(dayStatus([task("a", "done")])).toBe("done");
+  expect(dayStatus([])).toBeNull();
 });

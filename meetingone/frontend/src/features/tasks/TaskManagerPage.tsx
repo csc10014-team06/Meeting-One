@@ -14,8 +14,8 @@ import { DeadlineCalendar } from "./DeadlineCalendar";
 const COLS: TaskColumn[] = ["todo", "in_progress", "done", "flagged"];
 const WORK: WorkStatus[] = ["todo", "in_progress", "done"];
 const REASONS: FlagReason[] = ["not_my_task", "wrong_description", "wrong_deadline", "not_a_task", "blocked", "other"];
-const TONE: Record<string, Tone> = { todo: "neutral", in_progress: "info", done: "success", flagged: "danger" };
-const VIEW_KEY = "mo_tm_view";
+// One colour per status everywhere (board, pills, calendar): To do yellow, In progress blue, Done green, Flagged red.
+const TONE: Record<string, Tone> = { todo: "todo", in_progress: "info", done: "success", flagged: "danger" };
 
 /** To do / In progress / Done / Flagged, as a pill (read-only places: home, project and meeting task tables). */
 export function WorkPill({ status }: { status: string | null | undefined }) {
@@ -29,14 +29,6 @@ const byDeadline = (a: MyTask, b: MyTask) => (a.deadline ?? "9").localeCompare(b
 type View = "board" | "list" | "calendar";
 const VIEWS: View[] = ["board", "list", "calendar"];
 const asView = (v: string | null): View | null => (VIEWS.includes(v as View) ? (v as View) : null);
-
-function readView(): View {
-  try {
-    return asView(localStorage.getItem(VIEW_KEY)) ?? "board";
-  } catch {
-    return "board";
-  }
-}
 
 function StatusSelect({ task, onChange }: { task: MyTask; onChange: (s: WorkStatus) => void }) {
   return (
@@ -245,15 +237,14 @@ export function TaskManagerPage() {
   const withdraw = useWithdrawFlag();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  // ?view=calendar (the Home link "Task manager →") wins over the remembered view
-  const [view, setView] = useState<View>(() => asView(params.get("view")) ?? readView());
+  // The sidebar item and every Home link open the calendar; ?view=board|list opens another view.
+  const [view, setView] = useState<View>(() => asView(params.get("view")) ?? "calendar");
   const [proj, setProj] = useState<number | "all">("all");
   const [noting, setNoting] = useState<MyTask | null>(null);
   const [flagging, setFlagging] = useState<MyTask | null>(null);
   const pickView = (v: View) => {
     setView(v);
     if (params.has("view")) setParams({}, { replace: true });
-    try { localStorage.setItem(VIEW_KEY, v); } catch { /* per-viewer convenience only */ }
   };
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t.common.networkError);
   const h: Handlers = {
@@ -275,9 +266,9 @@ export function TaskManagerPage() {
           <p>{t.tm.sub}</p>
         </div>
         <div className="segmented" role="group" aria-label={t.tm.view}>
+          <button type="button" aria-pressed={view === "calendar"} onClick={() => pickView("calendar")}>{t.tm.calendar}</button>
           <button type="button" aria-pressed={view === "board"} onClick={() => pickView("board")}>{t.tm.board}</button>
           <button type="button" aria-pressed={view === "list"} onClick={() => pickView("list")}>{t.tm.list}</button>
-          <button type="button" aria-pressed={view === "calendar"} onClick={() => pickView("calendar")}>{t.tm.calendar}</button>
         </div>
       </header>
       <div className="chips" role="group" aria-label={t.tm.filterProject}>

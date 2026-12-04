@@ -268,10 +268,10 @@ export const workEn: typeof workVi = {
     today: "Today",
     count: (n: number) => `${n} task${n === 1 ? "" : "s"} due`,
     more: (n: number) => `+${n} more`,
-    legend: "Days in yellow have a task due. Click a day to see its tasks.",
+    legend: "A day takes the colour of the tasks due that day (Flagged first, then To do, In progress, Done). Click a day to see its tasks.",
     noDate: (n: number) => `${n} task${n === 1 ? "" : "s"} without a deadline (not on the calendar)`,
     nothing: "Nothing due on this day",
-    nothingSub: "Pick a yellow day to see its tasks.",
+    nothingSub: "Pick a coloured day to see its tasks.",
   },
   pluralHelper: plural,
 };

@@ -267,10 +267,10 @@ export const workVi = {
     today: "Hôm nay",
     count: (n: number) => `${n} việc đến hạn`,
     more: (n: number) => `+${n} việc`,
-    legend: "Ngày tô vàng là ngày có việc đến hạn. Bấm vào một ngày để xem việc.",
+    legend: "Màu của ngày theo việc đến hạn hôm đó (ưu tiên: Gắn cờ, Cần làm, Đang làm, Xong). Bấm vào một ngày để xem việc.",
     noDate: (n: number) => `${n} việc chưa có hạn chót (không hiện trên lịch)`,
     nothing: "Không có việc đến hạn ngày này",
-    nothingSub: "Chọn một ngày tô vàng để xem việc.",
+    nothingSub: "Chọn một ngày có màu để xem việc.",
   },
   pluralHelper: plural,
 };
