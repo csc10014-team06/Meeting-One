@@ -159,17 +159,20 @@ def save_tasks(s: Session, meeting: m.Meeting, tasks: dict) -> None:
             raise ValueError(f"{t['task_id']} has no evidence (rule 5)")
         sid = t["assignee"]["speaker_id"]
         name = t["assignee"]["display_name"]
+        sid = sid if sid in speakers else None
         user_id = guest_id = None
-        if sid and sid in speakers:
+        if sid:
             user_id, guest_id = speakers[sid].user_id, speakers[sid].guest_id
         if user_id is None and guest_id is None:
             u = participant_by_name(s, meeting, name)
             g = None if u else guest_by_name(meeting, name)
             user_id, guest_id = (u.user_id if u else None), (g.guest_id if g else None)
-        task = m.Task(meeting_id=meeting.meeting_id, task_id=t["task_id"], title=t["title"],
-                      assignee_speaker_id=sid if sid in speakers else None, assignee_display_name=name,
-                      assignee_user_id=user_id, assignee_guest_id=guest_id, deadline=t["deadline"],
+        task = m.Task(meeting_id=meeting.meeting_id, task_id=t["task_id"], title=t["title"], deadline=t["deadline"],
                       deadline_text=t.get("deadline_text"), confidence=t.get("confidence"), source="ai")
+        # The AI gives 0 or 1 assignee (D17): one row when it named someone or a speaker, none otherwise (P02).
+        if sid or name or user_id is not None or guest_id is not None:
+            task.assignees = [m.TaskAssignee(meeting_id=meeting.meeting_id, task_id=t["task_id"], position=1,
+                                             user_id=user_id, guest_id=guest_id, speaker_id=sid, display_name=name)]
         task.evidence = [m.Evidence(meeting_id=meeting.meeting_id, task_id=t["task_id"], position=i,
                                     segment_id=e["segment_id"], quote=e["quote"])
                          for i, e in enumerate(t["evidence"], 1)]
@@ -206,6 +209,20 @@ def export_transcript(s: Session, meeting: m.Meeting) -> dict:
         "segments": [{"segment_id": g.segment_id, "speaker_id": g.speaker_id, "start_ms": g.start_ms,
                       "end_ms": g.end_ms, "text": g.text} for g in segments(s, meeting.meeting_id)],
     }
+
+
+def assignee_row(s: Session, meeting: m.Meeting, task_id: str, position: int, *, user_id: int | None = None,
+                 guest_id: int | None = None) -> m.TaskAssignee:
+    """A row for a participant account or a guest of the meeting (the caller checked which). speaker_id is set only
+    when that person speaks as exactly one speaker of the meeting."""
+    if user_id is not None:
+        name = s.get(m.User, user_id).display_name
+        spk = [sp.speaker_id for sp in speakers(s, meeting.meeting_id) if sp.user_id == user_id]
+    else:
+        name = next(g.display_name for g in meeting.guests if g.guest_id == guest_id)
+        spk = [sp.speaker_id for sp in speakers(s, meeting.meeting_id) if sp.guest_id == guest_id]
+    return m.TaskAssignee(meeting_id=meeting.meeting_id, task_id=task_id, position=position, user_id=user_id,
+                          guest_id=guest_id, display_name=name, speaker_id=spk[0] if len(spk) == 1 else None)
 
 
 def task_counts(s: Session, meeting_id: str) -> dict:

@@ -10,6 +10,9 @@ info:
     checkpoints (name speakers, host confirm), evidence audio, "My tasks".
     Guests (D16): people without an account, added by name to one meeting. A guest can name a speaker and be a task's
     assignee, but never signs in, sees the meeting, gets notifications or appears in "My tasks".
+    Multi-assignee tasks (D17): a task has 0..30 assignees (accounts and/or guests), each with their own work status
+    and progress note (`Task.assignees`). The task is done only when every assignee is done. `Task.assignee` stays
+    the first assignee (or the all-null object) for the tasks.schema.json shape. Flags are per (task, flagging user).
     Every endpoint except `/health`, `/auth/signup` and `/auth/login` needs the session cookie (401 otherwise).
     A meeting the caller does not take part in answers 404; host-only actions answer 403 for participants.
 servers:
@@ -182,7 +185,10 @@ paths:
       - $ref: "#/components/parameters/TaskId"
     patch:
       tags: [MyTasks]
-      summary: Update the work status and/or progress note of one of my tasks (assignee only; not while flagged)
+      summary: Update my own work status and/or progress note on one of my tasks (assignee only; not while my flag is open)
+      description: |
+        Changes only the caller's own assignee row (D17). Another assignee's open flag does not block the caller.
+        Setting `done` notifies the host (`task_done`, `params.done_all` true when every assignee is now done).
       operationId: updateMyTask
       requestBody:
         required: true
@@ -204,7 +210,8 @@ paths:
       - $ref: "#/components/parameters/TaskId"
     post:
       tags: [MyTasks]
-      summary: Flag one of my tasks for the host (the task shows as Flagged until resolved or withdrawn)
+      summary: Flag one of my tasks for the host (it shows as Flagged for me until resolved or withdrawn)
+      description: One open flag per (task, person); 409 when the caller already has an open flag on the task.
       operationId: flagMyTask
       requestBody:
         required: true
@@ -346,6 +353,11 @@ paths:
     post:
       tags: [Flags]
       summary: Resolve a flag - keep (with reply), edit, reassign or remove the task; the people involved are notified
+      description: |
+        D17: `edit` changes title/deadline and resets only the flagger's own status to `todo`. `reassign` replaces the
+        flagger's assignee row with `user_id` (status `todo`, no note); if `user_id` is already an assignee, the
+        flagger's row is just removed (422 when `user_id` is the flagger). `remove` rejects the whole task and resolves
+        every other open flag on it as `removed`.
       operationId: resolveFlag
       requestBody:
         required: true
@@ -490,7 +502,7 @@ paths:
       tags: [Meetings]
       summary: Remove a guest (host only, before confirm)
       description: |
-        409 `conflict` with `details.task_ids` / `details.speaker_ids` while a task is assigned to the guest or a
+        409 `conflict` with `details.task_ids` / `details.speaker_ids` while the guest is one of a task's assignees or a
         speaker is named as the guest (reassign or rename them first), and once the meeting is confirmed.
       operationId: removeGuest
       responses:
@@ -557,11 +569,12 @@ paths:
       tags: [Tasks]
       summary: Checkpoint 2 - host confirms the reviewed tasks (meeting becomes read-only)
       description: |
-        409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee (neither
-        a user nor a guest),
+        409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee, or
+        has an assignee that is neither a user nor a guest (an AI name nobody resolved, D17),
         or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
-        decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Approved tasks
-        then get `work_status = todo`.
+        decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Every assignee
+        row of an approved task (accounts and guests) then gets `work_status = todo`, and every account assignee gets
+        one `tasks_assigned` notification.
       operationId: confirmMeeting
       requestBody:
         required: false
@@ -632,6 +645,7 @@ paths:
           in: query
           schema: { $ref: "#/components/schemas/TaskReviewStatus" }
         - name: assignee_speaker_id
+          description: tasks where any assignee has this speaker_id
           in: query
           schema: { type: string }
       responses:
@@ -671,6 +685,36 @@ paths:
         required: true
         content:
           application/json: { schema: { $ref: "#/components/schemas/TaskUpdate" } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/tasks/{task_id}/assignees/guest/{guest_id}:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+      - $ref: "#/components/parameters/TaskId"
+      - { name: guest_id, in: path, required: true, schema: { type: integer } }
+    patch:
+      tags: [Tasks]
+      summary: Host sets the work status and/or progress note of a guest's part of a task (D17)
+      description: |
+        Guests cannot sign in, so the host updates their row. Host only (403), only once the meeting is confirmed
+        (409 before) and the task approved (409 when removed); 404 when the guest is not an assignee of the task.
+        Account rows are changed by their owner via `/me/tasks`.
+      operationId: updateGuestWork
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                work_status: { $ref: "#/components/schemas/WorkStatus" }
+                progress_note: { type: [string, "null"], maxLength: 500 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
         "403": { $ref: "#/components/responses/Error" }
@@ -968,27 +1012,48 @@ components:
         display_name: { type: [string, "null"] }
         user_id: { type: [integer, "null"] }
         guest_id: { type: [integer, "null"], description: "Set when the assignee is a guest (D16); at most one of user_id / guest_id" }
+    TaskAssignee:
+      description: "One person on a task (D17). Neither user_id nor guest_id = an AI name nobody resolved yet (blocks confirm)."
+      type: object
+      required: [speaker_id, display_name, user_id, guest_id, work_status, progress_note]
+      properties:
+        speaker_id: { type: [string, "null"], description: "Only when the person speaks as exactly one speaker" }
+        display_name: { type: [string, "null"] }
+        user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"] }
+        work_status: { oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }], description: "null before confirm" }
+        progress_note: { type: [string, "null"] }
+    AssigneeRef:
+      type: object
+      additionalProperties: false
+      properties: { user_id: { type: [integer, "null"] }, guest_id: { type: [integer, "null"] } }
+      description: "{user_id} of a participant or {guest_id} of a guest of this meeting (exactly one)"
     Task:
       description: A task as in `schemas/tasks.schema.json` plus review fields.
       type: object
-      required: [task_id, title, assignee, deadline, evidence, confidence, status]
+      required: [task_id, title, assignee, assignees, deadline, evidence, confidence, status]
       properties:
         task_id: { type: string }
         title: { type: string }
-        assignee: { $ref: "#/components/schemas/Assignee" }
+        assignee: { $ref: "#/components/schemas/Assignee", description: "The first of `assignees`, or all null (P02)" }
+        assignees: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/TaskAssignee" }, description: "D17, in display order" }
         deadline: { type: [string, "null"], description: "Local YYYY-MM-DDTHH:MM" }
         deadline_text: { type: [string, "null"] }
         evidence: { type: array, minItems: 1, items: { $ref: "#/components/schemas/Evidence" } }
         confidence: { type: [number, "null"] }
         status: { $ref: "#/components/schemas/TaskReviewStatus" }
         source: { type: string, enum: [ai, manual] }
-        work_status: { oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }] }
-        progress_note: { type: [string, "null"] }
+        work_status:
+          oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }]
+          description: |
+            Task status computed from the assignees (D17): null before confirm or when not approved; done when every
+            assignee is done; in_progress once anyone is in_progress or done; else todo. In a MyTask: the caller's own.
+        progress_note: { type: [string, "null"], description: "The first assignee's note; in a MyTask the caller's own" }
         updated_at: { type: string, format: date-time }
     TaskColumn:
       type: string
       enum: [todo, in_progress, done, flagged]
-      description: "flagged = the task has an open flag (it keeps its own work_status underneath)"
+      description: "flagged = an open flag (in My tasks: the caller's own flag); the work_status stays underneath"
     FlagReason:
       type: string
       enum: [not_my_task, wrong_description, wrong_deadline, not_a_task, blocked, other]
@@ -996,7 +1061,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Task"
         - type: object
-          required: [meeting, project, flag, column]
+          required: [meeting, project, flag, flags, column]
           properties:
             meeting:
               type: object
@@ -1007,7 +1072,10 @@ components:
                 meeting_date: { type: string }
                 host: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }] }
             project: { oneOf: [{ $ref: "#/components/schemas/ProjectBrief" }, { type: "null" }] }
-            flag: { oneOf: [{ $ref: "#/components/schemas/Flag" }, { type: "null" }] }
+            flag:
+              oneOf: [{ $ref: "#/components/schemas/Flag" }, { type: "null" }]
+              description: "My tasks / flags: the caller's (flagger's) own open flag; projects: the oldest open flag"
+            flags: { type: array, items: { $ref: "#/components/schemas/Flag" }, description: "Every open flag on the task (D17)" }
             column: { $ref: "#/components/schemas/TaskColumn" }
     PersonRef:
       type: object
@@ -1042,9 +1110,9 @@ components:
       properties:
         meetings: { type: integer }
         tasks: { type: integer }
-        done: { type: integer }
+        done: { type: integer, description: "every assignee done (accounts and guests) and no open flag" }
         open: { type: integer }
-        flagged: { type: integer }
+        flagged: { type: integer, description: "tasks with at least one open flag" }
         progress: { type: number, minimum: 0, maximum: 1 }
         last_meeting_date: { type: [string, "null"], format: date }
     ProjectMember:
@@ -1086,6 +1154,7 @@ components:
         end_date: { type: [string, "null"], format: date }
         archived: { type: boolean }
     MemberLoad:
+      description: "Counts of the member's own part of each task (their row and their own flag, D17)"
       allOf:
         - $ref: "#/components/schemas/ProjectMember"
         - type: object
@@ -1108,7 +1177,7 @@ components:
         can_resolve_flags: { type: boolean }
     NotificationKind:
       type: string
-      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, project_added]
+      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added]
     Notification:
       type: object
       required: [notification_id, kind, params, href, created_at, read]
@@ -1142,6 +1211,11 @@ components:
         title: { type: string, minLength: 1 }
         assignee_user_id: { type: [integer, "null"] }
         assignee_guest_id: { type: [integer, "null"], description: "A guest of this meeting; not together with assignee_user_id" }
+        assignees:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/AssigneeRef" }
+          description: "D17: several people, no duplicates; not together with assignee_user_id / assignee_guest_id"
         deadline: { type: [string, "null"] }
         deadline_text: { type: [string, "null"] }
         evidence:
@@ -1158,7 +1232,12 @@ components:
           type: [object, "null"]
           additionalProperties: false
           properties: { user_id: { type: [integer, "null"] }, guest_id: { type: [integer, "null"] } }
-          description: "{user_id} of a participant or {guest_id} of a guest of this meeting (both is 422); null or {} clears"
+          description: "Old single-assignee form = a 1-item `assignees` (both ids is 422); null or {} clears. Not with `assignees`"
+        assignees:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/AssigneeRef" }
+          description: "D17: replaces the whole list in this order; [] = nobody. Duplicates or > 30 people are 422"
         deadline: { type: [string, "null"] }
         deadline_text: { type: [string, "null"] }
         status: { $ref: "#/components/schemas/TaskReviewStatus" }

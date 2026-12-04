@@ -8,7 +8,7 @@ import { PlayerProvider } from "@/player/PlayerProvider";
 import { ToastProvider } from "@/ui";
 import { t } from "@/i18n";
 import { fmtLongDate, todayIso } from "@/lib/time";
-import { TaskManagerPage } from "./TaskManagerPage";
+import { TaskManagerPage, othersFlagged } from "./TaskManagerPage";
 import { dayStatus } from "./DeadlineCalendar";
 
 const me: User = { user_id: 2, email: "vy@x.vn", full_name: "Thái Hà Vy", display_name: "Vy", nicknames: [], has_voice_sample: true, created_at: "" };
@@ -16,10 +16,11 @@ const me: User = { user_id: 2, email: "vy@x.vn", full_name: "Thái Hà Vy", disp
 function task(id: string, column: MyTask["column"], extra: Partial<MyTask> = {}): MyTask {
   return {
     task_id: id, title: `Việc ${id}`, assignee: { speaker_id: null, display_name: "Vy", user_id: 2 }, deadline: null, deadline_text: null,
+    assignees: [{ speaker_id: null, display_name: "Vy", user_id: 2, guest_id: null, work_status: column === "flagged" ? "todo" : column, progress_note: null }],
     evidence: [{ segment_id: "seg_0001", quote: "gửi bảng", start_ms: 0, end_ms: 4000, speaker_id: "spk_01", text: "Mình gửi bảng" }],
     confidence: null, status: "approved", source: "ai", work_status: column === "flagged" ? "todo" : column, progress_note: null, updated_at: "",
     meeting: { meeting_id: "m1", title: "Sprint 3", meeting_date: "2026-11-16", host: { user_id: 1, display_name: "Long" } },
-    project: { project_id: 7, name: "Library app", archived: false }, flag: null, column, ...extra,
+    project: { project_id: 7, name: "Library app", archived: false }, flag: null, flags: extra.flag ? [extra.flag] : [], column, ...extra,
   };
 }
 
@@ -99,4 +100,15 @@ test("dayStatus picks the most pressing status: Flagged > To do > In progress > 
   expect(dayStatus([task("a", "todo"), task("c", "flagged")])).toBe("flagged");
   expect(dayStatus([task("a", "done")])).toBe("done");
   expect(dayStatus([])).toBeNull();
+});
+
+test("D17: another assignee's flag shows on my card, but my task stays in my own column and I can still change it", () => {
+  const other = { flag_id: 9, reason: "blocked" as const, note: null, by: { user_id: 5, display_name: "An" }, suggested: null, created_at: new Date().toISOString(), resolved_at: null, resolution: null, reply: null };
+  setup([task("a", "in_progress", { flags: [other] })], "/tasks?view=board");
+  const col = screen.getByRole("region", { name: t.tm.cols.in_progress });
+  expect(within(col).getByText("Việc a")).toBeInTheDocument();
+  expect(within(col).getByText(t.tm.otherFlagged("An"))).toBeInTheDocument();
+  expect(within(col).getByRole("button", { name: new RegExp(t.tm.flag) })).toBeInTheDocument(); // I can still flag
+  expect(within(col).queryByRole("button", { name: t.tm.withdraw })).toBeNull();
+  expect(othersFlagged({ flag: other, flags: [other] })).toBeNull(); // my own flag is not "someone else"
 });

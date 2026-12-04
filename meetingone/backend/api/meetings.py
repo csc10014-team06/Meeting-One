@@ -197,9 +197,9 @@ def remove_guest(guest_id: int, a: MeetingAccess = Depends(access), s: Session =
     g = next((x for x in mt.guests if x.guest_id == guest_id), None)
     if g is None:
         raise not_found("guest")
-    task_ids = list(s.execute(select(m.Task.task_id).where(m.Task.meeting_id == mt.meeting_id,
-                                                           m.Task.assignee_guest_id == guest_id)
-                              .order_by(m.Task.task_id)).scalars())
+    task_ids = list(s.execute(select(m.TaskAssignee.task_id).where(m.TaskAssignee.meeting_id == mt.meeting_id,
+                                                                   m.TaskAssignee.guest_id == guest_id)
+                              .distinct().order_by(m.TaskAssignee.task_id)).scalars())
     speaker_ids = list(s.execute(select(m.Speaker.speaker_id).where(m.Speaker.meeting_id == mt.meeting_id,
                                                                     m.Speaker.guest_id == guest_id)
                                  .order_by(m.Speaker.speaker_id)).scalars())

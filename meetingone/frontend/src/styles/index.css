@@ -91,6 +91,20 @@
 .rv-head, .rv-row { grid-template-columns: minmax(0, 1fr) 200px 196px auto; }
 .rv-row.removed .t { text-decoration: line-through; color: var(--ink-600); }
 .rv-row input[type="datetime-local"] { min-width: 0; }
+/* several assignees per task (D17): chips + add-select in the review row and the task dialogs, a person list with
+   one status pill each in the meeting / project task tables */
+.as-picker { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.as-picker .as-chips { min-height: 38px; padding: 5px; }
+.as-picker.warn .as-chips { border: 1.5px solid #e39a3b; background: #fff8ec; }
+.as-picker .as-add { display: flex; gap: 8px; align-items: center; }
+.as-picker .as-add .sel { flex: 1; width: auto; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border-default); background: #fff; font-weight: 600; font-size: 13px; }
+.as-picker .tag { padding: 4px 8px; font-size: 12.5px; }
+.as-picker .tag button { display: inline-grid; place-items: center; border: 0; background: transparent; padding: 0; cursor: pointer; color: inherit; }
+.as-picker .tag button:disabled { cursor: default; opacity: .5; }
+.tags-input .tag.warn { background: #fff8ec; color: var(--warning); border: 1px dashed #e39a3b; }
+.as-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.as-list .who-cell { white-space: normal; flex-wrap: wrap; }
+.as-list .as-unresolved { color: var(--warning); }
 .sum-list { margin: 0; padding-left: 18px; gap: 10px; }
 .sum-list li { line-height: 1.5; }
 .tbl-card { padding: 8px 12px; overflow-x: auto; }

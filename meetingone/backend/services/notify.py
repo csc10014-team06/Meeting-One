@@ -3,11 +3,14 @@
 Kinds and params:
     speakers_waiting  {meeting_title}                     host: checkpoint 1 is ready
     review_waiting    {meeting_title}                     host: checkpoint 2 is ready
-    tasks_assigned    {meeting_title, count, by}          assignee: the host confirmed the meeting
-    task_done         {task_title, by}                    meeting host: an assignee finished a task
+    tasks_assigned    {meeting_title, count, by}          every account assignee: the host confirmed the meeting
+    task_done         {task_title, by, done_all}          meeting host: an assignee finished their part of a task;
+                                                          done_all = every assignee (accounts and guests) is done
     flag_sent         {task_title, by, reason}            meeting host / project owner: a member flagged a task
     flag_resolved     {task_title, by, action, reply}     the member who flagged
     task_reassigned   {task_title, by}                    the new assignee
+    task_edited       {task_title, by}                    the other account assignees, when a flag's "edit"
+                                                          changed the task's title / deadline (D17)
     project_added     {project_name, by}                  a new project member
 No e-mail or push (out of scope)."""
 from __future__ import annotations

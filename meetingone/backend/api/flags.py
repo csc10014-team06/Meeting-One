@@ -1,6 +1,8 @@
 """/flags (v2 screen 17, D15): the host of the meeting (or the owner of its project) resolves the flags members sent
 from their task manager: keep as is (with a reply), edit, reassign or remove the task. Every action notifies the
-people involved. A resolved flag is kept as history."""
+people involved. A resolved flag is kept as history.
+D17: a task can have several assignees and each can flag it; a flag only concerns its flagger's own part of the task
+(edit resets the flagger's status, reassign replaces the flagger), except remove, which rejects the whole task."""
 from __future__ import annotations
 
 import re
@@ -22,10 +24,18 @@ DEADLINE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$")
 ACTIONS = ("keep", "edit", "reassign", "remove")
 
 
-def _item(s: Session, f: m.TaskFlag, cache: dict) -> dict:
+def _item(s: Session, f: m.TaskFlag, cache: dict, open_: dict | None = None) -> dict:
+    """The task as the flagger sees it (their own row and flag); task.flags lists every open flag of the task.
+    `open_` = work.open_flags() loaded once for a whole list (no query per item)."""
     t = s.get(m.Task, (f.meeting_id, f.task_id))
     mt = s.get(m.Meeting, f.meeting_id)
-    return {**serialize.flag(f), "task": work.work_item(s, t, mt, None if f.resolved_at else f, cache)}
+    if open_ is None:
+        open_ = work.open_flags(s, [(t.meeting_id, t.task_id)])
+    flags = open_.get((t.meeting_id, t.task_id), [])
+    item = work.work_item(s, t, mt, flags, cache, me=f.by_user_id)
+    if f.by_user_id is None:  # the flagger's account is gone: show this flag, not "the first open one"
+        item["flag"] = None if f.resolved_at else serialize.flag(f)
+    return {**serialize.flag(f), "task": item}
 
 
 def _mine(s: Session, user: m.User, project_id: int | None):
@@ -45,9 +55,10 @@ def list_flags(project_id: int | None = None, s: Session = Depends(db), user: m.
     open_ = s.execute(q.where(m.TaskFlag.resolved_at.is_(None)).order_by(m.TaskFlag.created_at.desc())).scalars().all()
     done = s.execute(q.where(m.TaskFlag.resolved_at.is_not(None), m.TaskFlag.resolution != "withdrawn")
                      .order_by(m.TaskFlag.resolved_at.desc()).limit(20)).scalars().all()
-    items = [_item(s, f, cache) for f in open_]
+    flags = work.open_flags(s, list({(f.meeting_id, f.task_id) for f in [*open_, *done]}))
+    items = [_item(s, f, cache, flags) for f in open_]
     projects = {x["task"]["project"]["project_id"]: x["task"]["project"] for x in items if x["task"]["project"]}
-    return {"items": items, "resolved": [_item(s, f, cache) for f in done],
+    return {"items": items, "resolved": [_item(s, f, cache, flags) for f in done],
             "projects": sorted(projects.values(), key=lambda p: p["name"].lower())}
 
 
@@ -77,6 +88,9 @@ def resolve(flag_id: int, body: ResolveIn, s: Session = Depends(db), user: m.Use
     flagger = f.by_user_id
     resolution = {"keep": "kept", "edit": "edited", "reassign": "reassigned", "remove": "removed"}[body.action]
 
+    rows = list(t.assignees)
+    mine = next((x for x in rows if flagger is not None and x.user_id == flagger), None)
+
     if body.action == "edit":
         fields = body.model_fields_set
         if "title" not in fields and "deadline" not in fields:
@@ -87,33 +101,52 @@ def resolve(flag_id: int, body: ResolveIn, s: Session = Depends(db), user: m.Use
             if body.deadline is not None and not DEADLINE.match(body.deadline):
                 raise invalid("deadline must be local YYYY-MM-DDTHH:MM", {"field": "deadline"})
             t.deadline = body.deadline
-        t.work_status, t.work_updated_at = "todo", now
-        notify(s, t.assignee_user_id, "flag_resolved",
-               {"task_title": t.title, "by": by, "action": "edited", "reply": reply}, "/tasks", skip=user.user_id)
-        if flagger != t.assignee_user_id:
-            notify(s, flagger, "flag_resolved", {"task_title": t.title, "by": by, "action": "edited", "reply": reply},
-                   "/tasks", skip=user.user_id)
+        if mine is not None:  # only the flagger's part starts again
+            mine.work_status, mine.work_updated_at = "todo", now
+        t.updated_at = now
+        notify(s, flagger, "flag_resolved", {"task_title": t.title, "by": by, "action": "edited", "reply": reply},
+               "/tasks", skip=user.user_id)
+        for x in rows:  # the title/deadline are the whole task's: the other assignees are told too
+            if x.user_id is not None and x.user_id != flagger:
+                notify(s, x.user_id, "task_edited", {"task_title": t.title, "by": by}, "/tasks", skip=user.user_id)
     elif body.action == "reassign":
         if body.user_id is None:
             raise invalid("choose who gets the task", {"field": "user_id"})
-        if body.user_id == t.assignee_user_id:
+        if body.user_id == flagger:
             raise invalid("the task already belongs to this person", {"field": "user_id"})
         if not repo.is_participant(mt, body.user_id):
             raise invalid("the new assignee must have taken part in the meeting", {"field": "user_id"})
-        old = t.assignee_user_id
         u = s.get(m.User, body.user_id)
-        spk = [sp.speaker_id for sp in repo.speakers(s, mt.meeting_id) if sp.user_id == u.user_id]
-        t.assignee_user_id, t.assignee_guest_id, t.assignee_display_name = u.user_id, None, u.display_name
-        t.assignee_speaker_id = spk[0] if len(spk) == 1 else None
-        t.work_status, t.work_updated_at, t.progress_note, t.progress_note_at = "todo", now, None, None
-        notify(s, u.user_id, "task_reassigned", {"task_title": t.title, "by": by}, "/tasks", skip=user.user_id)
-        for who in {old, flagger} - {u.user_id}:
-            notify(s, who, "flag_resolved", {"task_title": t.title, "by": by, "action": "reassigned",
-                                             "to": u.display_name, "reply": reply}, "/tasks", skip=user.user_id)
+        already = any(x.user_id == u.user_id for x in rows)
+        if mine is not None:  # the flagger leaves the task; the new person takes their place in the list
+            pos = mine.position
+            t.assignees.remove(mine)
+            s.flush()
+            if not already:
+                new = repo.assignee_row(s, mt, t.task_id, pos, user_id=u.user_id)
+                new.work_status, new.work_updated_at = "todo", now
+                t.assignees.append(new)
+        elif not already:
+            new = repo.assignee_row(s, mt, t.task_id, max((x.position for x in rows), default=0) + 1,
+                                    user_id=u.user_id)
+            new.work_status, new.work_updated_at = "todo", now
+            t.assignees.append(new)
+        t.updated_at = now
+        if not already:
+            notify(s, u.user_id, "task_reassigned", {"task_title": t.title, "by": by}, "/tasks", skip=user.user_id)
+        if flagger != u.user_id:
+            notify(s, flagger, "flag_resolved", {"task_title": t.title, "by": by, "action": "reassigned",
+                                                 "to": u.display_name, "reply": reply}, "/tasks", skip=user.user_id)
     elif body.action == "remove":
-        t.review_status, t.work_status, t.work_updated_at = "rejected", None, now
+        t.review_status, t.updated_at = "rejected", now
         t.reviewed_by_user_id, t.reviewed_by, t.reviewed_at = user.user_id, user.display_name, now
-        for who in {t.assignee_user_id, flagger}:
+        for x in rows:
+            x.work_status, x.work_updated_at = None, now
+        others = [o for o in work.open_flags(s, [(t.meeting_id, t.task_id)]).get((t.meeting_id, t.task_id), [])
+                  if o.flag_id != f.flag_id]
+        for o in others:  # the task is gone: every open flag on it is answered
+            o.resolved_at, o.resolved_by_user_id, o.resolution, o.reply = now, user.user_id, "removed", reply
+        for who in {x.user_id for x in rows} | {flagger} | {o.by_user_id for o in others}:
             notify(s, who, "flag_resolved", {"task_title": t.title, "by": by, "action": "removed", "reply": reply},
                    "/tasks", skip=user.user_id)
     else:  # keep

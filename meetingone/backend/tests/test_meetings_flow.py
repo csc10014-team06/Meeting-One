@@ -90,8 +90,9 @@ def test_two_phase_flow(app, people):
     with app.state.db.session() as s:
         tasks = s.query(m.Task).filter_by(meeting_id=mid).all()
         assert tasks and all(t.review_status == "draft" for t in tasks)  # rule 1
-        by_speaker = {t.assignee_speaker_id: t for t in tasks}
-        assert by_speaker["spk_03"].assignee_user_id == people["vy_user"]["user_id"]
+        by_speaker = {a.speaker_id: a for t in tasks for a in t.assignees}
+        assert by_speaker["spk_03"].user_id == people["vy_user"]["user_id"]
+        assert all(len(t.assignees) <= 1 for t in tasks)  # the AI gives 0 or 1 assignee (D17)
         assert s.query(m.PipelineRun).filter_by(meeting_id=mid, ok=1).count() == 2
 
 

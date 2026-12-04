@@ -2,7 +2,7 @@ import { addSchema, editSchema, parsePerson, personOptions, personValue } from "
 import { newMeetingSchema } from "@/features/meetings/NewMeetingPage";
 
 describe("task form schemas", () => {
-  const edit = { title: "Gửi bảng đối chiếu", deadline: "2026-11-20T23:59", deadline_text: "thứ sáu", assignee: "u:3" };
+  const edit = { title: "Gửi bảng đối chiếu", deadline: "2026-11-20T23:59", deadline_text: "thứ sáu", assignees: [{ value: "u:3", name: "N.Nhật" }] };
 
   it("accepts a valid edit and an empty deadline", () => {
     expect(editSchema.safeParse(edit).success).toBe(true);
@@ -15,7 +15,7 @@ describe("task form schemas", () => {
   });
 
   it("needs one to five evidence lines for a manual task (rule 5)", () => {
-    const base = { title: "Việc AI bỏ sót", deadline: "", assignee: "" };
+    const base = { title: "Việc AI bỏ sót", deadline: "", assignees: [] };
     expect(addSchema.safeParse({ ...base, evidence: [] }).success).toBe(false);
     expect(addSchema.safeParse({ ...base, evidence: ["seg_0001"] }).success).toBe(true);
     expect(addSchema.safeParse({ ...base, evidence: ["a", "b", "c", "d", "e", "f"] }).success).toBe(false);

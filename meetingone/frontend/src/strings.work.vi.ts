@@ -94,6 +94,7 @@ export const workVi = {
     noProject: "Không thuộc dự án",
   },
   tm: {
+    otherFlagged: (names: string) => `${names} đã gắn cờ việc này · chờ chủ trì xử lý`,
     title: "Quản lý công việc",
     sub: "Mọi việc được giao cho bạn, từ mọi dự án",
     board: "Bảng",
@@ -212,6 +213,7 @@ export const workVi = {
         return `${s(p.by)} giữ nguyên “${s(p.task_title)}”${reply}`;
       },
       task_reassigned: (p: P) => `${s(p.by)} giao cho bạn việc “${s(p.task_title)}”.`,
+      task_edited: (p: P) => `${s(p.by)} đã sửa việc “${s(p.task_title)}” (tên hoặc hạn chót).`,
       project_added: (p: P) => `${s(p.by)} đã thêm bạn vào dự án “${s(p.project_name)}”.`,
     } as Record<string, (p: P) => string>,
   },
