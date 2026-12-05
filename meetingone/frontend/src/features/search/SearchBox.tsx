@@ -1,19 +1,43 @@
 // OWNER: the Search member. Sidebar search box (slot added by the contract PR in AppShell).
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "@/strings.vi";
 
 export function SearchBox() {
-  const [q, setQ] = useState("");
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const urlQ = pathname === "/search" ? (params.get("q") ?? "") : "";
+  const [q, setQ] = useState(urlQ);
   const nav = useNavigate();
+
+  useEffect(() => {
+    if (pathname === "/search") setQ(urlQ);
+  }, [pathname, urlQ]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (q.trim().length >= 2) nav(`/search?q=${encodeURIComponent(q.trim())}`);
+    const trimmed = q.trim();
+    if (trimmed.length >= 2) nav(`/search?q=${encodeURIComponent(trimmed)}`);
   };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setQ("");
+    }
+  };
+
   return (
     <form role="search" onSubmit={submit} className="px-2">
-      <input className="search" type="search" placeholder={t.search.placeholder} aria-label={t.search.placeholder}
-             value={q} onChange={(e) => setQ(e.target.value)} />
+      <input
+        className="search"
+        type="search"
+        placeholder={t.search.placeholder}
+        aria-label={t.search.placeholder}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
     </form>
   );
 }
