@@ -48,7 +48,7 @@ def upload_sample(file: UploadFile = File(...), consent: bool = Form(False), s: 
         except Exception as e:
             raise invalid("cannot read this recording", {"reason": str(e)[:200]}) from e
         dur = storage.wav_duration_ms(tmp_wav)
-        if cfg.max_voice_sec and dur > cfg.max_voice_sec * 1000:  # shared server (D16): no hour-long "samples"
+        if cfg.max_voice_sec and dur > cfg.max_voice_sec * 1000:  # shared server (D18): no hour-long "samples"
             raise invalid(f"voice sample is too long; record at most {cfg.max_voice_sec} s",
                           {"duration_ms": dur, "max_ms": cfg.max_voice_sec * 1000})
         if dur < cfg.min_voice_ms:

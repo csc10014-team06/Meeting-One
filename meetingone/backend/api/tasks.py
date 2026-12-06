@@ -347,7 +347,7 @@ def delete_meeting(request: Request, a: MeetingAccess = Depends(access), s: Sess
     if mt.status in ("queued", "diarizing", "transcribing", "summarizing"):
         raise conflict("wait until processing has finished or failed", {"status": mt.status})
     folder = storage.meeting_dir(request.app.state.settings.data_dir, mt.meeting_id)
-    request.app.state.usage_book.add_deleted(mt)  # a deleted meeting still counts against today's quota (D16)
+    request.app.state.usage_book.add_deleted(mt)  # a deleted meeting still counts against today's quota (D18)
     s.delete(mt)
     s.commit()
     storage.remove_tree(folder)

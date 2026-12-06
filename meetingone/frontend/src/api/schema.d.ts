@@ -102,7 +102,7 @@ export interface paths {
         };
         /**
          * Search users by name or email (participant picker)
-         * @description With private_directory (shared server, D16) only people who share a project or meeting with the caller are listed; anyone else is found only by their exact e-mail, which also allows adding them as a participant or project member for 24 hours.
+         * @description With private_directory (shared server, D18) only people who share a project or meeting with the caller are listed; anyone else is found only by their exact e-mail, which also allows adding them as a participant or project member for 24 hours.
          */
         get: operations["searchUsers"];
         put?: never;
@@ -398,7 +398,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a meeting recording (starts processing); the caller becomes host
-         * @description Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint. On the shared server (D16) per-person and server quotas apply (rolling 24 hours); deleted meetings still count.
+         * @description Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint. On the shared server (D18) per-person and server quotas apply (rolling 24 hours); deleted meetings still count.
          */
         post: operations["createMeeting"];
         delete?: never;
@@ -1301,9 +1301,9 @@ export interface operations {
                         ok?: boolean;
                         pipeline?: string;
                         pipeline_reason?: string;
-                        /** @description false when the host closed sign-up (SIGNUP_OPEN=false, D16) */
+                        /** @description false when the host closed sign-up (SIGNUP_OPEN=false, D18) */
                         signup_open?: boolean;
-                        /** @description true when GET /users only lists your contacts (D16) */
+                        /** @description true when GET /users only lists your contacts (D18) */
                         private_directory?: boolean;
                     };
                 };
@@ -1332,7 +1332,7 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
-            /** @description signup_closed: the host closed sign-up (D16) */
+            /** @description signup_closed: the host closed sign-up (D18) */
             403: {
                 headers: {
                     [name: string]: unknown;

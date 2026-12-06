@@ -1,6 +1,6 @@
 """GET /users?q= (participant picker).
 
-With PRIVATE_DIRECTORY=true (shared server, D16) the list only holds people you share a project or a meeting with;
+With PRIVATE_DIRECTORY=true (shared server, D18) the list only holds people you share a project or a meeting with;
 anyone else is found only by typing their exact e-mail, which also lets you add them (directory.Introductions)."""
 from __future__ import annotations
 

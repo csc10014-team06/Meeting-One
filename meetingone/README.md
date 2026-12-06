@@ -2,7 +2,7 @@
 
 Ứng dụng biến **file ghi âm cuộc họp** thành **transcript, biên bản và danh sách việc cho từng người**
 (mỗi việc có bằng chứng: câu nói gốc). Người duyệt (thư ký) luôn phải kiểm tra trước khi xác nhận.
-Đồ án CS252. Chạy trên localhost khi phát triển; một server chung có link HTTPS cho mọi người (D16, mục "Server chung" bên dưới).
+Đồ án CS252. Chạy trên localhost khi phát triển; một server chung có link HTTPS cho mọi người (D18, mục "Server chung" bên dưới).
 
 ```
 upload audio -> ASR + diarization -> transcript.json -> LLM -> tasks.json -> người duyệt -> xác nhận
@@ -52,7 +52,7 @@ Khi phát triển: `scripts/dev.ps1` (hoặc `dev.sh`) chạy backend có reload
 
 Kiểm thử: `.venv\Scripts\python -m pytest -q` (AI + backend, không gọi API thật) và trong `frontend/`: `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e` (Playwright với Edge đã cài, toàn bộ luồng với AI giả lập).
 
-## Server chung (link HTTPS, D16)
+## Server chung (link HTTPS, D18)
 Một máy trong nhóm (máy host) chạy MeetingOne và mở cho **7 thành viên** qua một link HTTPS cố định
 `https://<tên-máy>.<tailnet>.ts.net` bằng **Tailscale Funnel** (miễn phí, không cần domain; TLS kết thúc trên máy host).
 **Đăng ký bị tắt** (`SIGNUP_OPEN=false`): máy host tạo sẵn 7 tài khoản, mỗi người mở link, đăng nhập bằng mật khẩu

@@ -1,10 +1,10 @@
 # Demo runbook (D07)
 
 Order agreed in D07: **the real flow on a short recording, one planned error case, then a pre-processed meeting
-that is labelled as such.** The demo runs on the **shared link** (D16, `scripts/share.ps1` on the host machine);
+that is labelled as such.** The demo runs on the **shared link** (D18, `scripts/share.ps1` on the host machine);
 the fallback is the presenting laptop on localhost (`scripts/demo.ps1`, below), which needs nothing deployed.
 
-## Shared link (D16)
+## Shared link (D18)
 
 The morning of the demo, on the host machine:
 1. Host on, plugged in, sleep off; `scripts\share.ps1` running; the `*.ts.net` link opens on a phone.

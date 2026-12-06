@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Share MeetingOne with everyone over HTTPS from the host machine (D16). One server on 127.0.0.1:8000, published by
+# Share MeetingOne with everyone over HTTPS from the host machine (D18). One server on 127.0.0.1:8000, published by
 # Tailscale Funnel (default, stable https://<machine>.<tailnet>.ts.net link) or a Cloudflare quick tunnel (fallback,
 # new https://*.trycloudflare.com link on every start). Stop with Ctrl+C: the tunnel is turned off too.
 #   bash meetingone/scripts/share.sh [funnel|cloudflare] [--skip-build]

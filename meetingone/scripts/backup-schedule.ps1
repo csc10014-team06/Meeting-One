@@ -1,4 +1,4 @@
-# Register a daily Windows Task Scheduler job that runs scripts\backup.ps1 (D16). Run ONCE on the host machine,
+# Register a daily Windows Task Scheduler job that runs scripts\backup.ps1 (D18). Run ONCE on the host machine,
 # by the host's owner (it changes the system's scheduled tasks). Remove it again with:
 #   Unregister-ScheduledTask -TaskName "MeetingOne backup" -Confirm:$false
 #   powershell -ExecutionPolicy Bypass -File meetingone\scripts\backup-schedule.ps1 [-At 02:00]

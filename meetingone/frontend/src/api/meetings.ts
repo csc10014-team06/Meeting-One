@@ -212,7 +212,7 @@ export function useHealth() {
   });
 }
 
-/** Shared-server switches (D16). Unknown while /health loads: sign-up shown, directory treated as open. */
+/** Shared-server switches (D18). Unknown while /health loads: sign-up shown, directory treated as open. */
 export function useServerFlags() {
   const h = useHealth().data;
   return { signupOpen: h?.signup_open !== false, privateDirectory: h?.private_directory === true };

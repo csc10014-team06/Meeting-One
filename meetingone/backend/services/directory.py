@@ -1,4 +1,4 @@
-"""Private user directory for the shared server (D16, PRIVATE_DIRECTORY=true).
+"""Private user directory for the shared server (D18, PRIVATE_DIRECTORY=true).
 
 Anyone may sign up on the shared link, so a new account must not be able to list every user (names + e-mails) or
 add strangers to its projects and meetings by guessing user ids. A user is visible to you when you share a project

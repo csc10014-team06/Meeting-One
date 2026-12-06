@@ -47,7 +47,7 @@ answers `404`; host-only actions answer `403 forbidden` to participants. New err
 | PATCH | `/me/tasks/{meeting_id}/{task_id}` | `{work_status: todo|in_progress|done, progress_note}`, assignees only; changes only the caller's own part (D17) |
 | DELETE | `/meetings/{id}` | Host only; removes rows and files |
 
-### Shared server (D16, proposed)
+### Shared server (D18, proposed)
 Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and `private_directory`.
 
 | Situation | Answer |
