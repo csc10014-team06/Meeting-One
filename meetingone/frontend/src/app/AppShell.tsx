@@ -57,7 +57,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         <div className="sidebar-foot">
           <DemoViewAs />
           <div className="user-card">
-            <Avatar name={user.display_name} id={user.user_id} />
+            <Avatar name={user.display_name} id={user.user_id} src={user.avatar_url} />
             <div className="user-meta">
               <div className="user-name">{user.display_name}</div>
               <div className="user-role" title={user.email}>{view === "host" ? (owner ? t.nav2.roleOwner : t.nav2.roleHost) : t.nav2.roleMember}</div>

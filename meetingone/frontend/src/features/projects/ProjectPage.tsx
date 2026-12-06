@@ -138,7 +138,7 @@ function Overview({ d }: { d: ProjectOverview }) {
               const pct = x.total ? x.done / x.total : 0;
               return (
                 <div key={x.user_id} className="member-row">
-                  <Avatar name={x.display_name} id={x.user_id} size={26} />
+                  <Avatar name={x.display_name} id={x.user_id} src={x.avatar_url} size={26} />
                   <span>{x.full_name || x.display_name}</span>
                   <Pbar pct={pct} blue={!(x.total && pct >= 0.75)} />
                   <span className="r">{t.project.doneCount(x.done, x.total)}</span>
@@ -232,7 +232,7 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
           <tbody>
             {d.project.members.map((m) => (
               <tr key={m.user_id}>
-                <td className="t"><span className="who-cell"><Avatar name={m.display_name} id={m.user_id} size={28} /> <span>{m.full_name || m.display_name}<small>{m.email}</small></span></span></td>
+                <td className="t"><span className="who-cell"><Avatar name={m.display_name} id={m.user_id} src={m.avatar_url} size={28} /> <span>{m.full_name || m.display_name}<small>{m.email}</small></span></span></td>
                 <td>{m.role === "owner" ? <Pill tone="info">{t.project.owner}</Pill> : <Pill>{t.project.member}</Pill>}</td>
                 <td>{open(m.user_id)}</td>
                 <td style={{ textAlign: "right" }}>
@@ -256,7 +256,7 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
             <div className="people-results" style={{ maxWidth: 420 }}>
               {others.map((u) => (
                 <button key={u.user_id} type="button" onClick={() => member.mutate({ userId: u.user_id, add: true }, { onSuccess: () => { toast(t.project.added); setQ(""); }, onError: fail })}>
-                  <Avatar name={u.display_name} id={u.user_id} />
+                  <Avatar name={u.display_name} id={u.user_id} src={u.avatar_url} />
                   <span className="flex-1"><b>{u.display_name}</b> <small>{u.full_name} · {u.email}</small></span>
                   <small>{u.has_voice_sample ? t.newMeeting.hasVoice : t.newMeeting.noVoice}</small>
                 </button>

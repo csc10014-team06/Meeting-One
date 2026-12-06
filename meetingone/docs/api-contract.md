@@ -162,6 +162,16 @@ task); P02 holds: no assignee = empty list.
   computed status. `stats.done` counts tasks where every assignee is done and no flag is open; `flagged` = tasks with at
   least one open flag. `by_member` counts each member's own row and own flag.
 
+## Profile pictures
+| Method | Path | Notes |
+|---|---|---|
+| PUT | `/me/avatar` | Multipart `file`: PNG, JPEG or WebP, at most 2 MB (type read from the bytes; never SVG). Returns `User` |
+| DELETE | `/me/avatar` | Back to initials. Returns `User` |
+| GET | `/avatars/{name}` | Any signed-in user. The name is random and changes with every picture, so it is cached for a year |
+
+`User`, `UserBrief`, `PersonRef` (flags) and `TaskAssignee` carry `avatar_url` (null = show initials; null for guests).
+The UI crops the picture to a 256 px square before upload, which also drops the photo's metadata (EXIF).
+
 ## Upload
 `POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`),
 `guest_names` (repeated, optional; see D16 above).

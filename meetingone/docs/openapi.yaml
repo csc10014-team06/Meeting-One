@@ -167,6 +167,41 @@ paths:
       responses:
         "200": { description: WAV, content: { audio/wav: { schema: { type: string, contentMediaType: audio/wav } } } }
         "404": { $ref: "#/components/responses/Error" }
+  /me/avatar:
+    put:
+      tags: [Users]
+      summary: Set my profile picture (PNG, JPEG or WebP, at most 2 MB; the UI crops it to a square first)
+      operationId: setAvatar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Users]
+      summary: Remove my profile picture (back to initials)
+      operationId: deleteAvatar
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+  /avatars/{name}:
+    get:
+      tags: [Users]
+      summary: A profile picture, for anyone signed in. The name changes with every new picture (avatar_url), so it is cached
+      operationId: getAvatar
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The picture, content: { image/png: { schema: { type: string, contentMediaType: image/png } }, image/jpeg: { schema: { type: string, contentMediaType: image/jpeg } }, image/webp: { schema: { type: string, contentMediaType: image/webp } } } }
+        "404": { $ref: "#/components/responses/Error" }
 
   /me/tasks:
     get:
@@ -882,6 +917,7 @@ components:
         display_name: { type: string }
         nicknames: { type: array, items: { type: string } }
         has_voice_sample: { type: boolean }
+        avatar_url: { type: [string, "null"], description: "Profile picture URL, null = show initials" }
         created_at: { type: string, format: date-time }
     UserBrief:
       type: object
@@ -892,6 +928,7 @@ components:
         full_name: { type: string }
         email: { type: string }
         has_voice_sample: { type: boolean }
+        avatar_url: { type: [string, "null"], description: "Profile picture URL, null = show initials" }
     Participant:
       allOf:
         - $ref: "#/components/schemas/UserBrief"
@@ -1040,6 +1077,7 @@ components:
         guest_id: { type: [integer, "null"] }
         work_status: { oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }], description: "null before confirm" }
         progress_note: { type: [string, "null"] }
+        avatar_url: { type: [string, "null"], description: "The account's profile picture; null for guests and unresolved names" }
     AssigneeRef:
       type: object
       additionalProperties: false
@@ -1097,7 +1135,7 @@ components:
     PersonRef:
       type: object
       required: [user_id, display_name]
-      properties: { user_id: { type: integer }, display_name: { type: string } }
+      properties: { user_id: { type: integer }, display_name: { type: string }, avatar_url: { type: [string, "null"] } }
     Flag:
       type: object
       required: [flag_id, reason, by, created_at]

@@ -7,6 +7,8 @@ export const vi = {
   app: "MeetingOne",
   nav: { home: "Trang chủ", newMeeting: "Cuộc họp mới", myTasks: "Việc của tôi", profile: "Hồ sơ", meetings: "Cuộc họp gần đây" },
   common: {
+    you: "Bạn",
+    youInline: "bạn",
     save: "Lưu",
     cancel: "Hủy",
     close: "Đóng",
@@ -321,6 +323,12 @@ export const vi = {
   },
   profile: {
     title: "Hồ sơ",
+    avatarAdd: "Thêm ảnh đại diện",
+    avatarChange: "Đổi ảnh",
+    avatarRemove: "Xoá ảnh",
+    avatarSaved: "Đã đổi ảnh đại diện",
+    avatarRemoved: "Đã xoá ảnh đại diện",
+    avatarBad: "Không đọc được ảnh này. Hãy chọn ảnh PNG, JPEG hoặc WebP.",
     details: "Thông tin cá nhân",
     password: "Đổi mật khẩu",
     current: "Mật khẩu hiện tại",

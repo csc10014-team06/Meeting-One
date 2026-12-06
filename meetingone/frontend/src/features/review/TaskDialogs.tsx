@@ -5,6 +5,7 @@ import { z } from "zod";
 import { ApiError } from "@/api/client";
 import { type Person, useCreateTask, useUpdateTask } from "@/api/tasks";
 import type { Meeting, Task, TaskAssignee, Transcript } from "@/api/types";
+import { useSelfName } from "@/app/AuthProvider";
 import { fmtClock } from "@/lib/time";
 import { Button, Field, Icon, Input, Modal, Select, useToast } from "@/ui";
 import { t } from "@/i18n";
@@ -79,6 +80,7 @@ export function AssigneePicker({ id, value, onChange, options, compact, disabled
   id?: string; value: Picked[]; onChange: (next: Picked[]) => void; options: PersonOption[];
   compact?: boolean; disabled?: boolean; warn?: boolean; label?: string;
 }) {
+  const self = useSelfName();
   const left = availableOptions(options, value);
   const full = value.length >= MAX_ASSIGNEES;
   // An unresolved AI name must be removed first: any change rebuilds the list and would drop it silently.
@@ -91,7 +93,8 @@ export function AssigneePicker({ id, value, onChange, options, compact, disabled
         {!value.length && <span className="hint">{t.common.unassigned}</span>}
         {value.map((p, i) => {
           const bad = !p.value;
-          const name = bad ? `${p.name || t.review.unresolved} (?)` : p.name;
+          const uid = p.value.startsWith("u:") ? Number(p.value.slice(2)) : null;
+          const name = bad ? `${p.name || t.review.unresolved} (?)` : self(uid, p.name);
           return (
             <span key={p.value || `?${i}`} role="listitem" className={`tag ${bad ? "warn" : ""}`}
                   title={bad ? t.review.unresolvedHint(p.name || "?") : undefined}>

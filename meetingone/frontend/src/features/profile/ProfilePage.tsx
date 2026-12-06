@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useUpdateMe } from "@/api/auth";
+import { useAvatar, useUpdateMe } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { useVoiceSample, voiceAudioUrl } from "@/api/meetings";
 import { useUser } from "@/app/AuthProvider";
+import { squareImage } from "@/lib/squareImage";
 import { fmtClock, fmtDate } from "@/lib/time";
 import { Avatar, Button, Card, Field, Icon, Input, LangSwitch, PauseIcon, PlayIcon, TagsInput, useToast } from "@/ui";
 import { t } from "@/i18n";
@@ -36,7 +37,52 @@ function SamplePlay() {
   );
 }
 
-/** 11 · Profile (v2): identity + name, display name, nicknames; voice sample; password. */
+/** Profile picture: pick a file, the browser crops it to a square, then upload; or go back to initials. */
+function AvatarEdit() {
+  const me = useUser();
+  const toast = useToast();
+  const avatar = useAvatar();
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    try {
+      const pic = await squareImage(file);
+      avatar.mutate(pic, { onSuccess: () => toast(t.profile.avatarSaved), onError: (e) => setError(err(e)) });
+    } catch {
+      setError(t.profile.avatarBad);
+    }
+  };
+  return (
+    <div className="profile-id">
+      {/* The controls only show while the pointer (or keyboard focus) is on the picture. */}
+      <div className={`avatar-edit ${avatar.isPending ? "busy" : ""}`}>
+        <Avatar name={me.display_name} id={me.user_id} src={me.avatar_url} size={56} />
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden
+               onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+        <button type="button" className="avatar-edit-change" disabled={avatar.isPending}
+                aria-label={me.avatar_url ? t.profile.avatarChange : t.profile.avatarAdd}
+                title={me.avatar_url ? t.profile.avatarChange : t.profile.avatarAdd} onClick={() => input.current?.click()}>
+          <Icon name="edit" size={18} />
+        </button>
+        {me.avatar_url && (
+          <button type="button" className="avatar-edit-remove" disabled={avatar.isPending}
+                  aria-label={t.profile.avatarRemove} title={t.profile.avatarRemove}
+                  onClick={() => avatar.mutate(null, { onSuccess: () => toast(t.profile.avatarRemoved) })}>
+            <Icon name="x" size={12} />
+          </button>
+        )}
+      </div>
+      <div>
+        <b>{me.full_name}</b><small>{me.email}</small>
+        {error && <p className="err-text" role="alert">{error}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** 11 · Profile (v2): identity + picture, name, display name, nicknames; voice sample; password. */
 export function ProfilePage() {
   const me = useUser();
   const toast = useToast();
@@ -58,10 +104,7 @@ export function ProfilePage() {
         <div className="lang-field"><span className="field-label">{t.lang.label}</span><LangSwitch /></div>
       </header>
       <Card className="form-card">
-        <div className="profile-id">
-          <Avatar name={me.display_name} id={me.user_id} size={56} />
-          <div><b>{me.full_name}</b><small>{me.email}</small></div>
-        </div>
+        <AvatarEdit />
         <div className="grid2">
           <Field label={t.auth.fullName} htmlFor="pfName"><Input id="pfName" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
           <Field label={t.auth.displayName} htmlFor="pfDisplay" hint={t.auth.displayNameHint}><Input id="pfDisplay" value={displayName} maxLength={40} onChange={(e) => setDisplayName(e.target.value)} /></Field>

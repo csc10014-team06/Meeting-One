@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 const TONES = ["av-dn", "av-nl", "av-th", "av-qb", "av-ma"];
 
 export function initials(name: string | null | undefined): string {
@@ -15,8 +17,20 @@ function tone(key: string | number): string {
   return TONES[h % TONES.length];
 }
 
-export function Avatar({ name, id, size }: { name: string | null | undefined; id?: string | number | null; size?: number }) {
+/** The person's profile picture (src = avatar_url), else coloured initials. A picture that fails to load falls back
+ *  to the initials too. */
+export function Avatar({ name, id, size, src }: {
+  name: string | null | undefined; id?: string | number | null; size?: number; src?: string | null;
+}) {
+  const [broken, setBroken] = useState<string | null>(null);
   const style = size ? { width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)) } : undefined;
   if (!name) return <span className="avatar av-none" style={style} title="?">?</span>;
+  if (src && broken !== src) {
+    return (
+      <span className="avatar avatar-pic" style={style} title={name}>
+        <img src={src} alt="" loading="lazy" onError={() => setBroken(src)} />
+      </span>
+    );
+  }
   return <span className={`avatar ${tone(id ?? name)}`} style={style} title={name}>{initials(name)}</span>;
 }

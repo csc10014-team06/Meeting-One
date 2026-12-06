@@ -3,6 +3,7 @@ import { ApiError } from "@/api/client";
 import { useMeeting } from "@/api/meetings";
 import type { FlagItem } from "@/api/types";
 import { type Resolve, useFlags, useResolveFlag } from "@/api/work";
+import { useSelfName } from "@/app/AuthProvider";
 import { fmtAgo, fmtDeadline } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, useToast } from "@/ui";
@@ -88,12 +89,13 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
 
 function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: number) => void }) {
   const blocked = f.reason === "blocked";
+  const self = useSelfName();
   const tk = f.task;
   return (
     <article className="card flag-card" data-testid="flag-card">
       <div className="top">
         <div>
-          <Avatar name={f.by?.display_name} id={f.by?.user_id} size={28} /> {t.flags.flagged(f.by?.display_name ?? "?")}
+          <Avatar name={f.by?.display_name} id={f.by?.user_id} src={f.by?.avatar_url} size={28} /> {t.flags.flagged(self(f.by?.user_id, f.by?.display_name) ?? "?")}
           <Pill tone={blocked ? "warning" : "danger"}>{t.tm.reasons[f.reason]}</Pill>
         </div>
         <span className="hint">{fmtAgo(f.created_at)}</span>
@@ -102,7 +104,7 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
         <b>{tk.title}</b>
         <div>
           {tk.project?.name ?? t.project.noProject} · {tk.meeting.title || tk.meeting.meeting_date}
-          {" · "}{t.flags.assignedTo(tk.assignees.map((a) => a.display_name).filter(Boolean).join(", ") || t.flags.nobody)}
+          {" · "}{t.flags.assignedTo(tk.assignees.map((a) => self(a.user_id, a.display_name, true)).filter(Boolean).join(", ") || t.flags.nobody)}
           {" · "}{t.flags.due(fmtDeadline(tk.deadline))}
           {tk.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={tk.meeting.meeting_id} ev={e} />)}
         </div>
@@ -110,11 +112,11 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
       {f.note && <p className="note">“{f.note}”</p>}
       {f.suggested && (
         <p style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700, fontSize: 13 }}>
-          {t.flags.suggested} {f.suggested.display_name} <Avatar name={f.suggested.display_name} id={f.suggested.user_id} size={20} />
+          {t.flags.suggested} {self(f.suggested.user_id, f.suggested.display_name)} <Avatar name={f.suggested.display_name} id={f.suggested.user_id} src={f.suggested.avatar_url} size={20} />
         </p>
       )}
       <div className="actions" style={{ justifyContent: "flex-start", display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {f.suggested && <Button onClick={() => onAct("reassign", f.suggested!.user_id)}>{t.flags.reassignTo(f.suggested.display_name)}</Button>}
+        {f.suggested && <Button onClick={() => onAct("reassign", f.suggested!.user_id)}>{t.flags.reassignTo(self(f.suggested.user_id, f.suggested.display_name, true))}</Button>}
         <Button variant="outline" onClick={() => onAct("keep")}>{blocked ? t.flags.keepReply : t.flags.keep}</Button>
         <Button variant="outline" onClick={() => onAct("edit")}>{t.flags.edit}</Button>
         <Button variant="outline" onClick={() => onAct("reassign")}>{t.flags.reassign}</Button>

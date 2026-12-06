@@ -8,6 +8,8 @@ export const en: Strings = {
   app: "MeetingOne",
   nav: { home: "Home", newMeeting: "New meeting", myTasks: "My tasks", profile: "Profile", meetings: "Recent meetings" },
   common: {
+    you: "You",
+    youInline: "you",
     save: "Save",
     cancel: "Cancel",
     close: "Close",
@@ -321,6 +323,12 @@ export const en: Strings = {
   },
   profile: {
     title: "Profile",
+    avatarAdd: "Add a profile picture",
+    avatarChange: "Change picture",
+    avatarRemove: "Remove picture",
+    avatarSaved: "Profile picture updated",
+    avatarRemoved: "Profile picture removed",
+    avatarBad: "Could not read this picture. Pick a PNG, JPEG or WebP image.",
     details: "Personal details",
     password: "Change password",
     current: "Current password",

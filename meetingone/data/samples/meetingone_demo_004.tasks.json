@@ -1,0 +1,272 @@
+{
+  "format_version": "2.0.0",
+  "meeting_id": "meetingone_demo_004",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "source": "transcript",
+  "summary": "Nhóm họp chuẩn bị buổi demo cuối kỳ ngày 19/12. Server chung chạy qua Cloudflare trên máy của Truyền; Long mua domain để M.Nhật cấu hình link cố định. Phần AI: N.Nhật thử ngưỡng tách người nói mới, Truyền sửa prompt để không đoán hạn chót. Diệu thiết kế giao diện mobile và làm slide, Hân code phần mobile. Vy đổi file test, soạn transcript chuẩn và điều phối test (không nhận slide nữa). M.Nhật demo, viết trang bảo mật và chuẩn bị máy demo dự phòng chạy localhost. Chuyện ai trả tiền API Gemini chưa chốt, để họp sau.",
+  "tasks": [
+    {
+      "task_id": "task_0001",
+      "title": "Mua domain cho server chung và gửi thông tin cho M.Nhật",
+      "assignee": {
+        "speaker_id": "spk_02",
+        "display_name": "Long"
+      },
+      "deadline": "2026-12-09T23:59",
+      "deadline_text": "thứ Tư tuần này",
+      "evidence": [
+        {
+          "segment_id": "seg_0009",
+          "quote": "Được, mình mua domain trước thứ Tư tuần này rồi gửi cho M.Nhật."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0002",
+      "title": "Cấu hình Cloudflare named tunnel và gửi link cố định cho cả nhóm",
+      "assignee": {
+        "speaker_id": "spk_03",
+        "display_name": "M.Nhật"
+      },
+      "deadline": "2026-12-11T23:59",
+      "deadline_text": "tối thứ Sáu",
+      "evidence": [
+        {
+          "segment_id": "seg_0011",
+          "quote": "M.Nhật cấu hình xong tunnel và gửi link cố định cho cả nhóm trước tối thứ Sáu được không?"
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0003",
+      "title": "Cài đặt máy host (cloudflared, backup hằng ngày)",
+      "assignee": {
+        "speaker_id": "spk_01",
+        "display_name": "Truyền"
+      },
+      "deadline": null,
+      "deadline_text": "cuối tuần này",
+      "evidence": [
+        {
+          "segment_id": "seg_0016",
+          "quote": "Ok, phần cài máy host để mình tự làm, xong trong cuối tuần này."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0004",
+      "title": "Đổi các file ghi âm test sang m4a",
+      "assignee": {
+        "speaker_id": "spk_05",
+        "display_name": "Vy"
+      },
+      "deadline": "2026-12-06T23:59",
+      "deadline_text": "ngày mai",
+      "evidence": [
+        {
+          "segment_id": "seg_0020",
+          "quote": "Vy đổi hết file test sang m4a giúp nhóm luôn nha, để demo không bị kẹt upload."
+        },
+        {
+          "segment_id": "seg_0021",
+          "quote": "Ừ, mình làm trong ngày mai."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0005",
+      "title": "Thử ngưỡng tách người nói mới và báo kết quả benchmark",
+      "assignee": {
+        "speaker_id": "spk_06",
+        "display_name": "N.Nhật"
+      },
+      "deadline": null,
+      "deadline_text": "buổi họp tới",
+      "evidence": [
+        {
+          "segment_id": "seg_0027",
+          "quote": "Ok, N.Nhật thử ngưỡng mới rồi báo kết quả benchmark trong buổi họp tới nha."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0006",
+      "title": "Sửa prompt giữ nguyên \"cuối tuần\" trong deadline_text, chạy eval trước sau",
+      "assignee": {
+        "speaker_id": "spk_01",
+        "display_name": "Truyền"
+      },
+      "deadline": null,
+      "deadline_text": null,
+      "evidence": [
+        {
+          "segment_id": "seg_0032",
+          "quote": "Mình sửa prompt và chạy eval trước sau, có số liệu thì gửi nhóm."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0007",
+      "title": "Thiết kế giao diện mobile cho trang quản lý việc, gửi Hân",
+      "assignee": {
+        "speaker_id": "spk_07",
+        "display_name": "Diệu"
+      },
+      "deadline": "2026-12-10T23:59",
+      "deadline_text": "thứ Năm",
+      "evidence": [
+        {
+          "segment_id": "seg_0037",
+          "quote": "Vậy Diệu làm bản thiết kế mobile cho trang quản lý việc, gửi Hân trước thứ Năm nha."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0008",
+      "title": "Code lại giao diện mobile trang quản lý việc",
+      "assignee": {
+        "speaker_id": "spk_04",
+        "display_name": "Hân"
+      },
+      "deadline": "2026-12-13T23:59",
+      "deadline_text": "trước ngày 14 tháng 12",
+      "evidence": [
+        {
+          "segment_id": "seg_0040",
+          "quote": "Hân làm xong phần mobile trước ngày 14 tháng 12 nha, để còn thời gian test."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0009",
+      "title": "Soạn transcript chuẩn cho buổi họp này",
+      "assignee": {
+        "speaker_id": "spk_05",
+        "display_name": "Vy"
+      },
+      "deadline": "2026-12-11T23:59",
+      "deadline_text": "trước ngày 12",
+      "evidence": [
+        {
+          "segment_id": "seg_0050",
+          "quote": "Ok, cảm ơn. Vậy mình soạn transcript chuẩn xong trước ngày 12."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0010",
+      "title": "Làm slide báo cáo bản nháp",
+      "assignee": {
+        "speaker_id": "spk_07",
+        "display_name": "Diệu"
+      },
+      "deadline": "2026-12-15T23:59",
+      "deadline_text": "ngày 15",
+      "evidence": [
+        {
+          "segment_id": "seg_0054",
+          "quote": "Ok, Diệu làm slide, Long gửi nội dung giới thiệu. Hạn slide bản nháp là ngày 15."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0011",
+      "title": "Gửi nội dung phần giới thiệu cho Diệu",
+      "assignee": {
+        "speaker_id": "spk_02",
+        "display_name": "Long"
+      },
+      "deadline": "2026-12-12T23:59",
+      "deadline_text": "trước ngày 13",
+      "evidence": [
+        {
+          "segment_id": "seg_0056",
+          "quote": "Mình gửi nội dung giới thiệu cho Diệu trước ngày 13."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0012",
+      "title": "Viết một trang tóm tắt về bảo mật dữ liệu để trả lời câu hỏi",
+      "assignee": {
+        "speaker_id": "spk_03",
+        "display_name": "M.Nhật"
+      },
+      "deadline": null,
+      "deadline_text": "cuối tuần sau",
+      "evidence": [
+        {
+          "segment_id": "seg_0059",
+          "quote": "Vậy M.Nhật chuẩn bị luôn một trang tóm tắt về bảo mật để trả lời câu hỏi nha."
+        },
+        {
+          "segment_id": "seg_0060",
+          "quote": "Ok, mình viết một trang, chắc cuối tuần sau."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0013",
+      "title": "Gửi checklist test cho cả nhóm",
+      "assignee": {
+        "speaker_id": "spk_05",
+        "display_name": "Vy"
+      },
+      "deadline": null,
+      "deadline_text": null,
+      "evidence": [
+        {
+          "segment_id": "seg_0065",
+          "quote": "Được, Vy gửi checklist test cho cả nhóm, mỗi người test trên máy của mình rồi báo lỗi lên GitHub."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0014",
+      "title": "Test app trên máy mình và báo lỗi lên GitHub",
+      "assignee": {
+        "speaker_id": null,
+        "display_name": null
+      },
+      "deadline": "2026-12-16T23:59",
+      "deadline_text": "trước ngày 16",
+      "evidence": [
+        {
+          "segment_id": "seg_0067",
+          "quote": "Mọi người test xong và báo lỗi trước ngày 16 nhé, để còn ba ngày sửa."
+        }
+      ],
+      "confidence": null
+    },
+    {
+      "task_id": "task_0015",
+      "title": "Chuẩn bị máy demo dự phòng chạy localhost",
+      "assignee": {
+        "speaker_id": "spk_03",
+        "display_name": "M.Nhật"
+      },
+      "deadline": "2026-12-18T23:59",
+      "deadline_text": "trước ngày 18",
+      "evidence": [
+        {
+          "segment_id": "seg_0075",
+          "quote": "Đúng, phương án dự phòng là chạy local trên máy M.Nhật. M.Nhật chuẩn bị sẵn máy demo trước ngày 18."
+        }
+      ],
+      "confidence": null
+    }
+  ]
+}

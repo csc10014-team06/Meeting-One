@@ -4,15 +4,20 @@ from __future__ import annotations
 from ..db import models as m
 
 
+def avatar_url(u: m.User | None) -> str | None:
+    """The profile picture's URL (a new file name for every new picture, so it can be cached), None = initials."""
+    return f"/api/v1/avatars/{u.avatar_file}" if u is not None and u.avatar_file else None
+
+
 def user(u: m.User) -> dict:
     return {"user_id": u.user_id, "email": u.email, "full_name": u.full_name, "display_name": u.display_name,
             "nicknames": [n.nickname for n in u.nicknames], "has_voice_sample": u.active_sample is not None,
-            "created_at": u.created_at}
+            "avatar_url": avatar_url(u), "created_at": u.created_at}
 
 
 def user_brief(u: m.User) -> dict:
     return {"user_id": u.user_id, "display_name": u.display_name, "full_name": u.full_name, "email": u.email,
-            "has_voice_sample": u.active_sample is not None}
+            "has_voice_sample": u.active_sample is not None, "avatar_url": avatar_url(u)}
 
 
 def voice_sample(v: m.VoiceSample) -> dict:
@@ -81,7 +86,7 @@ def project(p: m.Project, me: m.User, stats: dict | None = None) -> dict:
 
 
 def brief_or_none(u: m.User | None) -> dict | None:
-    return {"user_id": u.user_id, "display_name": u.display_name} if u else None
+    return {"user_id": u.user_id, "display_name": u.display_name, "avatar_url": avatar_url(u)} if u else None
 
 
 def flag(f: m.TaskFlag) -> dict:
@@ -113,7 +118,8 @@ def speaker(sp: m.Speaker, segs: list[m.Segment]) -> dict:
 
 def assignee(a: m.TaskAssignee) -> dict:
     return {"speaker_id": a.speaker_id, "display_name": a.display_name, "user_id": a.user_id, "guest_id": a.guest_id,
-            "work_status": a.work_status, "progress_note": a.progress_note}
+            "work_status": a.work_status, "progress_note": a.progress_note,
+            "avatar_url": avatar_url(a.user) if a.user_id else None}
 
 
 NO_ASSIGNEE = {"speaker_id": None, "display_name": None, "user_id": None, "guest_id": None}

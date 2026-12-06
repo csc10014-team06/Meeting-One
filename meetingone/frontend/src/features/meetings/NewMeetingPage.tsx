@@ -178,7 +178,7 @@ export function NewMeetingPage() {
           <div className="people-results">
             {results.map((u) => (
               <button key={u.user_id} type="button" onClick={() => { setPeople([...people, u]); setQ(""); }}>
-                <Avatar name={u.display_name} id={u.user_id} />
+                <Avatar name={u.display_name} id={u.user_id} src={u.avatar_url} />
                 <span className="flex-1"><b>{u.display_name}</b> <small>{u.full_name} · {u.email}</small></span>
                 <small>{u.has_voice_sample ? t.newMeeting.hasVoice : t.newMeeting.noVoice}</small>
               </button>
@@ -186,10 +186,10 @@ export function NewMeetingPage() {
           </div>
         )}
         <div className="chips">
-          <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} size={24} /> {me.display_name} <span className="hint">· {t.common.host}</span></span>
+          <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} src={me.avatar_url} size={24} /> {me.display_name} <span className="hint">· {t.common.host}</span></span>
           {people.map((p) => (
             <span key={p.user_id} className="person-chip">
-              <Avatar name={p.display_name} id={p.user_id} size={24} /> {p.display_name}
+              <Avatar name={p.display_name} id={p.user_id} src={p.avatar_url} size={24} /> {p.display_name}
               <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
                 <Icon name="x" size={10} />
               </button>

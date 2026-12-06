@@ -23,6 +23,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String)
     full_name: Mapped[str] = mapped_column(String)
     display_name: Mapped[str] = mapped_column(String)
+    avatar_file: Mapped[str | None] = mapped_column(String)  # file name in <DATA_DIR>/avatars, None = initials
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
@@ -206,6 +207,7 @@ class TaskAssignee(Base):
     work_updated_at: Mapped[str | None] = mapped_column(String)
     progress_note: Mapped[str | None] = mapped_column(Text)
     progress_note_at: Mapped[str | None] = mapped_column(String)
+    user: Mapped[User | None] = relationship(lazy="selectin", viewonly=True)
 
     @property
     def resolved(self) -> bool:

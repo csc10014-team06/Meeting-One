@@ -149,6 +149,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set my profile picture (PNG, JPEG or WebP, at most 2 MB; the UI crops it to a square first) */
+        put: operations["setAvatar"];
+        post?: never;
+        /** Remove my profile picture (back to initials) */
+        delete: operations["deleteAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/avatars/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A profile picture, for anyone signed in. The name changes with every new picture (avatar_url), so it is cached */
+        get: operations["getAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/tasks": {
         parameters: {
             query?: never;
@@ -847,6 +882,8 @@ export interface components {
             display_name: string;
             nicknames: string[];
             has_voice_sample: boolean;
+            /** @description Profile picture URL, null = show initials */
+            avatar_url?: string | null;
             /** Format: date-time */
             created_at?: string;
         };
@@ -856,6 +893,8 @@ export interface components {
             full_name: string;
             email?: string;
             has_voice_sample: boolean;
+            /** @description Profile picture URL, null = show initials */
+            avatar_url?: string | null;
         };
         Participant: components["schemas"]["UserBrief"] & {
             /** @enum {string} */
@@ -997,6 +1036,8 @@ export interface components {
             /** @description null before confirm */
             work_status: components["schemas"]["WorkStatus"] | null;
             progress_note: string | null;
+            /** @description The account's profile picture; null for guests and unresolved names */
+            avatar_url?: string | null;
         };
         /** @description {user_id} of a participant or {guest_id} of a guest of this meeting (exactly one) */
         AssigneeRef: {
@@ -1053,6 +1094,7 @@ export interface components {
         PersonRef: {
             user_id: number;
             display_name: string;
+            avatar_url?: string | null;
         };
         Flag: {
             flag_id: number;
@@ -1557,6 +1599,80 @@ export interface operations {
                 };
                 content: {
                     "audio/wav": string;
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    setAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
+    getAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
                 };
             };
             404: components["responses"]["Error"];

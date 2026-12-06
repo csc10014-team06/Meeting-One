@@ -56,7 +56,7 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
       </div>
       <div className="m-head-side">
         <span className="stack" aria-label={t.meeting.participants(m.participants.length)} title={m.participants.map((p) => p.display_name).join(", ")}>
-          {m.participants.slice(0, 6).map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} />)}
+          {m.participants.slice(0, 6).map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} src={p.avatar_url} />)}
           {m.participants.length > 6 && <span className="avatar av-none">+{m.participants.length - 6}</span>}
         </span>
         {heading && <StatusPill m={m} />}

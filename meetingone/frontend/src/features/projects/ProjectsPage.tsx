@@ -12,10 +12,10 @@ export function Pbar({ pct, blue }: { pct: number; blue?: boolean }) {
 }
 
 /** v2 avs(): avatars side by side (not stacked). */
-export function Avatars({ people, size = 26 }: { people: { user_id: number; display_name: string }[]; size?: number }) {
+export function Avatars({ people, size = 26 }: { people: { user_id: number; display_name: string; avatar_url?: string | null }[]; size?: number }) {
   return (
     <span className="avs" title={people.map((p) => p.display_name).join(", ")}>
-      {people.map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} size={size} />)}
+      {people.map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} src={p.avatar_url} size={size} />)}
     </span>
   );
 }

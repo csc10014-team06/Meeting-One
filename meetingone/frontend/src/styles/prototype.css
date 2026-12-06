@@ -52,6 +52,8 @@ textarea.input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .tags-input .tag.green { background: var(--success-tint); color: var(--success); }
 .tags-input input { flex: 1; min-width: 140px; border: 0; outline: 0; padding: 5px; background: transparent; }
 .avatar { display: inline-grid; place-items: center; border-radius: 999px; font-weight: 700; flex-shrink: 0; width: 28px; height: 28px; font-size: 10px; }
+.avatar-pic { overflow: hidden; background: var(--bg-muted, #e8e4dc); }
+.avatar-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .av-dn { background: var(--info-tint); color: var(--info); }
 .av-ma { background: var(--bg-sunken); color: var(--ink-900); }
 .av-th { background: var(--danger-tint); color: var(--danger); }
@@ -375,6 +377,16 @@ textarea.input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .profile-id .avatar { width: 56px; height: 56px; font-size: 18px; font-family: var(--font-display); }
 .profile-id b { font-size: 17px; }
 .profile-id small { display: block; color: var(--ink-600); margin-top: 2px; }
+.avatar-edit { position: relative; width: 56px; height: 56px; flex-shrink: 0; }
+.avatar-edit-change { position: absolute; inset: 0; border: 0; border-radius: 999px; display: grid; place-items: center;
+  background: rgba(20, 18, 15, .55); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.avatar-edit-remove { position: absolute; top: -4px; right: -4px; width: 22px; height: 22px; border-radius: 999px;
+  display: grid; place-items: center; border: 2px solid var(--bg-canvas, #fff); background: var(--ink-900, #1c1a17);
+  color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.avatar-edit:hover .avatar-edit-change, .avatar-edit:hover .avatar-edit-remove,
+.avatar-edit:focus-within .avatar-edit-change, .avatar-edit:focus-within .avatar-edit-remove,
+.avatar-edit.busy .avatar-edit-change { opacity: 1; }
+@media (hover: none) { .avatar-edit-change { opacity: .35; } .avatar-edit-remove { opacity: 1; } }
 .voice-file { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 14px; background: var(--success-tint); }
 .voice-file div { flex: 1; min-width: 180px; }
 .voice-file b { display: block; }
