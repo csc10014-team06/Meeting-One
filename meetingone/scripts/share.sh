@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Share MeetingOne with everyone over HTTPS from the host machine (D18). One server on 127.0.0.1:8000, published by
-# Tailscale Funnel (default, stable https://<machine>.<tailnet>.ts.net link) or a Cloudflare quick tunnel (fallback,
-# new https://*.trycloudflare.com link on every start). Stop with Ctrl+C: the tunnel is turned off too.
+# Cloudflare (default) or Tailscale Funnel. Cloudflare has two modes:
+#   - named tunnel: CLOUDFLARE_TUNNEL_TOKEN + SHARE_URL in .env, fixed link on the team's own domain;
+#   - quick tunnel: no token, no account, new https://*.trycloudflare.com link on every start.
+# Stop with Ctrl+C: the tunnel is turned off too.
 #   bash meetingone/scripts/share.sh [funnel|cloudflare] [--skip-build]
 # Never runs backend.seed. Sign-up is closed on the shared link: the host creates the 7 team accounts with
 # `python -m backend.admin add` (README, "Server chung").
@@ -28,7 +30,7 @@ setting() {
 on() { case "$(setting "$1" | tr '[:upper:]' '[:lower:]')" in 1|true|yes|on) return 0 ;; *) return 1 ;; esac; }
 positive() { local v; v="$(setting "$1" 0)"; [[ "$v" =~ ^[0-9]+$ ]] && [ "$v" -gt 0 ]; }
 
-provider="${provider:-$(setting SHARE_PROVIDER funnel | tr '[:upper:]' '[:lower:]')}"
+provider="${provider:-$(setting SHARE_PROVIDER cloudflare | tr '[:upper:]' '[:lower:]')}"
 [[ "$provider" == funnel || "$provider" == cloudflare ]] || { echo "SHARE_PROVIDER must be funnel or cloudflare" >&2; exit 2; }
 
 missing=()
@@ -48,6 +50,12 @@ if [ "$pipeline" = real ] || { [ "$pipeline" = auto ] && [ "$keys" = 1 ]; }; the
 fi
 if [ "$provider" = funnel ] && [ -z "$(setting ALLOWED_ORIGINS)" ]; then
   missing+=("ALLOWED_ORIGINS=https://<machine>.<tailnet>.ts.net,http://127.0.0.1:8000,http://localhost:8000")
+fi
+named=0
+[ "$provider" = cloudflare ] && [ -n "$(setting CLOUDFLARE_TUNNEL_TOKEN)" ] && named=1
+share_url="$(setting SHARE_URL)"; share_url="${share_url%/}"
+if [ "$named" = 1 ] && ! [[ "$share_url" =~ ^https://[a-z0-9.-]+$ ]]; then
+  missing+=("SHARE_URL=https://<the public hostname of the tunnel> (CLOUDFLARE_TUNNEL_TOKEN is set)")
 fi
 if [ "${#missing[@]}" -gt 0 ]; then
   echo "Not sharing: set these in meetingone/.env first (see .env.example, 'Shared server'):" >&2
@@ -72,23 +80,42 @@ if [ "$provider" = funnel ]; then
 else
   log="${TMPDIR:-/tmp}/meetingone-cloudflared.log"
   rm -f "$log"
-  args=(tunnel --no-autoupdate --url http://127.0.0.1:8000)
-  mail="$(setting SHARE_ALLOWED_MAIL)"
-  [ -n "$mail" ] && args+=(--allowed-mail "$mail")   # Cloudflare e-mail PIN gate (cloudflared >= 2026.9.3)
-  cloudflared "${args[@]}" 2>"$log" &
+  if [ "$named" = 1 ]; then
+    # The token stays out of the command line (other users could read it there): cloudflared reads TUNNEL_TOKEN.
+    args=(tunnel --no-autoupdate run)
+    ready='Registered tunnel connection'
+    TUNNEL_TOKEN="$(setting CLOUDFLARE_TUNNEL_TOKEN)" cloudflared "${args[@]}" 2>"$log" &
+  else
+    args=(tunnel --no-autoupdate --url http://127.0.0.1:8000)
+    mail="$(setting SHARE_ALLOWED_MAIL)"
+    [ -n "$mail" ] && args+=(--allowed-mail "$mail")   # Cloudflare e-mail PIN gate (cloudflared >= 2026.9.3)
+    ready='https://[a-z0-9-]+\.trycloudflare\.com'
+    cloudflared "${args[@]}" 2>"$log" &
+  fi
   cf=$!
   trap 'kill "$cf" 2>/dev/null; echo "Cloudflare tunnel stopped."' EXIT
   url=""
   for _ in $(seq 60); do
     sleep 1
-    url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$log" | head -n1 || true)"
+    if [ "$named" = 1 ]; then
+      grep -q "$ready" "$log" 2>/dev/null && url="$share_url"
+    else
+      url="$(grep -oE "$ready" "$log" | head -n1 || true)"
+    fi
     [ -n "$url" ] && break
     kill -0 "$cf" 2>/dev/null || break
   done
-  [ -n "$url" ] || { echo "cloudflared gave no link; see $log" >&2; exit 1; }
-  # This link is new on every start, so it is passed to the server here (real env vars win over .env).
-  export ALLOWED_ORIGINS="$url,http://127.0.0.1:8000,http://localhost:8000"
+  if [ -z "$url" ]; then
+    hint=""; [ "$named" = 1 ] && hint=" (is the token right, and does the tunnel's public hostname point to http://127.0.0.1:8000?)"
+    echo "cloudflared did not connect$hint; see $log" >&2; exit 1
+  fi
+  # Quick tunnel: the link is new on every start, so it is passed to the server here (real env vars win over .env).
+  # Named tunnel: the fixed SHARE_URL, unless .env already lists the origins itself.
+  if [ "$named" = 0 ] || [ -z "$(setting ALLOWED_ORIGINS)" ]; then
+    export ALLOWED_ORIGINS="$url,http://127.0.0.1:8000,http://localhost:8000"
+  fi
   export MAX_UPLOAD_MB=95   # Cloudflare refuses request bodies over 100 MB
-  echo "Shared link: $url   (changes on every start; uploads up to 95 MB)"
+  note="changes on every start"; [ "$named" = 1 ] && note="fixed link"
+  echo "Shared link: $url   ($note; uploads up to 95 MB)"
   "${uvicorn[@]}"
 fi
