@@ -10,13 +10,13 @@ import { Bell } from "./Bell";
 import { DemoViewAs } from "./DemoViewAs";
 import { useViewAs } from "./viewAs";
 
-// v2 sidebar: Home · Projects · Task manager · New meeting · Profile ("Flags to resolve" shows for hosts with flags)
+// v2 sidebar: Home · Projects · Task manager · New meeting ("Flags to resolve" shows for hosts with flags).
+// Profile is not in the list: the user card at the bottom opens it.
 const NAV: [string, string, string][] = [
   ["/", "home", t.nav.home],
   ["/projects", "folder", t.nav2.projects],
   ["/tasks", "kanban", t.nav2.taskManager],
   ["/meetings/new", "mic", t.nav.newMeeting],
-  ["/profile", "user", t.nav.profile],
 ];
 
 export function AppShell({ children, sidebarExtra, player }: { children?: ReactNode; sidebarExtra?: ReactNode; player?: ReactNode }) {
@@ -56,12 +56,14 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         {sidebarExtra}
         <div className="sidebar-foot">
           <DemoViewAs />
-          <div className="user-card">
-            <Avatar name={user.display_name} id={user.user_id} src={user.avatar_url} />
-            <div className="user-meta">
-              <div className="user-name">{user.display_name}</div>
-              <div className="user-role" title={user.email}>{view === "host" ? (owner ? t.nav2.roleOwner : t.nav2.roleHost) : t.nav2.roleMember}</div>
-            </div>
+          <div className={`user-card ${pathname.startsWith("/profile") ? "active" : ""}`}>
+            <Link to="/profile" className="user-card-link" title={t.nav.profile} aria-label={`${t.nav.profile}: ${user.display_name}`}>
+              <Avatar name={user.display_name} id={user.user_id} src={user.avatar_url} />
+              <div className="user-meta">
+                <div className="user-name">{user.display_name}</div>
+                <div className="user-role" title={user.email}>{view === "host" ? (owner ? t.nav2.roleOwner : t.nav2.roleHost) : t.nav2.roleMember}</div>
+              </div>
+            </Link>
             <button
               type="button"
               className="icon-btn"
