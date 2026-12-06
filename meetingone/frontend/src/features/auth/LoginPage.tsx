@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLogin } from "@/api/auth";
+import { useServerFlags } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import { Button, Field, Input } from "@/ui";
 import { t } from "@/i18n";
@@ -17,6 +18,7 @@ export function LoginPage() {
   const login = useLogin();
   const { register, handleSubmit, formState } = useForm<Form>({ resolver: zodResolver(schema) });
   const from = (loc.state as { from?: string } | null)?.from ?? "/";
+  const { signupOpen } = useServerFlags();
 
   const err = login.error instanceof ApiError
     ? login.error.status === 429 ? t.auth.errRate : login.error.status === 401 ? t.auth.errWrong : login.error.message
@@ -25,7 +27,7 @@ export function LoginPage() {
   return (
     <AuthLayout>
       <form className="auth" noValidate onSubmit={handleSubmit((v) => login.mutate(v, { onSuccess: () => nav(from, { replace: true }) }))}>
-        <AuthTabs mode="signin" />
+        <AuthTabs mode="signin" signupOpen={signupOpen} />
         <h2>{t.auth.welcome}</h2>
         <p className="sub">{t.auth.welcomeSub}</p>
         <Field label={t.auth.email} htmlFor="siEmail">
@@ -36,7 +38,7 @@ export function LoginPage() {
         </Field>
         {err && <p className="err-text" role="alert">{err}</p>}
         <Button type="submit" className="wide" busy={login.isPending}>{t.auth.signIn}</Button>
-        <p className="alt">{t.auth.noAccount} <Link className="link-btn" to="/signup">{t.auth.signUpNow}</Link></p>
+        {signupOpen && <p className="alt">{t.auth.noAccount} <Link className="link-btn" to="/signup">{t.auth.signUpNow}</Link></p>}
       </form>
     </AuthLayout>
   );

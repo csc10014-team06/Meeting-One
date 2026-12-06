@@ -40,12 +40,27 @@ answers `404`; host-only actions answer `403 forbidden` to participants. New err
 | POST | `/auth/login` | `{email, password}`; same `401` for unknown email and wrong password; `429` after 5 failures in 10 min |
 | POST | `/auth/logout` | Deletes the session (`204`) |
 | GET, PATCH | `/me` | Profile; PATCH edits `full_name`, `display_name`, `nicknames`, `new_password` (+ `current_password`) |
-| GET | `/users?q=` | Participant picker: `user_id`, `display_name`, `full_name`, `has_voice_sample` |
+| GET | `/users?q=` | Participant picker: `user_id`, `display_name`, `full_name`, `has_voice_sample`. Shared server (`private_directory`): only people you share a project/meeting with, or the exact e-mail typed in `q` |
 | POST, GET, DELETE | `/me/voice-sample` | Multipart `file` + `consent=true`; 16 kHz mono WAV; `422` if shorter than 20 s |
 | GET | `/me/voice-sample/audio` | Listen back to my own sample |
 | GET | `/me/tasks?status=` | My approved tasks of confirmed meetings, sorted by deadline |
 | PATCH | `/me/tasks/{meeting_id}/{task_id}` | `{work_status: todo|in_progress|done, progress_note}`, assignees only; changes only the caller's own part (D17) |
 | DELETE | `/meetings/{id}` | Host only; removes rows and files |
+
+### Shared server (D16, proposed)
+Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and `private_directory`.
+
+| Situation | Answer |
+|---|---|
+| `SIGNUP_OPEN=false` | `POST /auth/signup` → `403 signup_closed` |
+| Too many sign-up attempts from one IP (`SIGNUP_PER_IP_PER_HOUR`) | `429 rate_limited`, `details.retry_after_s` |
+| Sign-in failures | locked per (e-mail, IP) after 5; per IP after `LOGIN_IP_MAX_FAILURES` → `429 rate_limited` |
+| A user id you may not see (`PRIVATE_DIRECTORY`) in `member_ids`, `participant_ids`, project members | same `422` as an unknown user |
+| Upload over a quota | `429 quota_exceeded`, `details: {quota, limit, used, retry_after_s}`; `quota` = `meetings_per_day`, `audio_min_per_day`, `server_audio_min_per_day`, `storage_mb` |
+| Recording longer than `MAX_AUDIO_MIN` | `413 audio_too_long`, `details: {max_audio_min, audio_min}` |
+| Host disk below `MIN_FREE_DISK_GB` (meeting upload, voice sample) | `507 server_storage_full` |
+| Voice sample longer than `MAX_VOICE_SEC` | `422 invalid_request`, `details: {duration_ms, max_ms}` |
+| Sign-up attempts per IP (`SIGNUP_PER_IP_PER_HOUR`) | every attempt counts, also `409` "already used" |
 | POST | `/meetings/{id}/retry` | Re-queue a failed meeting (`reuse_raw`) |
 | GET | `/meetings/{id}/audio` | Playback file (AAC m4a) with HTTP Range (`206`, `Content-Range`) |
 | POST | `/meetings/{id}/speakers/confirm` | Checkpoint 1; starts summary + task extraction |
@@ -175,7 +190,8 @@ List endpoints use `?limit=` (1-100, default 20) and `?offset=` (default 0). Res
 
 ## Errors
 Every non-2xx response: `{ "error": { "code": "...", "message": "human readable", "details": {} } }`.
-Codes: `invalid_request` (400/422), `unsupported_media_type` (415), `file_too_large` (413), `not_found` (404), `not_ready` (409),
+Codes: `invalid_request` (400/422), `unsupported_media_type` (415), `file_too_large` (413), `audio_too_long` (413), `not_found` (404), `not_ready` (409),
+`signup_closed` (403), `rate_limited` / `quota_exceeded` (429), `server_storage_full` (507),
 `processing_failed`/`asr_failed`/`diarization_failed`/`llm_failed` (inside a failed status), `internal_error` (500).
 
 ## Example responses (mock data for the frontend)
