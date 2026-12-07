@@ -29,6 +29,7 @@ Integration branch: **`mnhat/demo-integration`** (cut from `main`; every task br
 | T21 | `contract/search-ask` | 5 Search + Ask | Done | contract PR: `pytest`: 103 passed (6 stub tests); typecheck, 18 frontend tests, build |
 | T22 | `han/search` | 5 Search + Ask | Done | `pytest`: 108 passed (8 search + migration tests); typecheck, 21 frontend tests, build |
 | T23 | `codex/ask` | 5 Search + Ask | In review | `pytest -q`: 111 passed; fake-mode Ask smoke test returned a verified citation; live evaluation needs an LLM key |
+| T24 | `codex/ask-frontend` | 5 Ask | In review | Q&A panel and citation playback added; user reports browser check works; frontend automation remains to run |
 
 Final state of `mnhat/demo-integration`: **97 Python tests pass** (52 AI package + 45 backend), frontend typecheck clean, **16 frontend tests pass**, production build succeeds, and the **Playwright end-to-end flow passes** in Edge. With T18 (branch `mnhat/plan-gaps`, not merged yet): 97 Python tests, **23 frontend tests**, build and the Playwright flow pass. The clean-clone check in the last section was run after T12 (96 / 13 tests at that point).
 
