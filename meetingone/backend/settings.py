@@ -84,6 +84,9 @@ class Settings:
     # --- Ask the meeting (owner: Ask member; other streams add their own block below, never inside this one) ---
     ask_max_per_min: int = 10       # questions per user per minute (429 rate_limited above it)
     ask_max_question_chars: int = 500
+    ask_timeout_s: int = 60          # one Gemini request; a person is waiting, unlike the batch pipeline (300 s)
+    ask_retries: int = 2             # Gemini attempts per model (the pipeline's LLM_RETRIES=6 is for batch jobs)
+    ask_min_quote_chars: int = 8     # shorter quotes count only when they are the whole segment ("Đồng ý.")
 
     @property
     def db_url(self) -> str:
@@ -124,6 +127,9 @@ class Settings:
             # --- Ask the meeting ---
             ask_max_per_min=_int("ASK_MAX_PER_MIN", 10),
             ask_max_question_chars=_int("ASK_MAX_QUESTION_CHARS", 500),
+            ask_timeout_s=_int("ASK_TIMEOUT_S", 60),
+            ask_retries=_int("ASK_RETRIES", 2),
+            ask_min_quote_chars=_int("ASK_MIN_QUOTE_CHARS", 8),
         )
         if origins:
             s.allowed_origins = origins
