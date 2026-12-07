@@ -81,6 +81,9 @@ class Settings:
     user_storage_mb: int = 0            # meeting files hosted by one person
     min_free_disk_gb: float = 0         # refuse uploads when the data disk has less free space
     max_voice_sec: int = 0              # longest voice sample (the UI asks for about 30 s)
+    # --- Ask the meeting (owner: Ask member; other streams add their own block below, never inside this one) ---
+    ask_max_per_min: int = 10       # questions per user per minute (429 rate_limited above it)
+    ask_max_question_chars: int = 500
 
     @property
     def db_url(self) -> str:
@@ -118,6 +121,9 @@ class Settings:
             user_storage_mb=_int("USER_STORAGE_MB", 0),
             min_free_disk_gb=_float("MIN_FREE_DISK_GB", 0),
             max_voice_sec=_int("MAX_VOICE_SEC", 0),
+            # --- Ask the meeting ---
+            ask_max_per_min=_int("ASK_MAX_PER_MIN", 10),
+            ask_max_question_chars=_int("ASK_MAX_QUESTION_CHARS", 500),
         )
         if origins:
             s.allowed_origins = origins

@@ -695,6 +695,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the transcript lines of every meeting I host or take part in
+         * @description Full-text search over segment text (SQLite FTS5, diacritics ignored: "nhat" finds "Nhật").
+         *     Meetings the caller does not take part in are never searched and never counted in `total`.
+         *     Sorted by meeting date (newest first), then by `start_ms`. `q` is plain words, never FTS syntax.
+         */
+        get: operations["searchSegments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a question about one meeting; the answer cites transcript lines
+         * @description Host and participants may ask (strangers 404). 409 `not_ready` until the transcript exists.
+         *     Every citation is checked by the server: its `segment_id` belongs to this meeting and its `quote` is an exact
+         *     substring of that segment's text. No valid citation -> `found: false`, `answer: null` (never guess, rule 6).
+         *     Nothing is stored; an answer never creates or changes tasks (rule 1). 429 `rate_limited` over `ASK_MAX_PER_MIN`.
+         */
+        post: operations["askMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1033,9 +1080,55 @@ export interface components {
             limit: number;
             offset: number;
         };
+        SnippetPart: {
+            text: string;
+            /** @description true = this part matched the query (draw it highlighted) */
+            hit: boolean;
+        };
+        SearchHit: {
+            meeting_id: string;
+            meeting_title: string | null;
+            /** @example 2026-11-16 */
+            meeting_date: string;
+            /** @example seg_0042 */
+            segment_id: string;
+            speaker_id: string;
+            /** @description null = speaker not named yet */
+            speaker_name: string | null;
+            start_ms: number;
+            end_ms: number;
+            /** @description The segment text (shortened around the hits) split into parts; plain text, never HTML. */
+            snippet: components["schemas"]["SnippetPart"][];
+        };
+        SearchPage: {
+            items: components["schemas"]["SearchHit"][];
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        AskRequest: {
+            question: string;
+        };
+        Citation: {
+            segment_id: string;
+            /** @description Exact substring of the segment text (checked by the server) */
+            quote: string;
+            speaker_id: string;
+            speaker_name: string | null;
+            start_ms: number;
+            end_ms: number;
+        };
+        AskAnswer: {
+            /** @description false = the transcript does not answer the question */
+            found: boolean;
+            /** @description Short Vietnamese answer; null when found is false */
+            answer: string | null;
+            /** @description At least one when found is true */
+            citations: components["schemas"]["Citation"][];
+        };
         ErrorBody: {
             /** @enum {string} */
-            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited";
+            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited" | "not_implemented";
             message: string;
             details?: {
                 [key: string]: unknown;
@@ -2372,6 +2465,64 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    searchSegments: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            422: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+        };
+    };
+    askMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskAnswer"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            501: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
 }

@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 import { MeetingHead, isProcessing } from "./common";
 import { TranscriptView } from "./TranscriptView";
 import { SummaryTab, TasksTab } from "./DetailTabs";
+import { AskPanel } from "@/features/ask/AskPanel";
 
 /** 06 · Details (Summary | Tasks | Transcript) and 09 · Finalized meeting (read-only state). */
 export function MeetingPage() {
@@ -31,9 +32,12 @@ export function MeetingPage() {
     ...(done ? [{ value: "summary", label: t.meeting.tabs.summary }] : []),
     { value: "transcript", label: t.meeting.tabs.transcript },
     ...(done ? [{ value: "tasks", label: t.meeting.tabs.tasks, count: m.task_counts ? (m.task_counts.total ?? 0) - (m.task_counts.rejected ?? 0) : undefined }] : []),
+    ...(hasTranscript ? [{ value: "ask", label: t.meeting.tabs.ask }] : []),
   ];
   const wanted = params.get("tab");
   const tab = tabs.some((x) => x.value === wanted) ? wanted! : tabs[0].value;
+  // ?seg=seg_0042 (Search hits, Ask citations: features/meetings/segmentLink.ts) marks and scrolls to that line
+  const focusSegmentId = params.get("seg");
 
   return (
     <>
@@ -63,8 +67,10 @@ export function MeetingPage() {
         <TabPanel value="transcript">
           {transcript.isLoading ? <Spinner label={t.common.loading} /> : transcript.isError ? <ErrorBox error={transcript.error} onRetry={() => transcript.refetch()} />
             : transcript.data ? <TranscriptView meetingId={id} transcript={transcript.data} readOnly={m.review_state === "confirmed"}
+                                                 focusSegmentId={focusSegmentId}
                                                  editable={m.my_role === "host" && m.review_state !== "confirmed" && (m.status === "done" || m.status === "awaiting_speakers")} /> : null}
         </TabPanel>
+        {hasTranscript && <TabPanel value="ask"><AskPanel meetingId={id} transcript={transcript.data} /></TabPanel>}
       </Tabs>
     </>
   );

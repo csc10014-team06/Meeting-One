@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { useLogout } from "@/api/auth";
 import { useHealth } from "@/api/meetings";
 import { useMyTasks, useProjects } from "@/api/work";
+import { SearchBox } from "@/features/search/SearchBox";
 import { Avatar, Icon, Logo } from "@/ui";
 import { t } from "@/i18n";
 import { useUser } from "./AuthProvider";
@@ -42,6 +43,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
           </Link>
           <Bell />
         </div>
+        <SearchBox />
         <nav className="nav">
           {NAV.map(([to, icon, label]) => (
             <NavLink key={to} to={to} end={to === "/"}

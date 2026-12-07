@@ -10,6 +10,7 @@ import { TaskManagerPage } from "@/features/tasks/TaskManagerPage";
 import { FlagsPage } from "@/features/tasks/FlagsPage";
 import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectPage } from "@/features/projects/ProjectPage";
+import { SearchPage } from "@/features/search/SearchPage";
 import { NewMeetingPage } from "@/features/meetings/NewMeetingPage";
 import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
       { path: "/tasks", element: <TaskManagerPage /> },
       { path: "/my-tasks", element: <Navigate to="/tasks" replace /> },
       { path: "/flags", element: <FlagsPage /> },
+      { path: "/search", element: <SearchPage /> },
       { path: "/profile", element: <ProfilePage /> },
       { path: "/profile/voice", element: <VoiceSamplePage /> },
     ] },

@@ -77,6 +77,20 @@ Lifecycle: `queued -> diarizing -> transcribing -> awaiting_speakers` (host name
 (`review_state = in_review`, host approves/rejects/edits) `-> confirm` (`review_state = confirmed`, read-only, approved
 tasks appear in "My tasks"). `failed` at any processing step, with Retry.
 
+## v0.3 additions (contract PR: Search and Ask, parallel round)
+
+Both endpoints exist from this contract PR on and answer `501 not_implemented` until their feature branch merges.
+The frontend works against the MSW mocks (`VITE_MOCK=1`, `src/mocks/search.ts`, `src/mocks/ask.ts`) meanwhile.
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/search?q=&limit=&offset=` | Transcript lines matching `q` (2-200 chars, plain words) in meetings I host or take part in. Page of `SearchHit`: `meeting_id`, `meeting_title`, `meeting_date`, `segment_id`, `speaker_id`, `speaker_name`, `start_ms`, `end_ms`, `snippet` = `[{text, hit}]` (plain text, `hit` parts drawn highlighted). Newest meeting first. |
+| POST | `/meetings/{id}/ask` | `{question}` (1-500 chars). Answer `{found, answer, citations[{segment_id, quote, speaker_id, speaker_name, start_ms, end_ms}]}`. Every citation is checked (segment in this meeting, quote an exact substring); none valid -> `found: false`, `answer: null`. `409 not_ready` before the transcript, `429 rate_limited` over `ASK_MAX_PER_MIN`, `502 llm_failed` when Gemini fails. Nothing stored. |
+
+Opening a moment of a meeting from either feature: call `useOpenSegment()` (`src/features/meetings/segmentLink.ts`)
+inside the click handler. It plays the line and opens `/meetings/{id}?tab=transcript&seg={segment_id}`, which scrolls
+to and marks that line.
+
 ## Upload
 `POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`).
 Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
@@ -104,7 +118,8 @@ List endpoints use `?limit=` (1-100, default 20) and `?offset=` (default 0). Res
 Every non-2xx response: `{ "error": { "code": "...", "message": "human readable", "details": {} } }`.
 Codes: `invalid_request` (400/422), `unsupported_media_type` (415), `file_too_large` (413), `audio_too_long` (413), `not_found` (404), `not_ready` (409),
 `signup_closed` (403), `rate_limited` / `quota_exceeded` (429), `server_storage_full` (507),
-`processing_failed`/`asr_failed`/`diarization_failed`/`llm_failed` (inside a failed status), `internal_error` (500).
+`processing_failed`/`asr_failed`/`diarization_failed`/`llm_failed` (inside a failed status; `llm_failed` is also the 502 of `/ask`), `internal_error` (500),
+`not_implemented` (501, endpoint in the contract but its feature is not merged yet).
 
 ## Example responses (mock data for the frontend)
 Based on `data/samples/meetingone_demo_001.*`.
