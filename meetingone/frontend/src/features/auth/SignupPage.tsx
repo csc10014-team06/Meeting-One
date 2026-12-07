@@ -29,7 +29,9 @@ export function SignupPage() {
   let err: string | null = null;
   if (signup.error instanceof ApiError) {
     const field = signup.error.details?.field;
-    err = signup.error.status === 409 ? (field === "display_name" ? t.auth.errNameUsed : t.auth.errEmailUsed) : signup.error.message;
+    err = signup.error.status === 409 ? (field === "display_name" ? t.auth.errNameUsed : t.auth.errEmailUsed)
+      : signup.error.code === "signup_closed" ? t.auth.errSignupClosed
+      : signup.error.status === 429 ? t.auth.errSignupRate : signup.error.message;
   } else if (signup.error) err = t.common.networkError;
   else if (Object.keys(formState.errors).length) err = t.auth.errRequired;
 
@@ -57,7 +59,7 @@ export function SignupPage() {
         </Field>
         {err && <p className="err-text" role="alert">{err}</p>}
         <Button type="submit" className="wide" busy={signup.isPending}>{t.auth.continueVoice}</Button>
-        <p className="auth-privacy">{t.auth.privacy}</p>
+        <p className="auth-privacy">{t.auth.privacy} {t.auth.storage}</p>
         <p className="alt">{t.auth.haveAccount} <Link className="link-btn" to="/login">{t.auth.signInNow}</Link></p>
       </form>
     </AuthLayout>

@@ -173,7 +173,14 @@ export function useDeleteVoice() {
 export function useHealth() {
   return useQuery({
     queryKey: ["health"],
-    queryFn: () => api<{ ok: boolean; pipeline: string; pipeline_reason?: string }>("/health"),
+    queryFn: () => api<{ ok: boolean; pipeline: string; pipeline_reason?: string; signup_open?: boolean;
+      private_directory?: boolean }>("/health"),
     staleTime: 60_000,
   });
+}
+
+/** Shared-server switches (D16). Unknown while /health loads: sign-up shown, directory treated as open. */
+export function useServerFlags() {
+  const h = useHealth().data;
+  return { signupOpen: h?.signup_open !== false, privateDirectory: h?.private_directory === true };
 }

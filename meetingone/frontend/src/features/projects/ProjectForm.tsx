@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate } from "react-router-dom";
 import { useUserSearch } from "@/api/auth";
+import { useServerFlags } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import type { Project, UserBrief } from "@/api/types";
 import { useCreateProject, useUpdateProject } from "@/api/work";
@@ -32,6 +33,7 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const search = useUserSearch(q);
+  const { privateDirectory } = useServerFlags();
   const results = (search.data ?? []).filter((u) => u.user_id !== me.user_id && !members.some((p) => p.user_id === u.user_id));
   const { register, handleSubmit, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(projectSchema),
@@ -83,6 +85,7 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
             <span className="field-label">{t.projects.form.members}</span>
             <Input aria-label={t.newMeeting.peopleSearch} placeholder={t.newMeeting.peopleSearch} value={q} onChange={(e) => setQ(e.target.value)}
                    onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
+            {privateDirectory && <span className="hint">{t.newMeeting.peopleExact}</span>}
             {results.length > 0 && (
               <div className="people-results">
                 {results.map((u) => (

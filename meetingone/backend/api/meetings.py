@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db import repo
-from ..services import storage
+from ..services import directory, quota, storage
 from ..settings import Settings
 from . import serialize
 from .deps import MeetingAccess, access, current_user, db, settings
@@ -58,26 +58,43 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
     ids = [i for i in _ids(participant_ids) if i != user.user_id]
     if project is not None and participant_ids is None:  # default: everyone in the project
         ids = [x.user_id for x in project.members if x.user_id != user.user_id]
+    hidden = set(directory.hidden(s, request.app.state.introductions, user.user_id, ids)) \
+        if cfg.private_directory else set()
     members = list(s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars()) if ids else []
+    members = [u for u in members if u.user_id not in hidden]  # hidden people answer like unknown ones
     if len(members) != len(ids):
         raise invalid("unknown participant", {"field": "participant_ids",
                                               "unknown": sorted(set(ids) - {u.user_id for u in members})})
+    book = request.app.state.usage_book
+    token = quota.before_upload(s, cfg, book, user)  # reserves one meeting until the row below is committed
+    try:
+        return _store(request, s, cfg, book, token, user, file, ext, title, date, language, project, members)
+    finally:
+        book.release(token)
+
+
+def _store(request: Request, s: Session, cfg: Settings, book, token: str, user: m.User, file: UploadFile, ext: str,
+           title: str | None, date: str, language: str, project, members: list) -> dict:
     meeting_id = storage.new_meeting_id()
     folder = storage.meeting_dir(cfg.data_dir, meeting_id)
     original = folder / f"original{ext}"
     try:
-        storage.save_upload(file, original, cfg.max_upload_mb)
+        size = storage.save_upload(file, original, cfg.max_upload_mb)
+        duration = quota.after_upload(s, cfg, book, user, original, size, token)
     except BaseException:
         storage.remove_tree(folder)
         raise
     mt = m.Meeting(meeting_id=meeting_id, title=(title or "").strip()[:200] or None, meeting_date=date,
                    audio_path=str(original), audio_file_name=(file.filename or f"upload{ext}")[:255],
                    language=language or "vi-VN", status="queued", host_user_id=user.user_id,
-                   status_message="queued", project_id=project.project_id if project else None)
+                   status_message="queued", project_id=project.project_id if project else None,
+                   audio_duration_ms=duration)
     mt.participants = [m.Participant(user_id=user.user_id, role="host")] + \
                       [m.Participant(user_id=u.user_id, role="member") for u in members]
     s.add(mt)
-    s.commit()  # the worker thread must see the row
+    with book.lock:  # commit + release together: in between, quota checks would count this meeting twice
+        s.commit()  # the worker thread must see the row
+        book.release(token)
     jobs(request).submit(meeting_id, "speech")
     s.refresh(mt)
     return serialize.meeting(mt, user)

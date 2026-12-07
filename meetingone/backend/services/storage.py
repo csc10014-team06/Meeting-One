@@ -78,9 +78,11 @@ def _ffmpeg(*args: str, timeout: int = 900) -> None:
     subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", *args], check=True, capture_output=True, timeout=timeout)
 
 
-def to_wav16k(src: Path, dst: Path) -> Path:
+def to_wav16k(src: Path, dst: Path, max_s: int | None = None) -> Path:
+    """max_s: stop converting after that many seconds (+1, so the caller can tell the file was longer)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
-    _ffmpeg("-i", str(src), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(dst))
+    limit = ["-t", str(max_s + 1)] if max_s else []
+    _ffmpeg("-i", str(src), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", *limit, str(dst))
     return dst
 
 

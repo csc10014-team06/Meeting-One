@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useUserSearch } from "@/api/auth";
+import { useServerFlags } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import type { Meeting, MyTask, ProjectOverview } from "@/api/types";
 import { useProjectMember, useProjectOverview } from "@/api/work";
@@ -155,6 +156,7 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
   const toast = useToast();
   const [q, setQ] = useState("");
   const search = useUserSearch(q);
+  const { privateDirectory } = useServerFlags();
   const others = (search.data ?? []).filter((u) => !d.project.members.some((m) => m.user_id === u.user_id));
   const open = (uid: number) => d.tasks.filter((x) => x.assignee.user_id === uid && (x.column === "todo" || x.column === "in_progress")).length;
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t.common.networkError);
@@ -198,6 +200,7 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
             </div>
           )}
           <p className="hint" style={{ marginTop: 8 }}>{t.project.addHint}</p>
+          {privateDirectory && <p className="hint">{t.newMeeting.peopleExact}</p>}
         </section>
       )}
     </>

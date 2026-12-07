@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db import repo
+from ..services import directory
 from ..services.notify import notify
 from . import serialize, work
 from .deps import current_user, db
@@ -91,6 +92,12 @@ def stats(s: Session, p: m.Project, user: m.User) -> dict:
             "last_meeting_date": last}
 
 
+def _hidden(request: Request, s: Session, user: m.User, ids: list[int]) -> list[int]:
+    if not request.app.state.settings.private_directory:
+        return []
+    return directory.hidden(s, request.app.state.introductions, user.user_id, ids)
+
+
 def _out(s: Session, p: m.Project, user: m.User) -> dict:
     return serialize.project(p, user, stats(s, p, user))
 
@@ -107,10 +114,12 @@ def list_projects(archived: bool = False, s: Session = Depends(db), user: m.User
 
 
 @router.post("/projects", status_code=201)
-def create_project(body: ProjectIn, s: Session = Depends(db), user: m.User = Depends(current_user)):
+def create_project(body: ProjectIn, request: Request, s: Session = Depends(db), user: m.User = Depends(current_user)):
     _check_dates(body.start_date, body.end_date)
     ids = [i for i in dict.fromkeys(body.member_ids) if i != user.user_id]
-    users = list(s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars()) if ids else []
+    hidden = set(_hidden(request, s, user, ids))
+    users = [u for u in (s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars() if ids else [])
+             if u.user_id not in hidden]
     if len(users) != len(ids):
         raise invalid("unknown member", {"field": "member_ids"})
     p = m.Project(name=body.name.strip(), description=(body.description or "").strip() or None,
@@ -155,11 +164,12 @@ def update_project(project_id: int, body: ProjectPatch, s: Session = Depends(db)
 
 
 @router.post("/projects/{project_id}/members", status_code=201)
-def add_member(project_id: int, body: MemberIn, s: Session = Depends(db), user: m.User = Depends(current_user)):
+def add_member(project_id: int, body: MemberIn, request: Request, s: Session = Depends(db),
+               user: m.User = Depends(current_user)):
     p = member_project(s, project_id, user)
     _owner(p, user)
     u = s.get(m.User, body.user_id)
-    if u is None:
+    if u is None or _hidden(request, s, user, [u.user_id]):  # a hidden person answers like an unknown one
         raise invalid("unknown user", {"field": "user_id"})
     if any(x.user_id == u.user_id for x in p.members):
         raise conflict("already a member")

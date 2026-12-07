@@ -35,7 +35,18 @@ paths:
       operationId: health
       security: []
       responses:
-        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, pipeline: { type: string } } } } } }
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  pipeline: { type: string }
+                  pipeline_reason: { type: string }
+                  signup_open: { type: boolean, description: "false when the host closed sign-up (SIGNUP_OPEN=false, D16)" }
+                  private_directory: { type: boolean, description: "true when GET /users only lists your contacts (D16)" }
 
   /auth/signup:
     post:
@@ -48,12 +59,15 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/SignupRequest" } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "403": { description: "signup_closed: the host closed sign-up (D16)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+        "429": { description: "rate_limited: too many new accounts from this IP (details.retry_after_s)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /auth/login:
     post:
       tags: [Auth]
       summary: Sign in (sets the session cookie). Same error for unknown email and wrong password
+      description: 429 after 5 failures for the same e-mail from the same IP within 10 minutes, or (shared server) too many failures from one IP.
       operationId: login
       security: []
       requestBody:
@@ -95,6 +109,7 @@ paths:
     get:
       tags: [Users]
       summary: Search users by name or email (participant picker)
+      description: With private_directory (shared server, D16) only people who share a project or meeting with the caller are listed; anyone else is found only by their exact e-mail, which also allows adding them as a participant or project member for 24 hours.
       operationId: searchUsers
       parameters:
         - { name: q, in: query, schema: { type: string } }
@@ -387,7 +402,7 @@ paths:
     post:
       tags: [Meetings]
       summary: Upload a meeting recording (starts processing); the caller becomes host
-      description: Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint.
+      description: Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint. On the shared server (D16) per-person and server quotas apply (rolling 24 hours); deleted meetings still count.
       operationId: createMeeting
       requestBody:
         required: true
@@ -405,9 +420,11 @@ paths:
                 project_id: { type: integer, description: "Project the meeting belongs to (member, not archived)" }
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
-        "413": { $ref: "#/components/responses/Error" }
+        "413": { description: "file_too_large, or audio_too_long (details.max_audio_min, details.audio_min)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "415": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+        "429": { description: "quota_exceeded: details.quota is meetings_per_day | audio_min_per_day | server_audio_min_per_day | storage_mb, with limit, used, retry_after_s", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "507": { description: "server_storage_full: the host's disk is almost full", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     get:
       tags: [Meetings]
       summary: List my meetings (host or participant), newest first

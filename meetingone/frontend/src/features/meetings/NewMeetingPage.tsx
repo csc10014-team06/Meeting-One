@@ -6,12 +6,13 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUserSearch } from "@/api/auth";
 import { ApiError } from "@/api/client";
-import { keys, uploadMeeting } from "@/api/meetings";
+import { keys, uploadMeeting, useServerFlags } from "@/api/meetings";
 import type { UserBrief } from "@/api/types";
 import { useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Card, Field, Icon, Input, Select } from "@/ui";
 import { t } from "@/i18n";
+import { uploadErrorText } from "./uploadErrors";
 
 const EXT = [".wav", ".mp3", ".m4a", ".webm"];
 const MAX_MB = 200;
@@ -77,6 +78,7 @@ export function NewMeetingPage() {
   const [err, setErr] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const search = useUserSearch(q);
+  const { privateDirectory } = useServerFlags();
   const results = (search.data ?? []).filter((u) => u.user_id !== me.user_id && !people.some((p) => p.user_id === u.user_id));
 
   const setPeople = (v: UserBrief[]) => setValue("people", v);
@@ -106,7 +108,7 @@ export function NewMeetingPage() {
       nav(`/meetings/${m.meeting_id}/processing`);
     } catch (e) {
       setProgress(null);
-      setErr(e instanceof ApiError ? (e.code === "unsupported_media_type" ? t.newMeeting.badType : e.code === "file_too_large" ? t.newMeeting.tooBig : e.message) : t.common.networkError);
+      setErr(e instanceof ApiError ? uploadErrorText(e) : t.common.networkError);
     }
   });
 
@@ -143,6 +145,7 @@ export function NewMeetingPage() {
       <Card className="form-card">
         <h3>{t.nm2.secPeople} {project && <span className="pill p-info" style={{ marginLeft: 6 }}>{t.nm2.fromProject}</span>}</h3>
         <span className="hint">{t.newMeeting.peopleHint}</span>
+        {privateDirectory && <span className="hint">{t.newMeeting.peopleExact}</span>}
         <Input aria-label={t.newMeeting.peopleSearch} placeholder={t.newMeeting.peopleSearch} value={q} onChange={(e) => setQ(e.target.value)}
                onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
         {q.trim() && results.length > 0 && (

@@ -42,7 +42,9 @@ def token_hash(token: str) -> str:
 
 
 class LoginLimiter:
-    """max_failures per email within window_s, then the email is locked for window_s."""
+    """max_failures events per key within window_s, then the key is locked for window_s. max_failures <= 0 = off.
+
+    Used for failed sign-ins per (email, client IP) and per client IP, and for sign-ups per client IP."""
 
     def __init__(self, max_failures: int = 5, window_s: int = 600):
         self.max, self.window = max_failures, window_s
@@ -51,6 +53,8 @@ class LoginLimiter:
         self._lock = threading.Lock()
 
     def retry_after(self, email: str) -> int:
+        if self.max <= 0:
+            return 0
         with self._lock:
             until = self._locked.get(email.lower())
             if until and until > time.monotonic():
@@ -59,6 +63,8 @@ class LoginLimiter:
             return 0
 
     def failure(self, email: str) -> None:
+        if self.max <= 0:
+            return
         k, now = email.lower(), time.monotonic()
         with self._lock:
             q = self._fails[k]

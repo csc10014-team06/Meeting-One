@@ -15,7 +15,7 @@ from .api import (auth, errors, flags, meetings, my_tasks, notifications, projec
                   voice)
 from .db import models as m
 from .db.session import Database, upgrade
-from .services import security
+from .services import directory, quota, security
 from .services.jobs import JobRunner
 from .services.pipeline_adapter import PipelineAdapter, make_adapter
 from .settings import Settings, get_settings
@@ -45,6 +45,10 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
     app.state.db = Database(settings.db_url)
     app.state.adapter = adapter or make_adapter(settings)
     app.state.login_limiter = security.LoginLimiter(settings.login_max_failures, settings.login_window_s)
+    app.state.login_ip_limiter = security.LoginLimiter(settings.login_ip_max_failures, settings.login_window_s)
+    app.state.signup_limiter = security.LoginLimiter(settings.signup_per_ip_per_hour, 3600)
+    app.state.introductions = directory.Introductions()
+    app.state.usage_book = quota.UsageBook()
     app.state.jobs = JobRunner(app.state.db, app.state.adapter, settings)
     errors.install(app)
 
@@ -60,7 +64,8 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
 
     @api.get("/health", tags=["Meetings"])
     def health():
-        return {"ok": True, "pipeline": app.state.adapter.name, "pipeline_reason": settings.pipeline_reason}
+        return {"ok": True, "pipeline": app.state.adapter.name, "pipeline_reason": settings.pipeline_reason,
+                "signup_open": settings.signup_open, "private_directory": settings.private_directory}
 
     for r in routers():
         api.include_router(r)
