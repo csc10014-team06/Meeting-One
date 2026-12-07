@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from ai.llm.gemini import GeminiError
+
 from ..db import repo
 from ..services import ask as ask_service
 from ..settings import Settings

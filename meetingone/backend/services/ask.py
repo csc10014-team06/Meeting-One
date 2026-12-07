@@ -69,19 +69,27 @@ def _real_answer(question: str, transcript: str, settings: Settings) -> dict:
         raise GeminiError("LLM_API_KEY (or GEMINI_API_KEY) is not configured")
     from ai.ask.answer import answer
 
+    # A person waits for this answer: short timeout and few retries (not the batch pipeline's 300 s x 6), and no
+    # fallback model is tried once the time budget of one request is spent.
     models = [cfg.llm_model, *cfg.llm_fallback_models]
+    deadline = time.monotonic() + settings.ask_timeout_s
     last_error = None
     for model in dict.fromkeys(models):
+        if last_error is not None and time.monotonic() >= deadline:
+            break
         try:
-            return answer(question, transcript, cfg.llm_api_key, model, timeout=cfg.llm_timeout,
-                          retries=cfg.llm_retries, thinking=cfg.llm_thinking)
+            return answer(question, transcript, cfg.llm_api_key, model, timeout=max(1, settings.ask_timeout_s),
+                          retries=max(1, settings.ask_retries), thinking=cfg.llm_thinking)
         except GeminiError as exc:
             last_error = exc
     raise GeminiError(str(last_error or "Gemini request failed"))
 
 
-def validate_citations(result: dict, meeting_id: str, segments: list, speakers: list) -> dict:
-    """Trust no model-provided IDs or metadata. Retain exact quotes from this meeting only."""
+def validate_citations(result: dict, meeting_id: str, segments: list, speakers: list, min_quote_chars: int = 8) -> dict:
+    """Trust no model-provided IDs or metadata. Retain exact quotes from this meeting only.
+
+    A quote shorter than min_quote_chars (e.g. "." or "Vy") proves nothing and is dropped, unless it is the whole
+    segment text (a short line such as "Đồng ý." is real evidence)."""
     if not isinstance(result, dict) or result.get("found") is not True:
         return {"found": False, "answer": None, "citations": []}
     by_id = {s.segment_id: s for s in segments if s.meeting_id == meeting_id}
@@ -98,6 +106,8 @@ def validate_citations(result: dict, meeting_id: str, segments: list, speakers: 
         quote = quote.strip()
         if not quote or quote not in seg.text or (seg.segment_id, quote) in seen:
             continue
+        if len(quote) < min_quote_chars and quote != seg.text.strip():
+            continue
         seen.add((seg.segment_id, quote))
         citations.append({"segment_id": seg.segment_id, "quote": quote,
                           "speaker_id": seg.speaker_id, "speaker_name": speaker_names.get(seg.speaker_id),
@@ -113,4 +123,4 @@ def answer_question(question: str, meeting_id: str, segments: list, speakers: li
         raw = _fake_answer(question, segments, speakers)
     else:
         raw = _real_answer(question, format_transcript(segments, speakers), settings)
-    return validate_citations(raw, meeting_id, segments, speakers)
+    return validate_citations(raw, meeting_id, segments, speakers, settings.ask_min_quote_chars)

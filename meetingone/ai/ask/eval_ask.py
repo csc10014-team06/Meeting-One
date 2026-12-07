@@ -1,4 +1,7 @@
-"""Local-only Ask evaluation on demo_001: python -m ai.ask.eval_ask (requires a real Gemini key)."""
+"""Local-only Ask evaluation on demo_001: python -m ai.ask.eval_ask (requires a real Gemini key).
+
+Each model answer goes through the server's citation check (backend.services.ask.validate_citations) before it is
+scored, so the numbers describe what a user sees, not the raw model output."""
 from __future__ import annotations
 
 import argparse
@@ -9,6 +12,8 @@ from pathlib import Path
 from ai.ask.answer import answer
 from ai.ask.prompt import format_transcript
 from ai.config import Config
+from backend.services.ask import validate_citations
+from backend.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "data" / "samples" / "meetingone_demo_001.transcript.json"
@@ -50,15 +55,20 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("set LLM_API_KEY in meetingone/.env before running the live evaluation")
     transcript = json.loads(SAMPLE.read_text(encoding="utf-8"))
     speakers = [type("Speaker", (), item)() for item in transcript["speakers"]]
-    segments = [type("Segment", (), item)() for item in transcript["segments"]]
+    meeting_id = transcript["meeting_id"]
+    segments = [type("Segment", (), {**item, "meeting_id": meeting_id})() for item in transcript["segments"]]
+    min_quote = Settings.ask_min_quote_chars  # the server default
     formatted = format_transcript(segments, speakers)
     model = args.model or cfg.llm_model
     results = []
     for question, expected in CASES:
-        result = answer(question, formatted, key, model, timeout=cfg.llm_timeout,
-                        retries=cfg.llm_retries, thinking=cfg.llm_thinking)
+        raw = answer(question, formatted, key, model, timeout=cfg.llm_timeout,
+                     retries=cfg.llm_retries, thinking=cfg.llm_thinking)
+        result = validate_citations(raw, meeting_id, segments, speakers, min_quote)
         results.append((expected, result))
-        print(json.dumps({"question": question, "expected": sorted(expected), "result": result}, ensure_ascii=False))
+        print(json.dumps({"question": question, "expected": sorted(expected), "result": result,
+                          "dropped_citations": len(raw.get("citations") or []) - len(result["citations"])},
+                         ensure_ascii=False))
     print(json.dumps(score(results), ensure_ascii=False, indent=2))
     return 0
 

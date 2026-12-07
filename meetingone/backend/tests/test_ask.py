@@ -6,9 +6,9 @@ valid left -> found false, answer null), 429 over ASK_MAX_PER_MIN, and that aski
 """
 import pytest
 
+from backend.services import ask as ask_service
 from backend.tests.conftest import new_client, signup
 from backend.tests.test_review import done  # noqa: F401  (fixture: a processed meeting, host + participant Vy)
-from backend.services import ask as ask_service
 
 A = "/api/v1"
 
@@ -103,3 +103,44 @@ def test_rate_limit_is_per_user_and_asking_does_not_change_tasks(done):  # noqa:
     assert done["vy"].post(f"{A}/meetings/{done['mid']}/ask", json=body).status_code == 200
     assert done["host"].get(f"{A}/meetings/{done['mid']}/tasks").json() == before
     ask_service.clear_rate_limits()
+
+
+def _seg(text, sid="seg_0001"):
+    from types import SimpleNamespace
+    return SimpleNamespace(meeting_id="m", segment_id=sid, speaker_id="spk_01", start_ms=0, end_ms=1, text=text)
+
+
+def test_too_short_quotes_are_not_evidence():
+    segs = [_seg("Vy gửi báo cáo trước thứ Sáu."), _seg("Đồng ý.", "seg_0002")]
+    wrong = {"found": True, "answer": "Long gửi báo cáo, hạn thứ Hai.",
+             "citations": [{"segment_id": "seg_0001", "quote": "."}, {"segment_id": "seg_0001", "quote": "Vy"}]}
+    assert ask_service.validate_citations(wrong, "m", segs, []) == {"found": False, "answer": None, "citations": []}
+    whole = {"found": True, "answer": "Nhóm đồng ý.", "citations": [{"segment_id": "seg_0002", "quote": "Đồng ý."}]}
+    assert ask_service.validate_citations(whole, "m", segs, [])["found"] is True   # a whole short line counts
+    ok = {"found": True, "answer": "Vy gửi báo cáo.", "citations": [{"segment_id": "seg_0001", "quote": "gửi báo cáo"}]}
+    assert ask_service.validate_citations(ok, "m", segs, [])["citations"][0]["quote"] == "gửi báo cáo"
+
+
+def test_real_answer_uses_the_short_ask_budget(monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from ai.llm.gemini import GeminiError
+    from backend.settings import Settings
+    cfg = SimpleNamespace(llm_api_key="k", llm_model="m1", llm_fallback_models=["m2"], llm_timeout=300,
+                          llm_retries=6, llm_thinking=None)
+    monkeypatch.setattr(ask_service.Config, "from_env", staticmethod(lambda *_: cfg))
+    calls = []
+
+    def failing(question, transcript, key, model, **kw):
+        calls.append((model, kw["timeout"], kw["retries"]))
+        raise GeminiError("overloaded")
+    monkeypatch.setattr("ai.ask.answer.answer", failing)
+    settings = replace(Settings(), ask_timeout_s=60, ask_retries=2)
+    with pytest.raises(GeminiError):
+        ask_service._real_answer("q", "t", settings)
+    assert calls == [("m1", 60, 2), ("m2", 60, 2)]       # not the pipeline's 300 s x 6
+    calls.clear()
+    with pytest.raises(GeminiError):
+        ask_service._real_answer("q", "t", replace(settings, ask_timeout_s=0))
+    assert calls == [("m1", 1, 2)]                       # time budget spent: no fallback model
