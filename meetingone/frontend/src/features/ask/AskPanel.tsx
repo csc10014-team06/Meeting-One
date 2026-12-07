@@ -6,7 +6,7 @@ import { useAsk } from "@/api/ask";
 import type { AskAnswer, Transcript } from "@/api/types";
 import { useOpenSegment } from "@/features/meetings/segmentLink";
 import { Button, Card, ErrorBox, Spinner } from "@/ui";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 
 type Exchange = { question: string; result: AskAnswer };
 

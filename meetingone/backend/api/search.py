@@ -1,7 +1,7 @@
 """Search across meetings: GET /search (SQLite FTS5 over transcript segments).
 
 OWNER: the Search member (see the parallel work plan). Only this file, backend/tests/test_search.py, the new
-migration 0003_search_index and frontend/src/features/search/ belong to Search. The query parameters and the
+migration 0004_search_index and frontend/src/features/search/ belong to Search. The query parameters and the
 response shape (SearchPage in docs/openapi.yaml) are the contract: change them only through a contract PR.
 """
 from __future__ import annotations

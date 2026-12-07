@@ -1,7 +1,7 @@
 """Full-text search index over transcript segments (SQLite FTS5, diacritics removed).
 
-Revision ID: 0003
-Revises: 0002
+Revision ID: 0004
+Revises: 0003
 """
 import sys
 from pathlib import Path
@@ -11,8 +11,8 @@ from alembic import op
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sqlutil  # noqa: E402
 
-revision = "0003"
-down_revision = "0002"
+revision = "0004"
+down_revision = "0003"
 branch_labels = None
 depends_on = None
 

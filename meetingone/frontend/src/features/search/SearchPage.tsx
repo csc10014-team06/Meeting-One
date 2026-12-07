@@ -5,7 +5,7 @@ import { useSearch } from "@/api/search";
 import type { SearchHit } from "@/api/types";
 import { useOpenSegment } from "@/features/meetings/segmentLink";
 import { fmtClock, fmtDate } from "@/lib/time";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 import { Avatar, Button, Card, Empty, ErrorBox, Spinner } from "@/ui";
 
 const PAGE_SIZE = 20;

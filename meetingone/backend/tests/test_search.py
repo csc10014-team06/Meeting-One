@@ -1,4 +1,4 @@
-"""GET /search and migration 0003_search_index tests."""
+"""GET /search and migration 0004_search_index tests."""
 from __future__ import annotations
 
 import sqlite3
@@ -234,14 +234,14 @@ def test_search_sort_order_and_pagination(app, client):
     ]
 
 
-def test_migration_0003_backfills_and_downgrades(tmp_path):
+def test_migration_0004_backfills_and_downgrades(tmp_path):
     db_path = tmp_path / "search_mig.db"
     url = f"sqlite:///{db_path.as_posix()}"
     cfg = Config()
     cfg.set_main_option("script_location", str(MIGRATIONS))
     cfg.set_main_option("sqlalchemy.url", url)
 
-    command.upgrade(cfg, "0002")
+    command.upgrade(cfg, "0003")
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("INSERT INTO users (email, password_hash, full_name, display_name) VALUES ('a@b.vn', 'h', 'An', 'An')")
@@ -265,7 +265,7 @@ def test_migration_0003_backfills_and_downgrades(tmp_path):
     assert hits == [("m_old", "seg_0001")]
     conn.close()
 
-    command.downgrade(cfg, "0002")
+    command.downgrade(cfg, "0003")
     conn = sqlite3.connect(db_path)
     objs_after = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger')")}
     assert not ({"segments_fts", "segments_fts_ai", "segments_fts_au", "segments_fts_ad"} & objs_after)

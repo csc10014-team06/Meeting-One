@@ -1,7 +1,7 @@
 // OWNER: the Search member. Sidebar search box (slot added by the contract PR in AppShell).
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { t } from "@/strings.vi";
+import { t } from "@/i18n";
 
 export function SearchBox() {
   const { pathname } = useLocation();
