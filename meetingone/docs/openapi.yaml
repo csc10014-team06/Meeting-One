@@ -1,13 +1,15 @@
 openapi: 3.1.0
 info:
   title: MeetingOne API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     API contract (localhost). Human-readable version: `api-contract.md`.
     Transcript and tasks bodies reference the agreed JSON Schemas in `schemas/` (source of truth).
     Times are milliseconds. Audio is expected to be Vietnamese (`audio.language` = `vi-VN`).
     v0.2 (technical plan 15/11, D11): accounts with a session cookie, voice samples, participants, two review
     checkpoints (name speakers, host confirm), evidence audio, "My tasks".
+    v0.3 (contract PR for the parallel round): `GET /search` (search across meetings) and
+    `POST /meetings/{meeting_id}/ask` (ask the meeting). Both answer 501 `not_implemented` until their feature merges.
     Every endpoint except `/health`, `/auth/signup` and `/auth/login` needs the session cookie (401 otherwise).
     A meeting the caller does not take part in answers 404; host-only actions answer 403 for participants.
 servers:
@@ -24,6 +26,8 @@ tags:
   - name: Tasks
   - name: Speakers
   - name: MyTasks
+  - name: Search
+  - name: Ask
 paths:
   /health:
     get:
@@ -430,6 +434,45 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  /search:
+    get:
+      tags: [Search]
+      summary: Search the transcript lines of every meeting I host or take part in
+      description: |
+        Full-text search over segment text (SQLite FTS5, diacritics ignored: "nhat" finds "Nhật").
+        Meetings the caller does not take part in are never searched and never counted in `total`.
+        Sorted by meeting date (newest first), then by `start_ms`. `q` is plain words, never FTS syntax.
+      operationId: searchSegments
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchPage" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/ask:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    post:
+      tags: [Ask]
+      summary: Ask a question about one meeting; the answer cites transcript lines
+      description: |
+        Host and participants may ask (strangers 404). 409 `not_ready` until the transcript exists.
+        Every citation is checked by the server: its `segment_id` belongs to this meeting and its `quote` is an exact
+        substring of that segment's text. No valid citation -> `found: false`, `answer: null` (never guess, rule 6).
+        Nothing is stored; an answer never creates or changes tasks (rule 1). 429 `rate_limited` over `ASK_MAX_PER_MIN`.
+      operationId: askMeeting
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AskRequest" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskAnswer" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     session:
@@ -680,13 +723,66 @@ components:
         total: { type: integer }
         limit: { type: integer }
         offset: { type: integer }
+    SnippetPart:
+      type: object
+      required: [text, hit]
+      properties:
+        text: { type: string }
+        hit: { type: boolean, description: "true = this part matched the query (draw it highlighted)" }
+    SearchHit:
+      type: object
+      required: [meeting_id, meeting_title, meeting_date, segment_id, speaker_id, speaker_name, start_ms, end_ms, snippet]
+      properties:
+        meeting_id: { type: string }
+        meeting_title: { type: [string, "null"] }
+        meeting_date: { type: string, examples: ["2026-11-16"] }
+        segment_id: { type: string, examples: [seg_0042] }
+        speaker_id: { type: string }
+        speaker_name: { type: [string, "null"], description: "null = speaker not named yet" }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        snippet:
+          type: array
+          description: The segment text (shortened around the hits) split into parts; plain text, never HTML.
+          items: { $ref: "#/components/schemas/SnippetPart" }
+    SearchPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SearchHit" } }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    AskRequest:
+      type: object
+      required: [question]
+      additionalProperties: false
+      properties:
+        question: { type: string, minLength: 1, maxLength: 500 }
+    Citation:
+      type: object
+      required: [segment_id, quote, speaker_id, speaker_name, start_ms, end_ms]
+      properties:
+        segment_id: { type: string }
+        quote: { type: string, description: "Exact substring of the segment text (checked by the server)" }
+        speaker_id: { type: string }
+        speaker_name: { type: [string, "null"] }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+    AskAnswer:
+      type: object
+      required: [found, answer, citations]
+      properties:
+        found: { type: boolean, description: "false = the transcript does not answer the question" }
+        answer: { type: [string, "null"], description: "Short Vietnamese answer; null when found is false" }
+        citations: { type: array, items: { $ref: "#/components/schemas/Citation" }, description: "At least one when found is true" }
     ErrorBody:
       type: object
       required: [code, message]
       properties:
         code:
           type: string
-          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited]
+          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented]
         message: { type: string }
         details: { type: object, additionalProperties: true }
     Error:

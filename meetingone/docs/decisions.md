@@ -18,6 +18,7 @@ Source: Meeting 01 (27/10) and Meeting 02 (02/11) scripts + ground truth (`data/
 
 | D11 | Accounts (email + password), voice samples and a personal "My tasks" page are **in scope** (technical plan 15/11). This replaces the "voice registration is out of scope" line of D01 and `CLAUDE.md`. Voice samples need explicit consent (`consent_at`) and are only used to name speakers. |
 | D12 | The backend stores and serves; `ai.pipeline` does the timestamp merge (diarization turns -> ASR per turn). This corrects D04. |
+| D13 | Search across meetings and Ask the meeting are in scope for the next round. Search: SQLite FTS5 over segment text (diacritics ignored), only meetings the user hosts or takes part in. Ask: one meeting at a time, the whole transcript goes to Gemini, every citation is checked by the server (segment of this meeting, exact quote); no valid citation -> "not found", never a guess. Answers are not stored and never create or change tasks. Contract: `docs/openapi.yaml` v0.3. |
 | P01 | RESOLVED: DeepInfra Nemotron Diarization + Nemotron Transcribe is the official speech API. |
 | P02 | RESOLVED: unknown assignee = `assignee_user_id = NULL` in the database; the API keeps returning `{"speaker_id": null, "display_name": null}`. |
 | P04 | RESOLVED: the summary lives in `meetings.summary` and is served by `GET /meetings/{id}/summary` (still exported as the optional `summary` of the tasks JSON). |

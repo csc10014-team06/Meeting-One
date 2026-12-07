@@ -62,6 +62,7 @@ App upload accepts wav, mp3, m4a, webm (limit 200 MB).
 ## In scope since D11 (technical plan 15/11)
 Accounts (email + password), voice samples recorded in the browser (consent required) to pre-name speakers,
 host review in two checkpoints (name speakers, confirm tasks), a personal "My tasks" page.
+Since D13: search across meetings and "Ask the meeting" (answers cite checked transcript lines, never guess).
 
 ## Out of scope for the MVP (do later)
 Real-time transcription, bots or extensions that join Google Meet, email sending, projects/flag/notification

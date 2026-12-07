@@ -40,3 +40,10 @@ test("the host gets an inline editor; search filters lines", () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Tìm trong bản ghi…" }), { target: { value: "bảng" } });
   expect(screen.queryByText("Ok, cảm ơn Vy.")).toBeNull();
 });
+
+test("?seg= focus (Search hit, Ask citation) marks that line", () => {
+  wrap(<TranscriptView meetingId="m1" transcript={tr} focusSegmentId="seg_0002" />);
+  const line = screen.getByText("Ok, cảm ơn Vy.").closest("button")!;
+  expect(line.className).toContain("hl");
+  expect(screen.getByText("Mình sẽ gửi bảng đối chiếu trước 10 giờ tối.").closest("button")!.className).not.toContain("hl");
+});

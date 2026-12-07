@@ -39,6 +39,9 @@ class Settings:
     min_voice_ms: int = 20_000
     login_max_failures: int = 5
     login_window_s: int = 600
+    # --- Ask the meeting (owner: Ask member; other streams add their own block below, never inside this one) ---
+    ask_max_per_min: int = 10       # questions per user per minute (429 rate_limited above it)
+    ask_max_question_chars: int = 500
 
     @property
     def db_url(self) -> str:
@@ -63,6 +66,9 @@ class Settings:
             env_file=env_file,
             fake_delay=_float("FAKE_DELAY", 0.4),
             fake_fail=e.get("FAKE_FAIL", "").strip().lower(),
+            # --- Ask the meeting ---
+            ask_max_per_min=_int("ASK_MAX_PER_MIN", 10),
+            ask_max_question_chars=_int("ASK_MAX_QUESTION_CHARS", 500),
         )
         if origins:
             s.allowed_origins = origins

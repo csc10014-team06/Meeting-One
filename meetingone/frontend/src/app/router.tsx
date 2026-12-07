@@ -7,6 +7,7 @@ import { MeetingPage } from "@/features/meetings/MeetingPage";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { ReviewPage } from "@/features/review/ReviewPage";
 import { MyTasksPage } from "@/features/tasks/MyTasksPage";
+import { SearchPage } from "@/features/search/SearchPage";
 import { NewMeetingPage } from "@/features/meetings/NewMeetingPage";
 import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
@@ -32,6 +33,7 @@ export const router = createBrowserRouter([
       { path: "/meetings/:id/review", element: <ReviewPage /> },
       { path: "/meetings/:id", element: <MeetingPage /> },
       { path: "/tasks", element: <MyTasksPage /> },
+      { path: "/search", element: <SearchPage /> },
       { path: "/profile", element: <ProfilePage /> },
       { path: "/profile/voice", element: <VoiceSamplePage /> },
     ] },
