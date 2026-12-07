@@ -339,6 +339,12 @@ export const vi = {
     placeholder: "Tìm trong mọi cuộc họp…",
     title: "Kết quả tìm kiếm",
     comingSoon: "Tính năng tìm kiếm đang được xây dựng.",
+    tooShort: "Nhập ít nhất 2 ký tự để tìm kiếm trong bản ghi.",
+    empty: "Không tìm thấy câu nói nào khớp.",
+    count: (shown: number, total: number) => `Hiển thị ${shown}/${total} kết quả`,
+    loadMore: "Xem thêm kết quả",
+    untitledMeeting: "Cuộc họp chưa đặt tên",
+    unknownSpeaker: "Chưa xác định người nói / người phụ trách",
   },
   // OWNER: the Ask member. Add Ask strings only inside this block.
   ask: {
