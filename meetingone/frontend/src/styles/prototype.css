@@ -313,6 +313,18 @@ textarea.input { min-height: 84px; resize: vertical; line-height: 1.5; }
 .review-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 .panel { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
 .panel h2 { font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+.ask-panel textarea { resize: vertical; }
+.ask-history { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.ask-history h3 { font-size: 14px; font-weight: 800; }
+.ask-exchange { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border-default); border-radius: 12px; }
+.ask-question { font-weight: 700; }
+.ask-answer { white-space: pre-wrap; }
+.ask-not-found { padding: 10px 12px; border-radius: 10px; background: var(--bg-subtle); }
+.ask-not-found p { margin-top: 4px; color: var(--ink-600); font-size: 13px; }
+.ask-citations { display: flex; flex-direction: column; gap: 7px; }
+.ask-citation { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 11px; text-align: left; border: 1px solid var(--border-default); border-radius: 10px; background: #fff; font-size: 13px; }
+.ask-citation:hover { border-color: var(--ink-400); background: var(--bg-subtle); }
+.ask-citation-meta { color: var(--ink-600); font-size: 11px; font-weight: 700; }
 .flag-item { border: 1px solid var(--border-default); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .flag-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .flag-item h3 { font-size: 16px; font-weight: 700; }
