@@ -1367,7 +1367,7 @@ export interface components {
         };
         ErrorBody: {
             /** @enum {string} */
-            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited" | "not_implemented";
+            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited" | "not_implemented" | "signup_closed" | "audio_too_long" | "quota_exceeded" | "server_storage_full";
             message: string;
             details?: {
                 [key: string]: unknown;
@@ -1534,6 +1534,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            /** @description forbidden: cross-site request refused (Origin not in the allowed list) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             429: components["responses"]["Error"];
         };
     };
@@ -1790,6 +1799,7 @@ export interface operations {
                     "image/webp": string;
                 };
             };
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };
@@ -2052,6 +2062,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     removeProjectMember: {
@@ -2564,6 +2575,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getTranscript: {
@@ -2934,6 +2946,7 @@ export interface operations {
             };
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

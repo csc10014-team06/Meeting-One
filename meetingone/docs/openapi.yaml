@@ -86,6 +86,7 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { description: "forbidden: cross-site request refused (Origin not in the allowed list)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { $ref: "#/components/responses/Error" }
   /auth/logout:
     post:
@@ -206,6 +207,7 @@ paths:
         - { name: name, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: The picture, content: { image/png: { schema: { type: string, contentMediaType: image/png } }, image/jpeg: { schema: { type: string, contentMediaType: image/jpeg } }, image/webp: { schema: { type: string, contentMediaType: image/webp } } } }
+        "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
   /me/tasks:
@@ -356,6 +358,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /projects/{project_id}/members/{user_id}:
     parameters:
       - $ref: "#/components/parameters/ProjectId"
@@ -647,6 +650,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/transcript:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     get:
@@ -876,6 +880,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Speaker" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
   /search:
     get:
@@ -1432,7 +1437,7 @@ components:
       properties:
         code:
           type: string
-          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented]
+          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full]
         message: { type: string }
         details: { type: object, additionalProperties: true }
     Error:
