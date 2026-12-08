@@ -30,12 +30,12 @@ export function MeetingPage() {
   if (isProcessing(m.status) && m.status !== "summarizing") return <Navigate to={`/meetings/${id}/processing`} replace />;
   if (m.status === "failed") return <Navigate to={`/meetings/${id}/processing`} replace />;
 
-  // v2 order: Summary, Transcript, Tasks
+  // v3 order (Figma 06-08): Summary, Tasks, Transcript, Ask
   const done = m.status === "done";
   const tabs = [
     ...(done ? [{ value: "summary", label: t.meeting.tabs.summary }] : []),
-    { value: "transcript", label: t.meeting.tabs.transcript },
     ...(done ? [{ value: "tasks", label: t.meeting.tabs.tasks, count: m.task_counts ? (m.task_counts.total ?? 0) - (m.task_counts.rejected ?? 0) : undefined }] : []),
+    { value: "transcript", label: t.meeting.tabs.transcript },
     ...(hasTranscript ? [{ value: "ask", label: t.meeting.tabs.ask }] : []),
   ];
   const wanted = params.get("tab");

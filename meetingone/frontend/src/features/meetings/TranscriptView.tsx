@@ -90,12 +90,13 @@ export function TranscriptView({ meetingId, transcript, highlight, editable, rea
                 className={`t-line ${current === g.segment_id ? "playing" : ""} ${hl?.segmentId === g.segment_id || focusSegmentId === g.segment_id ? "hl" : ""}`}
                 onClick={() => playSegment({ meetingId, segmentId: g.segment_id, startMs: g.start_ms, endMs: g.end_ms, speaker: names[g.speaker_id], quote: g.text })}
               >
-                <Avatar name={names[g.speaker_id]} id={transcript.speakers.find((x) => x.speaker_id === g.speaker_id)?.display_name ?? g.speaker_id} />
-                <div className="min-w-0">
+                {/* v3 (Figma 07): one row per line: time | speaker | words */}
+                <span className="mono t-time">{fmtClock(g.start_ms)}</span>
+                <span className="t-who">
+                  <Avatar name={names[g.speaker_id]} id={transcript.speakers.find((x) => x.speaker_id === g.speaker_id)?.display_name ?? g.speaker_id} />
                   <span className="who">{names[g.speaker_id]}</span>
-                  <span className="mono">{fmtClock(g.start_ms)}</span>
-                  <p>{parts ? <>{parts[0]}<mark className="q-hl">{parts[1]}</mark>{parts[2]}</> : g.text}</p>
-                </div>
+                </span>
+                <p>{parts ? <>{parts[0]}<mark className="q-hl">{parts[1]}</mark>{parts[2]}</> : g.text}</p>
               </button>
             )}
             {editable && editing !== g.segment_id && (

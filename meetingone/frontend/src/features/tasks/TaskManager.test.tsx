@@ -72,6 +72,9 @@ test("flagging needs a reason, and the list view shows the same tasks", () => {
   const table = screen.getByRole("table");
   expect(within(table).getByText("Việc a")).toBeInTheDocument();
   expect(within(table).getByText("Library app")).toBeInTheDocument();
+  // v3 (Figma 14): a list row keeps its secondary actions in one ⋯ menu
+  fireEvent.click(within(table).getByRole("button", { name: `${t.v3.more}: Việc a` }));
+  for (const name of [t.tm.note, t.tm.flag, t.tm.openMeeting]) expect(screen.getByRole("menuitem", { name })).toBeInTheDocument();
 });
 
 test("project chips filter the board", () => {

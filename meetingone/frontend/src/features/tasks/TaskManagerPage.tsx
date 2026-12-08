@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMeeting } from "@/api/meetings";
 import type { FlagReason, MyTask, TaskColumn, WorkStatus } from "@/api/types";
 import { useFlagTask, useMyTasks, useUpdateMyTask, useWithdrawFlag } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { fmtAgo } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Badge, Button, Chip, Menu, DuePill, Empty, ErrorBox, Icon, Modal, Select, Spinner, type Tone, useToast } from "@/ui";
+import { Badge, Button, Chip, Menu, DuePill, Empty, ErrorBox, Modal, Select, Spinner, type Tone, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { DeadlineCalendar } from "./DeadlineCalendar";
 import { errorText } from "@/api/errorText";
@@ -49,13 +49,16 @@ function StatusSelect({ task, onChange }: { task: MyTask; onChange: (s: WorkStat
   );
 }
 
+/** List row actions (Figma 14): one ⋯ menu with Note / Flag / Open meeting; a flagged task keeps its Withdraw button. */
 function Actions({ task, onNote, onFlag, onWithdraw }: { task: MyTask; onNote: () => void; onFlag: () => void; onWithdraw: () => void }) {
+  const navigate = useNavigate();
   if (task.flag) return <Button variant="soft" size="sm" onClick={onWithdraw}>{t.tm.withdraw}</Button>;
   return (
-    <span style={{ display: "inline-flex", gap: 6 }}>
-      <Button variant="soft" size="sm" onClick={onNote}>{t.tm.note}</Button>
-      <Button variant="outline" size="sm" onClick={onFlag}><Icon name="flag" size={13} /> {t.tm.flag}</Button>
-    </span>
+    <Menu compact label={`${t.v3.more}: ${task.title}`} items={[
+      { label: t.tm.note, onSelect: onNote },
+      { label: t.tm.flag, danger: true, onSelect: onFlag },
+      { label: t.tm.openMeeting, onSelect: () => navigate(`/meetings/${task.meeting.meeting_id}?tab=tasks`) },
+    ]} />
   );
 }
 

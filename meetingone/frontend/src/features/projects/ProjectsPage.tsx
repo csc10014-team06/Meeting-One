@@ -20,25 +20,33 @@ export function Avatars({ people, size = 26 }: { people: { user_id: number; disp
   );
 }
 
-function ProjectCard({ p }: { p: Project }) {
+// project dot colours, same order as the sidebar list
+const DOTS = ["d-info", "d-success", "d-warning", "d-rec", "d-neutral"];
+
+/** v3 (Figma 12): dot + name, members · meetings, progress "x/y done", avatars; flags and archived as pills. */
+function ProjectCard({ p, i }: { p: Project; i: number }) {
   const st = p.stats;
   return (
     <Link className="card pcard" to={`/projects/${p.project_id}`}>
-      <div>
-        <h3>{p.name}</h3>
-        <span className="desc">{p.description ?? ""}{p.start_date ? ` · ${fmtShort(p.start_date)} – ${fmtShort(p.end_date)}` : ""}</span>
+      <div className="pc-top">
+        <h3><i className={`sdot ${DOTS[i % DOTS.length]}`} aria-hidden="true" />{p.name}</h3>
+        <span className="desc">
+          {t.projects.peopleMeetings(p.members.length, st.meetings)}
+          {st.last_meeting_date ? ` · ${t.projects.lastMeeting(fmtShort(st.last_meeting_date))}` : ""}
+        </span>
       </div>
-      <Avatars people={p.members} />
-      <span className="prow"><Pbar pct={st.progress} /> {Math.round(st.progress * 100)}%</span>
-      <b style={{ fontSize: 13 }}>{t.projects.meetingsTasks(st.meetings, st.tasks)}</b>
-      <span className="chips">
-        <Pill>{t.projects.open(st.open)}</Pill>
-        {st.flagged > 0 && <Pill tone="danger">{t.projects.flags(st.flagged)}</Pill>}
-        {p.archived && <Pill>{t.projects.archivedPill}</Pill>}
+      <span className="pc-prog">
+        <span className="pc-prog-row"><span>{t.project.progress}</span><span>{t.project.doneOf(st.done, st.tasks)}</span></span>
+        <Pbar pct={st.progress} />
       </span>
-      <span className="foot">
-        <span>{st.last_meeting_date ? t.projects.lastMeeting(fmtShort(st.last_meeting_date)) : t.projects.noMeetings}</span>
-        <b>{t.projects.openLink}</b>
+      <span className="pc-foot">
+        <Avatars people={p.members} size={22} />
+        {(st.flagged > 0 || p.archived) && (
+          <span className="chips">
+            {st.flagged > 0 && <Pill tone="danger">{t.projects.flags(st.flagged)}</Pill>}
+            {p.archived && <Pill>{t.projects.archivedPill}</Pill>}
+          </span>
+        )}
       </span>
     </Link>
   );
@@ -65,7 +73,7 @@ export function ProjectsPage() {
       </div>
       {q.isLoading ? <Spinner label={t.common.loading} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-        : list.length ? <div className="grid3c">{list.map((p) => <ProjectCard key={p.project_id} p={p} />)}</div>
+        : list.length ? <div className="grid3c">{list.map((p, i) => <ProjectCard key={p.project_id} p={p} i={i} />)}</div>
         : <div className="card empty">
             {archived ? <Empty title={t.projects.noneArchived}>{t.projects.noneArchivedSub}</Empty> : <Empty title={t.projects.none}>{t.projects.noneSub}</Empty>}
           </div>}

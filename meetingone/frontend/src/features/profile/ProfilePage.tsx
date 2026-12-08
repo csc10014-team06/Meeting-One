@@ -82,7 +82,7 @@ function AvatarEdit() {
   );
 }
 
-/** 11 · Profile (v2): identity + picture, name, display name, nicknames; voice sample; password. */
+/** 17 · Profile (v3, two columns): identity + picture, name, display name, nicknames; voice sample; password. */
 export function ProfilePage() {
   const me = useUser();
   const toast = useToast();
@@ -103,6 +103,9 @@ export function ProfilePage() {
         <h1 className="page-title">{t.profile.title}</h1>
         <div className="lang-field"><span className="field-label">{t.lang.label}</span><LangSwitch /></div>
       </header>
+      {/* v3 (Figma 17): personal details on the left, voice sample and password on the right */}
+      <div className="profile-grid">
+      <div className="profile-side">
       <Card className="form-card">
         <AvatarEdit />
         <div className="grid2">
@@ -120,7 +123,9 @@ export function ProfilePage() {
           </Button>
         </div>
       </Card>
+      </div>
 
+      <div className="profile-side">
       <Card className="form-card">
         <h3>{t.profile.voice}</h3>
         {voice.data ? (
@@ -153,6 +158,8 @@ export function ProfilePage() {
           </Button>
         </div>
       </Card>
+      </div>
+      </div>
     </div>
   );
 }
