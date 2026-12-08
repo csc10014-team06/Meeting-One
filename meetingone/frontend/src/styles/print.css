@@ -1,0 +1,40 @@
+/* Print view of the minutes (/meetings/:id/print): A4, app chrome hidden, rows kept whole. Loaded by PrintPage only. */
+.print-toolbar { display: flex; align-items: center; gap: 12px; justify-content: space-between; max-width: 820px;
+  margin: 16px auto 0; padding: 10px 16px; border: 1px solid var(--border-subtle); border-radius: 12px; background: #fff; }
+.print-doc { max-width: 820px; margin: 16px auto 48px; padding: 40px 48px; background: #fff; color: var(--ink-900);
+  font-family: "Be Vietnam Pro", system-ui, sans-serif; font-size: 14px; line-height: 1.55;
+  border: 1px solid var(--border-subtle); border-radius: 12px; overflow-wrap: anywhere; }
+.print-doc h1 { font-family: "Literata", Georgia, serif; font-size: 26px; font-weight: 700; margin: 0 0 16px; }
+.print-doc h2 { font-size: 18px; font-weight: 700; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--ink-900); }
+.print-doc h3 { font-size: 15px; font-weight: 700; margin: 18px 0 8px; }
+.print-doc p { margin: 0 0 10px; }
+.print-doc ul { margin: 0 0 10px; padding-left: 20px; list-style: disc; }
+.print-doc .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; color: var(--ink-600); }
+.print-banner { padding: 8px 12px; border-radius: 8px; border: 1px dashed var(--border-default); font-weight: 600; }
+.print-banner.warn { border: 1px solid #c2410c; color: #9a3412; background: #fff7ed; }
+.print-meta, .print-tasks { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+.print-meta th { text-align: left; width: 160px; font-weight: 600; color: var(--ink-600); }
+.print-meta th, .print-meta td { padding: 4px 8px 4px 0; vertical-align: top; }
+.print-tasks th, .print-tasks td { border: 1px solid var(--border-default); padding: 6px 8px; text-align: left; vertical-align: top; }
+.print-tasks th { background: #f5f5f4; font-size: 12px; text-transform: uppercase; letter-spacing: .03em;
+  overflow-wrap: normal; white-space: nowrap; }
+.print-tasks td:nth-child(4), .print-tasks td:nth-child(5) { white-space: nowrap; overflow-wrap: normal; }
+.print-tasks td:nth-child(3) { overflow-wrap: normal; }
+.print-evidence p { margin-bottom: 4px; }
+.print-transcript p { margin: 0 0 6px; }
+
+@media (max-width: 820px) {
+  .print-doc { margin: 8px; padding: 20px 16px; }
+  .print-toolbar { margin: 8px; flex-wrap: wrap; }
+}
+
+@page { size: A4; margin: 18mm 16mm 20mm; }
+@media print {
+  html, body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .print-doc { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; font-size: 11pt; }
+  .print-doc h2, .print-doc h3 { break-after: avoid; page-break-after: avoid; }
+  .print-tasks tr, .print-evidence, .print-transcript p, .print-meta tr { break-inside: avoid; page-break-inside: avoid; }
+  .print-tasks thead { display: table-header-group; }
+  .print-banner, .print-tasks th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

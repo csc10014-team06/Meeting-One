@@ -560,6 +560,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/export.md": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the meeting minutes (biên bản) as Markdown (participants only)
+         * @description One document: header (date, host, participants, status), then the sections asked for. Rejected tasks are left out, `confidence` is not exported, unknown assignee/deadline are shown as unknown. A meeting the host has not confirmed carries an "AI draft" banner, demo/simulated content a demo banner. User and LLM text is escaped (no raw HTML, no injected Markdown structure). Summary/tasks need status `done`, the transcript needs segments, otherwise 409 `not_ready`. PDF is made in the browser (print page), not by the server.
+         */
+        get: operations["exportMeetingMarkdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/tasks": {
         parameters: {
             query?: never;
@@ -2240,6 +2262,36 @@ export interface operations {
             };
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    exportMeetingMarkdown: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated sections, any of summary, tasks, transcript (in that fixed order). */
+                include?: string;
+                /** @description Language of the labels (D14) */
+                lang?: "vi" | "en";
+            };
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Markdown file (Content-Disposition attachment, ASCII file name bien-ban-<title>-<meeting_id>.md) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listTasks: {

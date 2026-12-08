@@ -4,6 +4,7 @@ import { SignupPage } from "@/features/auth/SignupPage";
 import { VoiceSamplePage } from "@/features/auth/VoiceSamplePage";
 import { HomePage } from "@/features/meetings/HomePage";
 import { MeetingPage } from "@/features/meetings/MeetingPage";
+import { PrintPage } from "@/features/meetings/PrintPage";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { ReviewPage } from "@/features/review/ReviewPage";
 import { TaskManagerPage } from "@/features/tasks/TaskManagerPage";
@@ -28,6 +29,8 @@ export const router = createBrowserRouter([
   { path: "/signup", element: <SignupPage /> },
   { element: <RequireAuth />, children: [
     { path: "/signup/voice", element: <VoiceSamplePage fromSignup /> },
+    // the print view of the minutes (Export -> Print / Save PDF): no sidebar or player, only the document
+    { path: "/meetings/:id/print", element: <PrintPage /> },
     { element: <AppShell sidebarExtra={<SidebarProjects />} player={<PlayerBar />} />, children: [
       { path: "/", element: <HomePage /> },
       { path: "/meetings/new", element: <NewMeetingPage /> },

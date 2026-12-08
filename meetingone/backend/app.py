@@ -11,8 +11,8 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete
 
-from .api import (ask, auth, errors, flags, meetings, my_tasks, notifications, projects, search, tasks, transcript,
-                  users, voice)
+from .api import (ask, auth, errors, export, flags, meetings, my_tasks, notifications, projects, search, tasks,
+                  transcript, users, voice)
 from .db import models as m
 from .db.session import Database, upgrade
 from .services import directory, quota, security
@@ -76,7 +76,8 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
 
 def routers() -> list[APIRouter]:
     return [auth.router, users.router, voice.router, meetings.router, transcript.router, tasks.router,
-            my_tasks.router, projects.router, flags.router, notifications.router, search.router, ask.router]
+            my_tasks.router, projects.router, flags.router, notifications.router, search.router, ask.router,
+            export.router]
 
 
 def extend(app: FastAPI) -> None:

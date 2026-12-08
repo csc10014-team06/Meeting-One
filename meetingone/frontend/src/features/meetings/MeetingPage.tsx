@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 import { MeetingHead, isProcessing } from "./common";
 import { TranscriptView } from "./TranscriptView";
 import { SummaryTab, TasksTab } from "./DetailTabs";
+import { ExportButton } from "./ExportDialog";
 import { AskPanel } from "@/features/ask/AskPanel";
 
 /** 06 · Details (Summary | Tasks | Transcript) and 09 · Finalized meeting (read-only state). */
@@ -43,12 +44,15 @@ export function MeetingPage() {
     <>
       <MeetingHead
         m={m}
-        right={m.my_role === "host" ? (
+        right={(
           <div className="flex gap-2">
-            <Button variant="danger-outline" size="sm" onClick={() => setAskDelete(true)}><Icon name="trash" size={14} /> {t.meeting.delete}</Button>
-            {m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
+            {hasTranscript && <ExportButton m={m} />}
+            {m.my_role === "host" && <>
+              <Button variant="danger-outline" size="sm" onClick={() => setAskDelete(true)}><Icon name="trash" size={14} /> {t.meeting.delete}</Button>
+              {m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
+            </>}
           </div>
-        ) : undefined}
+        )}
       />
       <Modal open={askDelete} onOpenChange={setAskDelete} title={t.meeting.delete} description={t.meeting.deleteConfirm}
              footer={<>

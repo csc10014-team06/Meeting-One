@@ -91,6 +91,19 @@ Opening a moment of a meeting from either feature: call `useOpenSegment()` (`src
 inside the click handler. It plays the line and opens `/meetings/{id}?tab=transcript&seg={segment_id}`, which scrolls
 to and marks that line.
 
+## Export (minutes as Markdown / PDF)
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/meetings/{id}/export.md?include=summary,tasks,transcript&lang=vi` | Download the minutes (biên bản) as `text/markdown` (attachment, file `bien-ban-<title>-<meeting_id>.md`). `include` defaults to `summary,tasks`; `lang` is `vi` (default) or `en`. Any participant may export. `409 not_ready` when summary/tasks are asked before `done`, or the transcript before it exists; `422` for an unknown section or language. |
+
+Document: header table (date, duration, host, participants, project, status, exported at/by), then the sections in
+the fixed order summary -> tasks (table + evidence with time, segment_id, speaker, quote) -> transcript. Rejected tasks
+are left out, `confidence` is not exported, an unknown assignee/deadline is written as unknown (plus `deadline_text`).
+A meeting the host has not confirmed starts with an "AI draft" banner (D02), demo/simulated data with a demo banner
+(D07). User and LLM text is escaped. PDF: the frontend print page `/meetings/{id}/print?include=...` + the browser's
+"Save as PDF"; the server has no PDF library.
+
 ## Upload
 `POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`).
 Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.

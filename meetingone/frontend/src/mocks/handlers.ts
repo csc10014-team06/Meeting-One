@@ -86,6 +86,9 @@ export const handlers = [
   http.get(`${A}/meetings/:id/status`, () => HttpResponse.json({ meeting_id: tr.meeting_id, status: "done", review_state: "in_review", progress: 100, stage_progress: 100, error: null, updated_at: now() })),
   http.get(`${A}/meetings/:id/transcript`, () => HttpResponse.json(tr)),
   http.get(`${A}/meetings/:id/summary`, () => HttpResponse.json({ meeting_id: tr.meeting_id, summary: "Nhóm chốt hướng làm MeetingOne (dữ liệu mock)." })),
+  http.get(`${A}/meetings/:id/export.md`, () => new HttpResponse(
+    `# Biên bản họp: ${tr.meeting_id}\n\n> ⚠️ BẢN NHÁP AI (dữ liệu mock)\n\n## 1. Biên bản\n\nNhóm chốt hướng làm MeetingOne (dữ liệu mock).\n`,
+    { headers: { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="bien-ban-${tr.meeting_id}.md"` } })),
   http.get(`${A}/meetings/:id/speakers`, () => HttpResponse.json({ speakers: tr.speakers.map((s) => ({ ...s, user_id: userByName(s.display_name)?.user_id ?? null, named_by: "voice_profile", match_score: 0.8, talk_time_ms: 10000, n_segments: 2, sample_segment: tr.segments.find((g) => g.speaker_id === s.speaker_id) })) })),
   http.get(`${A}/meetings/:id/tasks`, async () => { await delay(150); return HttpResponse.json({ ...(tasks001 as any), tasks }); }),
   http.patch(`${A}/meetings/:id/tasks/:taskId`, async ({ params, request }) => {
