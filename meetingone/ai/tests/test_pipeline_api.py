@@ -201,4 +201,4 @@ def test_config_from_env_file(tmp_path, monkeypatch):
     env.write_text("DEEPINFRA_API_KEY=abc\nGEMINI_API_KEY='g'\nLLM_FALLBACK_MODELS=a, b\nASR_WORKERS=2\n# comment\n")
     c = Config.from_env(env)
     assert (c.deepinfra_api_key, c.llm_api_key, c.llm_fallback_models, c.asr_workers) == ("abc", "g", ["a", "b"], 2)
-    assert c.llm_model == "gemini-4-hydrogen" and c.llm_thinking is None and c.max_upload_mb == 200
+    assert c.llm_model == "deepseek-ai/DeepSeek-V4.1-Flash-1017" and c.llm_thinking is None and c.max_upload_mb == 200
