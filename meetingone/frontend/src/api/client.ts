@@ -80,3 +80,18 @@ export function uploadWithProgress<T>(path: string, form: FormData, onProgress: 
     xhr.send(form);
   });
 }
+
+/** GET a file (e.g. the Markdown export) as a Blob; errors become ApiError like api(). The server's
+ * Content-Disposition file name is returned so the saved file keeps it. */
+export async function fetchFile(path: string, query?: Record<string, unknown>): Promise<{ blob: Blob; fileName: string | null }> {
+  let res: Response;
+  try {
+    res = await fetch(url(path, query), { credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "network_error", t.common.networkError);
+  }
+  if (!res.ok) throw await toError(res);
+  const cd = res.headers.get("Content-Disposition") ?? "";
+  const fileName = /filename="([^"]+)"/.exec(cd)?.[1] ?? null;
+  return { blob: await res.blob(), fileName };
+}

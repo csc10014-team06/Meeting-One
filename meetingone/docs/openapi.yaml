@@ -31,6 +31,7 @@ tags:
   - name: Notifications
   - name: Search
   - name: Ask
+  - name: Export
 paths:
   /health:
     get:
@@ -568,6 +569,31 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Summary" } } } }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/export.md:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Export]
+      summary: Download the meeting minutes (biên bản) as Markdown (participants only)
+      description: >-
+        One document: header (date, host, participants, status), then the sections asked for. Rejected tasks are left
+        out, `confidence` is not exported, unknown assignee/deadline are shown as unknown. A meeting the host has not
+        confirmed carries an "AI draft" banner, demo/simulated content a demo banner. User and LLM text is escaped
+        (no raw HTML, no injected Markdown structure). Summary/tasks need status `done`, the transcript needs segments,
+        otherwise 409 `not_ready`. PDF is made in the browser (print page), not by the server.
+      operationId: exportMeetingMarkdown
+      parameters:
+        - name: include
+          in: query
+          description: Comma-separated sections, any of summary, tasks, transcript (in that fixed order).
+          schema: { type: string, default: "summary,tasks", examples: ["summary,tasks,transcript"] }
+        - { name: lang, in: query, description: Language of the labels (D14), schema: { type: string, enum: [vi, en], default: vi } }
+      responses:
+        "200":
+          description: Markdown file (Content-Disposition attachment, ASCII file name bien-ban-<title>-<meeting_id>.md)
+          content: { text/markdown: { schema: { type: string } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/tasks:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     get:
