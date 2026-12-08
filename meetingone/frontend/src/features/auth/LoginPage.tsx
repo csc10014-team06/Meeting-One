@@ -7,7 +7,7 @@ import { useServerFlags } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import { Button, Field, Input } from "@/ui";
 import { t } from "@/i18n";
-import { AuthLayout, AuthTabs } from "./AuthLayout";
+import { AuthLayout, AuthTabs, PasswordInput } from "./AuthLayout";
 
 const schema = z.object({ email: z.string().trim().min(1), password: z.string().min(1) });
 type Form = z.infer<typeof schema>;
@@ -34,7 +34,7 @@ export function LoginPage() {
           <Input id="siEmail" type="email" autoComplete="username" autoFocus {...register("email")} />
         </Field>
         <Field label={t.auth.password} htmlFor="siPass">
-          <Input id="siPass" type="password" autoComplete="current-password" {...register("password")} />
+          <PasswordInput id="siPass" autoComplete="current-password" {...register("password")} />
         </Field>
         {err && <p className="err-text" role="alert">{err}</p>}
         <Button type="submit" className="wide" busy={login.isPending}>{t.auth.signIn}</Button>

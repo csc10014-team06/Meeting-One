@@ -1,43 +1,33 @@
-import type { ReactNode } from "react";
+import { forwardRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { LangSwitch, Logo, Wave } from "@/ui";
+import { Badge, Input, LangSwitch, Logo } from "@/ui";
 import { t } from "@/i18n";
 
-/** 01 · Sign in / Sign up / Voice sample: left hero (prototype .auth-left), form on the right. */
+/** Sign in / Sign up / Voice sample (v3 "Tinh gọn"): the left column shows the brand, one sentence and one real-looking
+ *  task card with its evidence chip (what the product does), the right column holds the form. */
 export function AuthLayout({ children }: { children: ReactNode }) {
+  const c = t.auth.card;
   return (
     <div className="auth-page">
       <div className="auth-left">
         <Link to="/login" className="brand">
-          <Logo size={40} />
+          <Logo size={28} />
           <span className="brand-name">{t.app}</span>
         </Link>
         <div className="hero">
+          <Badge tone="danger">{t.auth.badge}</Badge>
           <h1>{t.auth.heroTitle}</h1>
           <p>{t.auth.heroText}</p>
-        </div>
-        <div className="illus" aria-hidden="true">
-          <div className="rec-card">
-            <span className="lbl">REC · 14:20</span>
-            <Wave bars={40} played={0.35} />
-          </div>
-          <div className="dash-arrow" />
-          <div className="minutes-card">
-            <span className="k">{t.auth.illus.kicker}</span>
-            <span className="h">{t.auth.illus.title}</span>
-            <span className="ln" />
-            <span className="ln" style={{ width: "75%" }} />
-            <span className="hl"><b>▶ 02:14</b>{t.auth.illus.quote}</span>
-            <span className="ln" style={{ width: "60%" }} />
-          </div>
-          <div className="assign-chip" style={{ left: 150, top: 170 }}>
-            <span className="avatar" style={{ background: "#1f7a4d" }}>VY</span><b>Vy</b> · {t.auth.illus.vyTask}
-          </div>
-          <div className="assign-chip" style={{ left: 196, top: 210 }}>
-            <span className="avatar" style={{ background: "#c93a22" }}>NN</span><b>N.Nhật</b> · Benchmark ASR
+          <div className="auth-card" aria-hidden="true">
+            <div className="auth-card-top">
+              <b>{c.task}</b>
+              <span className="auth-chip">{c.chip}</span>
+            </div>
+            <span className="auth-ev"><b>▶ 04:12</b>{c.quote}</span>
+            <span className="auth-card-status"><i className="sdot d-warning" />{c.status}</span>
           </div>
         </div>
-        <div className="steps-chips">{t.auth.steps.map((s) => <span key={s}>{s}</span>)}</div>
+        <ol className="auth-steps">{t.auth.steps.map((s) => <li key={s}>{s}</li>)}</ol>
       </div>
       <div className="auth-right">
         <LangSwitch className="auth-lang" />
@@ -55,3 +45,19 @@ export function AuthTabs({ mode, signupOpen = true }: { mode: "signin" | "signup
     </nav>
   );
 }
+
+/** Password input with a "Show / Hide" button, so people can check what they typed on a shared screen. */
+export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type">>(
+  function PasswordInput(props, ref) {
+    const [shown, setShown] = useState(false);
+    return (
+      <span className="pass-wrap">
+        <Input ref={ref} type={shown ? "text" : "password"} {...props} />
+        <button type="button" className="pass-toggle" aria-pressed={shown} aria-controls={props.id}
+                onClick={() => setShown((s) => !s)}>
+          {shown ? t.auth.hidePass : t.auth.showPass}
+        </button>
+      </span>
+    );
+  },
+);

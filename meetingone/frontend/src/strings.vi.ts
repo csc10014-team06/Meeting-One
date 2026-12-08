@@ -62,7 +62,15 @@ export const vi = {
     heroText:
       "MeetingOne biến file ghi âm cuộc họp thành biên bản và danh sách việc cho từng người. Mỗi việc đều giữ lại câu nói gốc làm bằng chứng.",
     steps: ["1 · Tải file ghi âm", "2 · AI tóm tắt & giao việc", "3 · Chủ trì duyệt, mọi người nhận việc"],
-    illus: { kicker: "BIÊN BẢN · TUẦN 3", title: "Họp nhóm MeetingOne", quote: "“Vy gửi bảng đối chiếu trước 10 giờ tối…”", vyTask: "Bảng đối chiếu" },
+    badge: "Biên bản cuộc họp có bằng chứng",
+    card: {
+      task: "Gửi bảng đối chiếu transcript mẫu 003",
+      chip: "Vy · 12/12",
+      quote: "“Vy gửi bảng đối chiếu trước tối thứ Sáu nhé…”",
+      status: "Bản nháp AI · chờ chủ trì xác nhận",
+    },
+    showPass: "Hiện",
+    hidePass: "Ẩn",
     signIn: "Đăng nhập",
     signUp: "Đăng ký",
     welcome: "Chào mừng trở lại",

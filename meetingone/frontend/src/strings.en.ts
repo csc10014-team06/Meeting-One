@@ -63,7 +63,15 @@ export const en: Strings = {
     heroText:
       "MeetingOne turns meeting recordings into minutes and a task list for each person. Every task keeps the words it came from as evidence.",
     steps: ["1 · Upload recording", "2 · AI summarizes & assigns", "3 · Host confirms, everyone gets their tasks"],
-    illus: { kicker: "MINUTES · WEEK 3", title: "MeetingOne team meeting", quote: "“Vy sends the comparison sheet before 10 PM…”", vyTask: "Comparison sheet" },
+    badge: "Meeting minutes with evidence",
+    card: {
+      task: "Send the transcript comparison sheet for sample 003",
+      chip: "Vy · 12/12",
+      quote: "“Vy, send the comparison sheet before Friday night…”",
+      status: "AI draft · waiting for the host to confirm",
+    },
+    showPass: "Show",
+    hidePass: "Hide",
     signIn: "Sign in",
     signUp: "Sign up",
     welcome: "Welcome back",

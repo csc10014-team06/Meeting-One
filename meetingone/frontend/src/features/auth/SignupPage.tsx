@@ -7,7 +7,7 @@ import { useMe, useSignup } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { Button, Field, Input, TagsInput } from "@/ui";
 import { t } from "@/i18n";
-import { AuthLayout, AuthTabs } from "./AuthLayout";
+import { AuthLayout, AuthTabs, PasswordInput } from "./AuthLayout";
 
 const schema = z.object({
   // same limits as the server (backend/schemas/auth.py, which also trims spaces)
@@ -53,7 +53,7 @@ export function SignupPage() {
           <Input id="suEmail" type="email" autoComplete="email" {...register("email")} />
         </Field>
         <Field label={t.auth.password} htmlFor="suPass" hint={t.auth.passwordHint}>
-          <Input id="suPass" type="password" autoComplete="new-password" {...register("password")} />
+          <PasswordInput id="suPass" autoComplete="new-password" {...register("password")} />
         </Field>
         <Field label={t.auth.nicknames} optional={t.auth.nicknamesOpt} htmlFor="suNick" hint={t.auth.nicknamesHint}>
           <TagsInput id="suNick" value={nicknames} onChange={setNicknames} placeholder={t.auth.nicknamesPlaceholder} />
