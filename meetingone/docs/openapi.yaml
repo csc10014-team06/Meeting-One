@@ -713,6 +713,7 @@ paths:
         "200":
           description: Markdown file (Content-Disposition attachment, ASCII file name bien-ban-<title>-<meeting_id>.md)
           content: { text/markdown: { schema: { type: string } } }
+        "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
@@ -897,6 +898,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchPage" } } } }
+        "401": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/ask:
