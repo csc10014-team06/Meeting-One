@@ -1,39 +1,14 @@
 // OWNER: the Search member. /search?q= (route added by the contract PR).
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useSearch } from "@/api/search";
 import type { SearchHit } from "@/api/types";
 import { useOpenSegment } from "@/features/meetings/segmentLink";
 import { fmtClock, fmtDate } from "@/lib/time";
 import { t } from "@/i18n";
-import { Avatar, Button, Card, Empty, ErrorBox, Spinner } from "@/ui";
+import { Button, Empty, ErrorBox, Spinner } from "@/ui";
 
 const PAGE_SIZE = 20;
-
-type MeetingGroup = {
-  meetingId: string;
-  title: string;
-  date: string;
-  hits: SearchHit[];
-};
-
-function groupByMeeting(hits: SearchHit[]): MeetingGroup[] {
-  const groups = new Map<string, MeetingGroup>();
-  for (const hit of hits) {
-    let group = groups.get(hit.meeting_id);
-    if (!group) {
-      group = {
-        meetingId: hit.meeting_id,
-        title: hit.meeting_title || t.search.untitledMeeting,
-        date: hit.meeting_date,
-        hits: [],
-      };
-      groups.set(hit.meeting_id, group);
-    }
-    group.hits.push(hit);
-  }
-  return Array.from(groups.values());
-}
 
 export function SearchPage() {
   const [params] = useSearchParams();
@@ -60,16 +35,18 @@ export function SearchPage() {
   }, [data, q]);
 
   const items = loaded.query === q ? loaded.items : [];
-  const groups = useMemo(() => groupByMeeting(items), [items]);
   const total = data?.total ?? 0;
   const hasMore = items.length < total;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-bold">{t.search.title}{q ? `: “${q}”` : ""}</h1>
-        {q.length >= 2 && data && <span className="text-sm text-ink-600">{t.search.count(items.length, total)}</span>}
-      </div>
+      {/* v3 (Figma 16): title, the query and the count under it; one card per spoken line */}
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">{t.search.title}</h1>
+          {q && <p>“{q}”{q.length >= 2 && data ? ` · ${t.search.count(items.length, total)}` : ""}</p>}
+        </div>
+      </header>
 
       {q.length < 2 && <Empty title={t.search.tooShort} />}
 
@@ -83,51 +60,43 @@ export function SearchPage() {
         <Empty title={t.search.empty} />
       )}
 
-      {groups.map((group) => (
-        <Card key={group.meetingId} className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
-            <h2 className="font-bold text-ink-900">{group.title}</h2>
-            <span className="text-xs font-medium text-ink-600">{fmtDate(group.date)}</span>
-          </div>
-          <div className="flex flex-col p-2">
-            {group.hits.map((hit) => {
-              const speakerLabel = hit.speaker_name ?? t.search.unknownSpeaker;
-              return (
-                <button
-                  key={`${hit.meeting_id}:${hit.segment_id}`}
-                  type="button"
-                  className="t-line"
-                  onClick={() => openSegment({
-                    meetingId: hit.meeting_id,
-                    segmentId: hit.segment_id,
-                    startMs: hit.start_ms,
-                    endMs: hit.end_ms,
-                    speaker: hit.speaker_name,
-                  })}
-                >
-                  <Avatar name={hit.speaker_name} id={hit.speaker_id} />
-                  <div className="min-w-0">
-                    <span className="who">{speakerLabel}</span>
-                    <span className="mono">{fmtClock(hit.start_ms)}</span>
-                    <p>
-                      {hit.snippet.map((part, idx) => (
-                        part.hit
-                          ? <mark key={idx} className="q-hl">{part.text}</mark>
-                          : <Fragment key={idx}>{part.text}</Fragment>
-                      ))}
-                    </p>
-                  </div>
-                </button>
-              );
+      <div className="hits">
+        {items.map((hit) => (
+          <button
+            key={`${hit.meeting_id}:${hit.segment_id}`}
+            type="button"
+            className="card hit"
+            onClick={() => openSegment({
+              meetingId: hit.meeting_id,
+              segmentId: hit.segment_id,
+              startMs: hit.start_ms,
+              endMs: hit.end_ms,
+              speaker: hit.speaker_name,
             })}
-          </div>
-        </Card>
-      ))}
+          >
+            <span className="hit-top">
+              <b>{hit.meeting_title || t.search.untitledMeeting}</b>
+              <span className="hit-date">{fmtDate(hit.meeting_date)}</span>
+            </span>
+            <span className="hit-ev">
+              <b className="mono"><span aria-hidden="true">▶ </span><span>{fmtClock(hit.start_ms)}</span></b>
+              <span>{hit.speaker_name ?? t.search.unknownSpeaker}</span>
+            </span>
+            <p>
+              {hit.snippet.map((part, idx) => (
+                part.hit
+                  ? <mark key={idx} className="q-hl">{part.text}</mark>
+                  : <Fragment key={idx}>{part.text}</Fragment>
+              ))}
+            </p>
+          </button>
+        ))}
+      </div>
 
       {error && items.length > 0 && <ErrorBox error={error} onRetry={() => void refetch()} />}
 
       {hasMore && (
-        <div className="flex justify-center">
+        <div className="flex">
           <Button variant="outline" busy={isFetching} onClick={() => setOffset(items.length)}>
             {t.search.loadMore}
           </Button>

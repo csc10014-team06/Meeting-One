@@ -58,7 +58,7 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
 
   const score = sp.match_score != null ? Math.round(sp.match_score * 100) : null;
   return (
-    <Card className={`voice ${sp.display_name ? "" : "low"}`}>
+    <div className={`voice ${sp.display_name ? "" : "low"}`}>
       <button
         type="button"
         className="round-play"
@@ -66,7 +66,7 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
         aria-label={t.speakers.listen(voice)}
         onClick={() => (playing ? toggle() : seg && playSegment({ meetingId: m.meeting_id, segmentId: seg.segment_id, startMs: seg.start_ms ?? 0, endMs: seg.end_ms, speaker: sp.display_name ?? voice, quote: seg.text }))}
       >
-        {playing ? <PauseIcon size={14} color="#1c1b18" /> : <PlayIcon size={14} color="#1c1b18" />}
+        {playing ? <PauseIcon size={12} color="#fff" /> : <PlayIcon size={12} color="#fff" />}
       </button>
       <div className="voice-main">
         <div className="v">
@@ -76,14 +76,6 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
         {seg && <q>{seg.text}</q>}
       </div>
       <div className="voice-pick">
-        <div className="sugg">
-          {sp.named_by === "voice_profile" && sp.display_name ? (
-            <>
-              <span>{t.speakers.suggested}: <b>{sp.display_name}</b></span>
-              {score != null && <Pill tone={score >= 60 ? "success" : "warning"}>{score >= 60 ? t.speakers.high(score) : t.speakers.low(score)}</Pill>}
-            </>
-          ) : sp.named_by === "reviewer" ? <Pill tone="success">{t.speakers.chosen}</Pill> : <span className="no-sugg">{t.speakers.noSuggestion}</span>}
-        </div>
         <Select className={value ? "" : "unset"} value={value} disabled={!editable || name.isPending}
                 aria-label={t.speakers.nameOf(voice)} onChange={choose} emptyLabel={t.speakers.pick}
                 options={[
@@ -99,7 +91,15 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
           </form>
         )}
       </div>
-    </Card>
+      <div className="sugg">
+        {sp.named_by === "voice_profile" && sp.display_name ? (
+          <>
+            <span>{t.speakers.suggested}: <b>{sp.display_name}</b></span>
+            {score != null && <Pill tone={score >= 60 ? "success" : "warning"}>{score >= 60 ? t.speakers.high(score) : t.speakers.low(score)}</Pill>}
+          </>
+        ) : sp.named_by === "reviewer" ? <Pill tone="success">{t.speakers.chosen}</Pill> : <span className="no-sugg">{t.speakers.noSuggestion}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -148,9 +148,10 @@ export function SpeakersPage() {
         </div>
       )}
       {transcript.data && <SpeakerTimeline speakers={list} segments={transcript.data.segments} durationMs={m.audio?.duration_ms ?? 0} />}
-      <div className="flex flex-col gap-3">
+      {/* v3 (Figma 11): one card, a row per voice: listen | sample | name | how it was named */}
+      <Card className="voice-list">
         {list.map((sp, i) => <SpeakerCard key={sp.speaker_id} m={m} sp={sp} index={i} />)}
-      </div>
+      </Card>
       {canConfirm && (
         <div className={`confirm-bar sticky-bar ${unnamed ? "" : "ok"}`}>
           <span>{unnamed ? t.speakers.unnamed(unnamed) : t.speakers.allNamed}</span>

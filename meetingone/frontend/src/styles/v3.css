@@ -328,3 +328,51 @@ a.kpi:hover { border-color: var(--ink-400); }
 .profile-grid .grid2, .profile-grid .grid3 { grid-template-columns: 1fr; }
 .profile-grid .voice-file { flex-wrap: wrap; }
 @media (max-width: 1080px) { .profile-grid { grid-template-columns: 1fr; } }
+
+/* ---------- 09 New meeting: details | recording ---------- */
+.nm-page { max-width: 1110px; }
+.nm-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.nm-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.nm-side { position: sticky; top: 24px; }
+.nm-page .form-card { border-radius: 16px; padding: 20px 22px; gap: 14px; }
+.nm-page .form-card h3 { font-size: 15px; font-weight: 700; }
+.nm-page .dropzone { padding: 44px 16px; background: var(--bg-subtle); }
+.nm-page .form-foot .hint { flex-basis: 100%; margin-right: 0; }
+@media (max-width: 1080px) {
+  .nm-grid { grid-template-columns: 1fr; }
+  .nm-side { position: static; }
+}
+
+/* ---------- 16 Search: one card per spoken line, click opens it in the transcript ---------- */
+.hits { display: flex; flex-direction: column; gap: 12px; }
+.hit { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 16px 22px; border-radius: 16px; text-align: left; }
+.hit:hover { border-color: var(--ink-400); }
+.hit-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.hit-top b { font-size: 13.5px; font-weight: 700; color: var(--ink-900); }
+.hit-date { font-size: 12px; color: var(--ink-600); white-space: nowrap; }
+.hit-ev { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 6px;
+  background: var(--highlight-soft); font-size: 11.5px; font-weight: 500; color: var(--ink-700); }
+.hit-ev b { font-size: 10.5px; font-weight: 600; color: #fff; background: var(--ink-900); border-radius: 4px; padding: 2px 5px; }
+.hit p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-700); }
+
+/* ---------- 11 Name speakers: one card, a row per voice ---------- */
+.voice-list { padding: 4px 24px; border-radius: 16px; display: flex; flex-direction: column; }
+.voice-list .voice { display: grid; grid-template-columns: 34px minmax(0, 1fr) 230px 200px; align-items: center; gap: 16px;
+  padding: 14px 0; flex-wrap: nowrap; }
+.voice-list .voice + .voice { border-top: 1px solid var(--border-subtle); }
+.voice-list .round-play { width: 32px; height: 32px; background: var(--rec); }
+.voice-list .round-play:hover { background: var(--rec-strong); }
+.voice-list .round-play:disabled { background: var(--ink-400); }
+.voice-list .voice-main { min-width: 0; }
+.voice-list .voice-main .v { font-size: 13.5px; font-weight: 700; }
+.voice-list .voice-main .v span { font-size: 12px; }
+.voice-list .voice-main q { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voice-list .voice-pick { width: auto; }
+.voice-list .voice.low .voice-pick .sel, .voice-list .voice.low .voice-pick select { background: var(--warning-tint); }
+.voice-list .sugg { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-600); text-align: right; }
+.voice-list .sugg b { color: var(--ink-900); }
+.voice-list .no-sugg { color: var(--ink-400); }
+@media (max-width: 1080px) {
+  .voice-list .voice { grid-template-columns: 34px minmax(0, 1fr); }
+  .voice-list .voice-pick, .voice-list .sugg { grid-column: 2; justify-content: flex-start; text-align: left; }
+}

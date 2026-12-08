@@ -143,12 +143,15 @@ export function NewMeetingPage() {
 
   const uploading = progress !== null;
   return (
-    <form className="form-col" noValidate onSubmit={submit}>
+    <form className="form-col nm-page" noValidate onSubmit={submit}>
       <div>
         <h1 className="page-title">{t.newMeeting.title}</h1>
         <p className="lead">{t.newMeeting.sub}</p>
       </div>
 
+      {/* v3 (Figma 09): meeting details on the left, the recording, consent and upload on the right */}
+      <div className="nm-grid">
+      <div className="nm-col">
       <Card className="form-card">
         <h3>{t.nm2.secProject}</h3>
         <Field label={t.nm2.project} htmlFor="nmProject">
@@ -215,7 +218,9 @@ export function NewMeetingPage() {
           </div>
         </Field>
       </Card>
+      </div>
 
+      <div className="nm-col nm-side">
       <Card className="form-card">
         <h3>{t.nm2.secAudio}</h3>
         {!file ? (
@@ -261,6 +266,8 @@ export function NewMeetingPage() {
         {err && <p className="err-text" role="alert">{err}</p>}
         <Link className="btn btn-outline" to="/">{t.common.cancel}</Link>
         <Button type="submit" busy={uploading} disabled={!file || !consent}>{t.newMeeting.submit}</Button>
+      </div>
+      </div>
       </div>
     </form>
   );
