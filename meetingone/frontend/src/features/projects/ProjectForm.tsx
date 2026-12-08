@@ -5,12 +5,12 @@ import { z } from "zod";
 import { useNavigate } from "react-router-dom";
 import { useUserSearch } from "@/api/auth";
 import { useServerFlags } from "@/api/meetings";
-import { ApiError } from "@/api/client";
 import type { Project, UserBrief } from "@/api/types";
 import { useCreateProject, useUpdateProject } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Field, Icon, Input, Modal, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { errorText } from "@/api/errorText";
 
 // Same limits as the backend (ProjectIn): name 1-80, description <= 500, end not before start.
 export const projectSchema = z.object({
@@ -42,7 +42,7 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
       start_date: project?.start_date ?? (edit ? "" : new Date().toLocaleDateString("sv-SE")), end_date: project?.end_date ?? "",
     },
   });
-  const fail = (e: unknown) => setErr(e instanceof ApiError ? e.message : t.common.networkError);
+  const fail = (e: unknown) => setErr(errorText(e));
   const body = (v: Form) => ({ name: v.name, description: v.description || null, start_date: v.start_date || null, end_date: v.end_date || null });
   const save = handleSubmit((v) => {
     setErr(null);

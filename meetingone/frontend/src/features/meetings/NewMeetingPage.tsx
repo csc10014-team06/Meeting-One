@@ -22,6 +22,7 @@ function checkFile(f: File): string | null {
   const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
   if (!EXT.includes(ext)) return t.newMeeting.badType;
   if (f.size > MAX_MB * 1024 * 1024) return t.newMeeting.tooBig;
+  if (f.size === 0) return t.newMeeting.emptyFile; // the server refuses an empty file (422)
   return null;
 }
 
@@ -56,6 +57,8 @@ export function NewMeetingPage() {
   });
   const people = watch("people");
   const project = watch("project");
+  // the server needs the project owner among the participants (else 403): their chip cannot be removed
+  const ownerId = projects.data?.items.find((x) => String(x.project_id) === project)?.owner?.user_id ?? null;
   const projectOptions = (projects.data?.items ?? []).map((p) => ({ value: String(p.project_id), label: p.name }));
   const chooseProject = (v: string) => {
     setValue("project", v);
@@ -190,9 +193,9 @@ export function NewMeetingPage() {
           {people.map((p) => (
             <span key={p.user_id} className="person-chip">
               <Avatar name={p.display_name} id={p.user_id} src={p.avatar_url} size={24} /> {p.display_name}
-              <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
+              {p.user_id === ownerId ? <span className="hint">· {t.project.owner}</span> : <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
                 <Icon name="x" size={10} />
-              </button>
+              </button>}
             </span>
           ))}
           {guests.map((g) => (

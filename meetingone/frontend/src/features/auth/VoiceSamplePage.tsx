@@ -35,7 +35,7 @@ export function VoiceSamplePage({ fromSignup }: { fromSignup?: boolean }) {
   const box = (() => {
     switch (state.kind) {
       case "live":
-        return { cls: "live", title: `${t.voice.live} · ${t.voice.seconds(state.secs)}`, sub: state.secs < MIN_SECONDS ? `${MIN_SECONDS - state.secs} giây nữa là đủ` : t.voice.idleSub };
+        return { cls: "live", title: `${t.voice.live} · ${t.voice.seconds(state.secs)}`, sub: state.secs < MIN_SECONDS ? t.voice.moreNeeded(MIN_SECONDS - state.secs) : t.voice.idleSub };
       case "short":
         return { cls: "bad", title: `${t.voice.tooShort} (${t.voice.seconds(state.secs)})`, sub: t.voice.tooShortSub };
       case "good":

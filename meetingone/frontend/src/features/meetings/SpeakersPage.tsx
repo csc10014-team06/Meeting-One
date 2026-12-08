@@ -9,6 +9,7 @@ import { Banner, Button, Card, ErrorBox, Input, PlayIcon, PauseIcon, Pill, Selec
 import { t } from "@/i18n";
 import { MeetingHead } from "./common";
 import { parsePerson, personValue } from "@/features/review/TaskDialogs";
+import { errorText } from "@/api/errorText";
 
 const OTHER = "__other__";
 // one colour per voice, as in the v2 "Who spoke when" chart
@@ -44,14 +45,15 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
   const seg = sp.sample_segment;
   const playing = state.playing && state.clip?.segmentId === seg?.segment_id;
   const value = picked || (otherOpen ? OTHER : "");
-  const editable = m.my_role === "host";
+  // PUT /speakers/{id}: host only, while awaiting_speakers or done, never after confirm (else 409)
+  const editable = m.my_role === "host" && m.review_state !== "confirmed" && (m.status === "awaiting_speakers" || m.status === "done");
   const voice = t.speakers.voice(index + 1);
 
   const choose = (v: string) => {
     if (v === OTHER) return setOtherOpen(true);
     setOtherOpen(false);
     name.mutate({ speakerId: sp.speaker_id, body: parsePerson(v) ?? { display_name: null } },
-                { onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError) });
+                { onError: (e) => toast(errorText(e)) });
   };
 
   const score = sp.match_score != null ? Math.round(sp.match_score * 100) : null;
@@ -90,8 +92,9 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
                   { value: OTHER, label: t.speakers.other },
                 ]} />
         {otherOpen && editable && (
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); name.mutate({ speakerId: sp.speaker_id, body: { display_name: other.trim() || null } }); }}>
-            <Input value={other} placeholder={t.speakers.otherPh} aria-label={t.speakers.otherPh} onChange={(e) => setOther(e.target.value)} style={{ padding: "8px 10px" }} />
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); name.mutate({ speakerId: sp.speaker_id, body: { display_name: other.trim() || null } },
+                                                                                  { onError: (err) => toast(errorText(err)) }); }}>
+            <Input value={other} maxLength={60} placeholder={t.speakers.otherPh} aria-label={t.speakers.otherPh} onChange={(e) => setOther(e.target.value)} style={{ padding: "8px 10px" }} />
             <Button type="submit" size="sm" busy={name.isPending}>{t.common.save}</Button>
           </form>
         )}
@@ -110,7 +113,10 @@ export function SpeakersPage() {
   const confirm = useConfirmSpeakers(id);
   const rematch = useRematchSpeakers(id);
   const toast = useToast();
-  if (meeting.isError) return <Navigate to="/" replace />;
+  if (meeting.isError) {
+    if (meeting.error instanceof ApiError && meeting.error.status === 404) return <Navigate to="/" replace />;
+    return <ErrorBox error={meeting.error} onRetry={() => meeting.refetch()} />;
+  }
   if (!meeting.data || speakers.isLoading) return <Spinner label={t.common.loading} />;
   const m = meeting.data;
   if (speakers.isError) return <ErrorBox error={speakers.error} onRetry={() => speakers.refetch()} />;
@@ -134,7 +140,7 @@ export function SpeakersPage() {
             <Button variant="outline" size="sm" busy={rematch.isPending}
                     onClick={() => rematch.mutate(undefined, {
                       onSuccess: (r) => toast(t.speakers2.rematched(r.matched)),
-                      onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+                      onError: (e) => toast(errorText(e)),
                     })}>
               {rematch.isPending ? t.speakers2.rematching : t.speakers2.rematch}
             </Button>
@@ -148,7 +154,10 @@ export function SpeakersPage() {
       {canConfirm && (
         <div className={`confirm-bar sticky-bar ${unnamed ? "" : "ok"}`}>
           <span>{unnamed ? t.speakers.unnamed(unnamed) : t.speakers.allNamed}</span>
-          <Button busy={confirm.isPending} onClick={() => confirm.mutate(undefined, { onSuccess: () => nav(`/meetings/${id}/processing`) })}>
+          <Button busy={confirm.isPending} onClick={() => confirm.mutate(undefined, {
+            onSuccess: () => nav(`/meetings/${id}/processing`),
+            onError: (e) => toast(errorText(e)),
+          })}>
             {t.speakers.confirm}
           </Button>
         </div>

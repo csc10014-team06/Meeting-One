@@ -2,9 +2,12 @@ import { useEffect } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, useMeeting, useMeetingStatus, useRetry } from "@/api/meetings";
-import { Button, Card, ErrorBox, Icon, Spinner, Wave } from "@/ui";
+import { ApiError } from "@/api/client";
+import { Button, Card, ErrorBox, Icon, Spinner, Wave, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead } from "./common";
+import { DeleteMeetingButton } from "./DeleteMeeting";
+import { errorText } from "@/api/errorText";
 
 // step index reached by each status (steps: uploaded, diarizing, transcribing, naming, summarizing, host review)
 const STEP: Record<string, number> = { queued: 1, diarizing: 1, transcribing: 2, awaiting_speakers: 3, summarizing: 4, done: 5 };
@@ -17,6 +20,7 @@ export function ProcessingPage() {
   const meeting = useMeeting(id);
   const status = useMeetingStatus(id);
   const retry = useRetry(id);
+  const toast = useToast();
   const st = status.data;
 
   useEffect(() => {
@@ -31,7 +35,10 @@ export function ProcessingPage() {
     if (st?.status === "done") nav(`/meetings/${id}`, { replace: true });
   }, [st?.status, id, nav]);
 
-  if (meeting.isError) return <Navigate to="/" replace />;
+  if (meeting.isError) {
+    if (meeting.error instanceof ApiError && meeting.error.status === 404) return <Navigate to="/" replace />;
+    return <ErrorBox error={meeting.error} onRetry={() => meeting.refetch()} />;
+  }
   if (!meeting.data || !st) return <Spinner label={t.common.loading} />;
   const m = meeting.data;
   const isHost = m.my_role === "host";
@@ -82,10 +89,19 @@ export function ProcessingPage() {
             <div className="fail-card" role="alert">
               <div>
                 <b>{t.processing.failedStep(t.processing.steps[failStep] ?? "")}</b>
-                <p>{st.error?.message} <code>{st.error?.code}</code></p>
+                <p>{st.error ? (t.apiErrors as Record<string, string>)[st.error.code] ?? st.error.message : null} <code>{st.error?.code}</code></p>
                 <p>{t.processing.fileKept}{isHost ? ` ${t.processing.retryHint}` : ""}</p>
               </div>
-              {isHost && <Button busy={retry.isPending} onClick={() => retry.mutate(undefined, { onSuccess: () => status.refetch() })}>{t.processing.retry}</Button>}
+              {isHost && (
+                <div className="flex gap-2">
+                  <DeleteMeetingButton m={{ ...m, status: "failed" }} />
+                  <Button busy={retry.isPending}
+                          onClick={() => retry.mutate(undefined, {
+                            onSuccess: () => status.refetch(),
+                            onError: (e) => toast(errorText(e)),
+                          })}>{t.processing.retry}</Button>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -474,7 +474,7 @@ paths:
                 meeting_date: { type: string, format: date, description: "Defaults to upload date" }
                 language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
                 participant_ids: { type: string, description: "Comma-separated user ids (the host is always added); default with project_id: every project member" }
-                project_id: { type: integer, description: "Project the meeting belongs to (member, not archived)" }
+                project_id: { type: integer, description: "Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project)" }
                 guest_names:
                   type: array
                   maxItems: 20
@@ -487,6 +487,7 @@ paths:
                     or another guest (then also `details.name`).
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "403": { $ref: "#/components/responses/Error" }
         "413": { description: "file_too_large, or audio_too_long (details.max_audio_min, details.audio_min)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "415": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }

@@ -1,6 +1,8 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { useMe } from "@/api/auth";
+import { meKey, useMe } from "@/api/auth";
+import { setUnauthenticatedHandler } from "@/api/client";
 import type { User } from "@/api/types";
 import { ErrorBox, Spinner } from "@/ui";
 import { t } from "@/i18n";
@@ -29,6 +31,12 @@ export function useSelfName() {
 export function RequireAuth({ children }: { children?: ReactNode }) {
   const me = useMe();
   const loc = useLocation();
+  const qc = useQueryClient();
+  // any later 401 (expired or revoked session): forget the user, so this guard sends them to /login
+  useEffect(() => {
+    setUnauthenticatedHandler(() => qc.setQueryData(meKey, null));
+    return () => setUnauthenticatedHandler(null);
+  }, [qc]);
   if (me.isLoading) return <Spinner label={t.common.loading} />;
   if (me.isError) return <div className="p-10"><ErrorBox error={new Error(t.common.networkError)} onRetry={() => me.refetch()} /></div>;
   if (!me.data) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;

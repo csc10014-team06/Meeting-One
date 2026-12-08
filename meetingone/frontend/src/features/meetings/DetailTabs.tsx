@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { usePlayer } from "@/player/PlayerProvider";
-import { ApiError } from "@/api/client";
 import type { Meeting, Task, TaskAssignee, Transcript, WorkStatus } from "@/api/types";
 import { useSummary, useTasks, useUpdateGuestWork } from "@/api/tasks";
 import { EvidenceChip } from "@/player/EvidenceChip";
@@ -9,6 +8,7 @@ import { Banner, Card, DuePill, Empty, ErrorBox, Pill, Select, Spinner, useToast
 import { t } from "@/i18n";
 import { WorkPill } from "@/features/tasks/TaskManagerPage";
 import { AssigneeList } from "@/features/tasks/AssigneeStatus";
+import { errorText } from "@/api/errorText";
 
 export const reviewTone = { draft: "warning", approved: "success", rejected: "neutral" } as const;
 
@@ -59,7 +59,7 @@ export function GuestStatusSelect({ m, task, a }: { m: Meeting; task: Task; a: T
       disabled={update.isPending}
       onChange={(v) => v !== a.work_status && update.mutate({ taskId: task.task_id, guestId: a.guest_id!, patch: { work_status: v as WorkStatus } }, {
         onSuccess: () => toast(t.review.guestSaved(name)),
-        onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+        onError: (e) => toast(errorText(e)),
       })}
       options={WORK.map((s) => ({ value: s, label: t.tm.cols[s] }))}
     />

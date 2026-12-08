@@ -87,6 +87,9 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
     ids = [i for i in _ids(participant_ids) if i != user.user_id]
     if project is not None and participant_ids is None:  # default: everyone in the project
         ids = [x.user_id for x in project.members if x.user_id != user.user_id]
+    # same rule as PUT /meetings/{id}/project: attaching gives the project owner flag rights on the meeting
+    if project is not None and project.owner_user_id != user.user_id and project.owner_user_id not in ids:
+        raise ApiError(403, "forbidden", "the project owner must take part in the meeting", {"field": "project_id"})
     hidden = set(directory.hidden(s, request.app.state.introductions, user.user_id, ids)) \
         if cfg.private_directory else set()
     members = list(s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars()) if ids else []

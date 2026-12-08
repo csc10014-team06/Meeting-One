@@ -341,3 +341,17 @@ def test_multi_assignee_progress_and_flags(app, team):
     assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "edit", "title": "New title"}).status_code == 200
     kinds = lambda c: [n["kind"] for n in c.get(f"{A}/me/notifications").json()["items"]]  # noqa: E731
     assert "task_edited" in kinds(an) and "task_edited" not in kinds(vy) and "flag_resolved" in kinds(vy)
+
+
+def test_new_meeting_in_a_project_needs_the_owner(team):
+    """Same rule as attaching later (PUT /meetings/{id}/project): a member who leaves the owner out of a new project
+    meeting gets 403, because the owner would see and resolve its flags without being able to open the meeting."""
+    host, vy = team["host"], team["vy"]
+    pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [team["vy_id"], team["an_id"]]}).json()["project_id"]
+    r = vy.post(f"{A}/meetings", files={"file": ("hop.wav", open_wav(), "audio/wav")},
+                data={"meeting_date": "2026-11-16", "project_id": str(pid), "participant_ids": str(team["an_id"])})
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["details"]["field"] == "project_id"
+    r = vy.post(f"{A}/meetings", files={"file": ("hop.wav", open_wav(), "audio/wav")},
+                data={"meeting_date": "2026-11-16", "project_id": str(pid), "participant_ids": str(team["h"]["user_id"])})
+    assert r.status_code == 202, r.text

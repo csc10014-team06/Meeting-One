@@ -32,6 +32,7 @@ export function SearchBox() {
       <input
         className="search"
         type="search"
+        maxLength={200}
         placeholder={t.search.placeholder}
         aria-label={t.search.placeholder}
         value={q}

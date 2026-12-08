@@ -31,7 +31,7 @@ export function AskPanel({ meetingId, transcript }: { meetingId: string; transcr
   const ask = useAsk(meetingId);
   const openSegment = useOpenSegment();
   const speakerNames = Object.fromEntries((transcript?.speakers ?? []).map((s, i) => [
-    s.speaker_id, s.display_name ?? `Người nói ${i + 1}`,
+    s.speaker_id, s.display_name ?? t.speakers.voice(i + 1),
   ]));
 
   const submit = (value = question) => {

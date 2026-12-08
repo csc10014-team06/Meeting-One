@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ApiError } from "@/api/client";
 import { useMeeting } from "@/api/meetings";
 import type { FlagItem } from "@/api/types";
 import { type Resolve, useFlags, useResolveFlag } from "@/api/work";
@@ -8,6 +7,7 @@ import { fmtAgo, fmtDeadline } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { errorText } from "@/api/errorText";
 
 type Mode = "keep" | "edit" | "reassign" | "remove";
 
@@ -33,7 +33,7 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
     if (mode === "edit") {
       if (!title.trim()) return setErr(t.review.errTitle);
       if (deadline && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(deadline)) return setErr(t.review.errDeadline);
-      body = { action: "edit", title: title.trim(), deadline: deadline || null };
+      body = { action: "edit", title: title.trim(), deadline: deadline || null, reply: reply.trim() || null };
     } else if (mode === "reassign") {
       if (!who) return setErr(t.flags.giveTo);
       body = { action: "reassign", user_id: Number(who), reply: reply.trim() || null };
@@ -44,7 +44,7 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
         toast(mode === "keep" ? t.flags.kept : mode === "edit" ? t.flags.edited : mode === "remove" ? t.flags.removedToast : t.flags.reassigned(String(name)));
         onClose();
       },
-      onError: (e) => setErr(e instanceof ApiError ? e.message : t.common.networkError),
+      onError: (e) => setErr(errorText(e)),
     });
   };
   const head = {
@@ -76,12 +76,10 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
           <Select className="input-sel" aria-label={t.flags.giveTo} value={who} onChange={setWho} placeholder={t.review.choosePerson} options={people} />
         </div>
       )}
-      {mode !== "edit" && (
-        <div className="field">
-          <label className="field-label" htmlFor="kMsg">{t.flags.replyTo(by)} <span className="opt">{t.tm.optional}</span></label>
-          <textarea className="input" id="kMsg" maxLength={500} placeholder={t.flags.replyPh} value={reply} onChange={(e) => setReply(e.target.value)} />
-        </div>
-      )}
+      <div className="field">
+        <label className="field-label" htmlFor="kMsg">{t.flags.replyTo(by)} <span className="opt">{t.tm.optional}</span></label>
+        <textarea className="input" id="kMsg" maxLength={500} placeholder={t.flags.replyPh} value={reply} onChange={(e) => setReply(e.target.value)} />
+      </div>
       {err && <p className="err-text" role="alert">{err}</p>}
     </Modal>
   );
@@ -105,7 +103,7 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
         <div>
           {tk.project?.name ?? t.project.noProject} · {tk.meeting.title || tk.meeting.meeting_date}
           {" · "}{t.flags.assignedTo(tk.assignees.map((a) => self(a.user_id, a.display_name, true)).filter(Boolean).join(", ") || t.flags.nobody)}
-          {" · "}{t.flags.due(fmtDeadline(tk.deadline))}
+          {" · "}{tk.deadline ? t.flags.due(fmtDeadline(tk.deadline)) : t.myTasks.noDate}
           {tk.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={tk.meeting.meeting_id} ev={e} />)}
         </div>
       </div>

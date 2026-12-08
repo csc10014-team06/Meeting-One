@@ -57,7 +57,7 @@ export function HomePage() {
       <section className="stats" aria-label={t.home.myMeetings}>
         <Stat label={t.home.dueWeek} value={dueWeek} link={t.home2.openTm} to="/tasks" icon="kanban" bg="var(--highlight)" col="var(--ink-900)" />
         {host ? <>
-          <Stat label={t.home2.flagsToResolve} value={nFlags} link={nFlags ? t.home2.resolveFlags : t.home2.nothingResolve} to={nFlags ? "/flags" : undefined}
+          <Stat label={t.home2.flagsToResolve} value={nFlags} link={nFlags ? t.home2.resolveFlags : t.home2.nothingResolve} to="/flags"
                 icon="flag" bg="var(--danger-tint)" col="var(--danger)" />
           <Stat label={t.home.toConfirm} value={toConfirm.length} link={toConfirm.length ? `${t.home.reviewGo} →` : t.home2.allConfirmed}
                 to={toConfirm[0] ? meetingLink(toConfirm[0]) : undefined} icon="check" bg="var(--info-tint)" col="var(--info)" />

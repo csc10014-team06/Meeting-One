@@ -24,11 +24,13 @@ const meeting = (over: Partial<Meeting> = {}) => ({
   meeting_id: "m1", title: "Họp tuần 3", meeting_date: "2026-11-16", status: "done", review_state: "in_review",
   host: { user_id: 1, display_name: "Long" }, participants: [{ user_id: 1, display_name: "Long" }, { user_id: 2, display_name: "Vy" }],
   my_role: "member", audio: { file_name: "a.wav", duration_ms: 65_000, language: "vi-VN" }, is_demo: false, simulated: false,
-  created_at: "", ...over,
+  guests: [], created_at: "", ...over,
 }) as unknown as Meeting;
 
+// like the API: `assignees` is the full list (D17) and `assignee` its first entry
+const vy = { speaker_id: "spk_01", display_name: "Vy", user_id: 2, guest_id: null };
 const task = (id: string, over: Partial<Task> = {}): Task => ({
-  task_id: id, title: `Việc ${id}`, assignee: { speaker_id: "spk_01", display_name: "Vy", user_id: 2 },
+  task_id: id, title: `Việc ${id}`, assignee: vy, assignees: [vy],
   deadline: "2026-11-20T23:59", deadline_text: "thứ sáu", confidence: 0.42, status: "draft",
   evidence: [{ segment_id: "seg_0001", quote: "Vy gửi <b>báo cáo</b>.", start_ms: 12_000, end_ms: 15_000, speaker_id: "spk_01" }],
   ...over,
@@ -93,7 +95,7 @@ test("before done only the transcript can be exported", () => {
 
 test("print page: draft banner, rejected left out, unknowns shown, no confidence, text not parsed as HTML", () => {
   data.tasks = [task("t1"), task("t2", { status: "rejected", title: "Bị loại" }),
-                task("t3", { assignee: { speaker_id: null, display_name: null, user_id: null }, deadline: null, deadline_text: "tuần sau" })];
+                task("t3", { assignee: { speaker_id: null, display_name: null, user_id: null }, assignees: [], deadline: null, deadline_text: "tuần sau" })];
   const { container } = renderPrint("include=summary,tasks,transcript");
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Biên bản họp: Họp tuần 3");
   expect(screen.getByText(/BẢN NHÁP AI/)).toBeInTheDocument();
@@ -116,4 +118,14 @@ test("print page: a confirmed meeting has no draft banner and only the chosen se
   expect(screen.getByText(/Chủ trì Long đã xác nhận lúc 2026-11-21/)).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: /Danh sách việc/ })).toBeNull();
   expect(screen.queryByRole("heading", { name: /Bản ghi/ })).toBeNull();
+});
+
+test("print page: every assignee of a task and the meeting's guests (D16/D17)", () => {
+  const hoa = { speaker_id: null, display_name: "Cô Hoa", user_id: null, guest_id: 7 };
+  data.meeting = meeting({ guests: [{ guest_id: 7, display_name: "Cô Hoa" }] });
+  data.tasks = [task("t1", { assignees: [vy, hoa] } as Partial<Task>)];
+  const { container } = renderPrint("include=tasks");
+  const rows = within(container.querySelector(".print-tasks tbody") as HTMLElement).getAllByRole("row");
+  expect(rows[0]).toHaveTextContent("Vy, Cô Hoa");
+  expect(container.textContent).toContain("Khách mời");
 });

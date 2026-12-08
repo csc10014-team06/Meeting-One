@@ -2279,7 +2279,7 @@ export interface operations {
                     language?: string;
                     /** @description Comma-separated user ids (the host is always added); default with project_id: every project member */
                     participant_ids?: string;
-                    /** @description Project the meeting belongs to (member, not archived) */
+                    /** @description Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project) */
                     project_id?: number;
                     /**
                      * @description Repeated form field, one guest (no account) per value. Names are stored Unicode NFC with whitespace
@@ -2302,6 +2302,7 @@ export interface operations {
                     "application/json": components["schemas"]["Meeting"];
                 };
             };
+            403: components["responses"]["Error"];
             /** @description file_too_large, or audio_too_long (details.max_audio_min, details.audio_min) */
             413: {
                 headers: {

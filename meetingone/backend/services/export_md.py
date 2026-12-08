@@ -22,7 +22,7 @@ LABELS: dict[str, dict[str, str]] = {
         "title": "Biên bản họp", "untitled": "Cuộc họp không tên",
         "draft_banner": "⚠️ BẢN NHÁP AI – chủ trì chưa xác nhận, nội dung có thể còn thay đổi.",
         "demo_banner": "🧪 Dữ liệu xử lý sẵn / giả lập (demo), không phải nội dung thật của bản ghi âm.",
-        "date": "Ngày họp", "duration": "Thời lượng", "host": "Chủ trì", "participants": "Người tham gia",
+        "date": "Ngày họp", "duration": "Thời lượng", "host": "Chủ trì", "participants": "Người tham gia", "guests": "Khách mời",
         "project": "Dự án", "status": "Trạng thái", "exported": "Xuất lúc",
         "confirmed": "Chủ trì {host} đã xác nhận lúc {at}", "in_review": "Bản nháp AI, chủ trì đang duyệt",
         "summary": "Biên bản", "no_summary": "Chưa có biên bản.",
@@ -38,7 +38,7 @@ LABELS: dict[str, dict[str, str]] = {
         "title": "Meeting minutes", "untitled": "Untitled meeting",
         "draft_banner": "⚠️ AI DRAFT – not confirmed by the host; the content may still change.",
         "demo_banner": "🧪 Pre-processed / simulated demo data, not the real content of the recording.",
-        "date": "Date", "duration": "Duration", "host": "Host", "participants": "Participants",
+        "date": "Date", "duration": "Duration", "host": "Host", "participants": "Participants", "guests": "Guests",
         "project": "Project", "status": "Status", "exported": "Exported",
         "confirmed": "Confirmed by host {host} on {at}", "in_review": "AI draft, the host is reviewing it",
         "summary": "Summary", "no_summary": "No summary yet.",
@@ -167,6 +167,8 @@ def render_meeting_markdown(meeting, *, speakers: Iterable, segments: Iterable, 
         rows.append((L["duration"], clock(meeting.audio_duration_ms)))
     rows += [(L["host"], inline(host) or "—"),
              (L["participants"], ", ".join(inline(p.user.display_name) for p in parts) or "—")]
+    if meeting.guests:  # D16: people without an account, added by name
+        rows.append((L["guests"], ", ".join(inline(g.display_name) for g in meeting.guests)))
     if meeting.project:
         rows.append((L["project"], inline(meeting.project.name)))
     rows += [(L["status"], status),
@@ -191,7 +193,9 @@ def render_meeting_markdown(meeting, *, speakers: Iterable, segments: Iterable, 
             out += [f"| # | {L['col_task']} | {L['col_assignee']} | {L['col_deadline']} | {L['col_status']} |",
                     "|---|---|---|---|---|"]
             for i, t in enumerate(kept, 1):
-                who = inline(t["assignee"]["display_name"]) or f"*{L['unknown_person']}*"
+                # D17: every assignee, not only the first; an unresolved or empty name is shown as unknown
+                people = [inline(x["display_name"]) or f"*{L['unknown_person']}*" for x in t.get("assignees") or []]
+                who = ", ".join(people) or inline(t["assignee"]["display_name"]) or f"*{L['unknown_person']}*"
                 out.append(f"| {i} | {inline(t['title'])} | {who} | {deadline(t['deadline'], t.get('deadline_text'))}"
                            f" | {L.get(t['status'], inline(t['status']))} |")
             out += ["", f"### {L['evidence']}", ""]

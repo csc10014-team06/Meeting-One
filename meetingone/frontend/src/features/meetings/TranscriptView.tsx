@@ -23,11 +23,14 @@ function EditLine({ meetingId, seg, onDone }: { meetingId: string; seg: Segment;
   const update = useUpdateSegment(meetingId);
   const [text, setText] = useState(seg.text);
   const err = update.error instanceof ApiError
-    ? update.error.status === 409 ? `${t.meeting.editBlocked} (${((update.error.details.task_ids as string[]) ?? []).join(", ")})` : update.error.message
+    ? update.error.status === 409
+      ? (Array.isArray(update.error.details.task_ids) && update.error.details.task_ids.length
+        ? `${t.meeting.editBlocked} (${(update.error.details.task_ids as string[]).join(", ")})` : t.review.readOnly)
+      : update.error.message
     : update.error ? t.common.networkError : null;
   return (
     <div className="flex flex-col gap-2" style={{ padding: "10px 12px" }}>
-      <textarea className="input" value={text} autoFocus aria-label={t.meeting.editLine} onChange={(e) => setText(e.target.value)} />
+      <textarea className="input" value={text} maxLength={5000} autoFocus aria-label={t.meeting.editLine} onChange={(e) => setText(e.target.value)} />
       {err && <p className="err-text" role="alert">{err}</p>}
       <div className="flex gap-2">
         <Button size="sm" busy={update.isPending} disabled={!text.trim() || text === seg.text}

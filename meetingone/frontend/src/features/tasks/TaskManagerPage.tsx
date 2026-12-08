@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ApiError } from "@/api/client";
 import { useMeeting } from "@/api/meetings";
 import type { FlagReason, MyTask, TaskColumn, WorkStatus } from "@/api/types";
 import { useFlagTask, useMyTasks, useUpdateMyTask, useWithdrawFlag } from "@/api/work";
@@ -10,6 +9,7 @@ import { EvidenceChip } from "@/player/EvidenceChip";
 import { Button, Chip, DuePill, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, type Tone, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { DeadlineCalendar } from "./DeadlineCalendar";
+import { errorText } from "@/api/errorText";
 
 const COLS: TaskColumn[] = ["todo", "in_progress", "done", "flagged"];
 const WORK: WorkStatus[] = ["todo", "in_progress", "done"];
@@ -168,7 +168,7 @@ function NoteDialog({ task, onClose }: { task: MyTask; onClose: () => void }) {
         <Button variant="outline" onClick={onClose}>{t.common.cancel}</Button>
         <Button busy={update.isPending} onClick={() => update.mutate({ task, patch: { progress_note: text.trim() || null } }, {
           onSuccess: () => { toast(t.tm.noteSaved); onClose(); },
-          onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+          onError: (e) => toast(errorText(e)),
         })}>{t.tm.saveNote}</Button>
       </>}>
       <div className="task-name">{task.title}</div>
@@ -198,7 +198,7 @@ function FlagDialog({ task, onClose }: { task: MyTask; onClose: () => void }) {
           if (!reason) return setErr(true);
           flag.mutate({ task, reason, note: note.trim() || null, suggested_user_id: sugg ? Number(sugg) : null }, {
             onSuccess: () => { toast(t.tm.flagSent); onClose(); },
-            onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+            onError: (e) => toast(errorText(e)),
           });
         }}>{t.tm.send}</Button>
       </>}>
@@ -254,7 +254,7 @@ export function TaskManagerPage() {
     setView(v);
     if (params.has("view")) setParams({}, { replace: true });
   };
-  const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t.common.networkError);
+  const fail = (e: unknown) => toast(errorText(e));
   const h: Handlers = {
     setStatus: (x, s) => x.work_status !== s && update.mutate({ task: x, patch: { work_status: s } }, {
       onSuccess: () => toast(s === "done" ? t.tm.doneToast : t.tm.moved(t.tm.cols[s])),

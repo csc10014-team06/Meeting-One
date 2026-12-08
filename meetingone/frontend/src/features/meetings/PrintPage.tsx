@@ -91,6 +91,7 @@ function Header({ m }: { m: Meeting }) {
   if (m.audio?.duration_ms) rows.push([t.export.duration, clock(m.audio.duration_ms)]);
   rows.push([t.export.host, m.host?.display_name ?? "—"]);
   rows.push([t.export.participants, m.participants.map((p) => p.display_name).join(", ") || "—"]);
+  if (m.guests.length) rows.push([t.export.guests, m.guests.map((g) => g.display_name).join(", ")]);
   if (m.project) rows.push([t.export.project, m.project.name]);
   rows.push([t.export.status, m.review_state === "confirmed"
     ? t.export.confirmed(m.host?.display_name ?? "—", stamp(m.confirmed_at)) : t.export.inReview]);
@@ -129,7 +130,9 @@ function Tasks({ list, transcript }: { list: Task[]; transcript?: Transcript }) 
             <tr key={x.task_id}>
               <td>{i + 1}</td>
               <td>{x.title}</td>
-              <td>{x.assignee.display_name ?? <em>{t.export.unknownAssignee}</em>}</td>
+              <td>{x.assignees.length
+                ? x.assignees.map((a, k) => <span key={k}>{k > 0 && ", "}{a.display_name ?? <em>{t.export.unknownAssignee}</em>}</span>)
+                : <em>{t.export.unknownAssignee}</em>}</td>
               <td>{deadlineText(x)}</td>
               <td>{t.tasks[x.status]}</td>
             </tr>

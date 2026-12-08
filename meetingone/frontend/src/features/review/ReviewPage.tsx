@@ -10,6 +10,7 @@ import { t } from "@/i18n";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
 import { AddTaskDialog, AssigneePicker, TaskEditDialog, assigneesPayload, needsPerson, personOptions, pickedFromRows } from "./TaskDialogs";
+import { errorText } from "@/api/errorText";
 
 /** Below this the row shows "Low confidence". Display only (rule 2): it never approves, assigns or hides anything. */
 const LOW_CONFIDENCE = 0.6;
@@ -18,7 +19,7 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
   const update = useUpdateTask(m.meeting_id);
   const toast = useToast();
   const patch = (p: TaskPatch) => update.mutate({ taskId: task.task_id, patch: p }, {
-    onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+    onError: (e) => toast(errorText(e)),
   });
   const removed = task.status === "rejected";
   const picked = pickedFromRows(task.assignees);
@@ -90,7 +91,10 @@ export function ReviewPage() {
   const [adding, setAdding] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  if (meeting.isError) return <Navigate to="/" replace />;
+  if (meeting.isError) {
+    if (meeting.error instanceof ApiError && meeting.error.status === 404) return <Navigate to="/" replace />;
+    return <ErrorBox error={meeting.error} onRetry={() => meeting.refetch()} />;
+  }
   if (!meeting.data) return <Spinner label={t.common.loading} />;
   const m = meeting.data;
   if (m.status !== "done" || m.review_state === "confirmed" || m.my_role !== "host") return <Navigate to={`/meetings/${id}`} replace />;
@@ -103,7 +107,9 @@ export function ReviewPage() {
   const server = confirm.error instanceof ApiError && confirm.error.status === 409 ? confirmBlockers(confirm.error.details) : null;
   const unassigned = (server ?? local).unassigned;
   const title = (tid: string) => list.find((x) => x.task_id === tid)?.title ?? tid;
-  const ready = kept > 0 && local.unassigned.length === 0;
+  // POST /confirm only refuses kept tasks without a person; a meeting with no kept task can be closed too
+  const ready = local.unassigned.length === 0;
+  const sendLabel = kept ? t.review.confirmSend(kept) : t.review.confirmNone;
 
   return (
     <>
@@ -122,7 +128,7 @@ export function ReviewPage() {
       <div className={`confirm-bar sticky-bar ${ready ? "ok" : ""}`}>
         <span>{unassigned.length ? t.review.barUnassigned(unassigned.length) : kept ? t.review.barReady(kept) : t.review.barNothing}</span>
         <Button disabled={!ready} onClick={() => { confirm.reset(); setConfirmOpen(true); }}>
-          {t.review.confirmSend(kept)}
+          {sendLabel}
         </Button>
       </div>
 
@@ -132,12 +138,12 @@ export function ReviewPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t.review.confirmTitle}
-        description={t.review.confirmText(kept)}
+        description={kept ? t.review.confirmText(kept) : t.review.confirmTextNone}
         footer={<>
           <Button variant="outline" onClick={() => setConfirmOpen(false)}>{t.common.cancel}</Button>
           <Button busy={confirm.isPending} disabled={!ready}
                   onClick={() => confirm.mutate(undefined, { onSuccess: () => { setConfirmOpen(false); toast(t.review.confirmed); nav(`/meetings/${id}?tab=summary`); } })}>
-            {t.review.confirmSend(kept)}
+            {sendLabel}
           </Button>
         </>}
       >
@@ -147,7 +153,7 @@ export function ReviewPage() {
             <ol>{unassigned.map((tid) => <li key={tid}>{title(tid)}</li>)}</ol>
           </div>
         )}
-        {confirm.error && !(confirm.error instanceof ApiError && confirm.error.status === 409) && <ErrorBox error={confirm.error} />}
+        {confirm.error && !(server && (server.unassigned.length || server.drafts.length)) && <ErrorBox error={confirm.error} />}
       </Modal>
       {!list.length && <Banner kind="info">{t.tasks.none}</Banner>}
     </>

@@ -44,7 +44,8 @@ export function useRecorder() {
     rec.current = mr;
     mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     mr.onstop = () => {
-      const secs = Math.round((performance.now() - timers.current.t0) / 1000);
+      // floor, not round: the server refuses a sample under 20 000 ms, so 19.6 s must not look long enough
+      const secs = Math.floor((performance.now() - timers.current.t0) / 1000);
       const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
       const url = URL.createObjectURL(blob);
       urlRef.current = url;

@@ -18,6 +18,7 @@ import { WorkPill } from "@/features/tasks/TaskManagerPage";
 import { AssigneeList, personStatus } from "@/features/tasks/AssigneeStatus";
 import { Avatars, Pbar } from "./ProjectsPage";
 import { ProjectForm } from "./ProjectForm";
+import { errorText } from "@/api/errorText";
 
 type Tab = "overview" | "meetings" | "tasks" | "members";
 const overdue = (x: MyTask) => x.column !== "done" && x.column !== "flagged" && !!x.deadline && daysUntil(x.deadline) < 0;
@@ -85,7 +86,7 @@ export function MeetingList({ items, detach }: { items: Meeting[]; detach?: bool
     <>
       {items.map((m) => {
         const [label, tone] = statusInfo(m);
-        const n = m.task_counts?.total ?? 0;
+        const n = (m.task_counts?.total ?? 0) - (m.task_counts?.rejected ?? 0);
         const link = (
           <Link key={m.meeting_id} className="list-row" to={meetingLink(m)} style={detach ? { flex: 1 } : undefined}>
             <span className="row-main">
@@ -93,7 +94,7 @@ export function MeetingList({ items, detach }: { items: Meeting[]; detach?: bool
               <span>
                 <span className="t">{m.title || m.audio?.file_name || m.meeting_id}</span>
                 <small>
-                  {fmtDate(m.meeting_date)} · {t.project.hostShort(m.host?.display_name ?? "?")} · {m.review_state === "in_review" ? t.project.waiting(m.task_counts?.draft ?? 0) : t.project.tasksN(n)}
+                  {fmtDate(m.meeting_date)} · {t.project.hostShort(m.host?.display_name ?? "?")} · {m.review_state === "in_review" ? t.project.waiting(n) : t.project.tasksN(n)}
                 </small>
               </span>
             </span>
@@ -166,7 +167,7 @@ function Overview({ d }: { d: ProjectOverview }) {
   );
 }
 
-function Tasks({ d }: { d: ProjectOverview }) {
+function Tasks({ d, owner, meId }: { d: ProjectOverview; owner: boolean; meId: number }) {
   const [who, setWho] = useState<number | "all" | "none">("all");
   const [st, setSt] = useState<string>("any");
   const list = d.tasks.filter((x) => (who === "all" || (who === "none" ? !x.assignees.some((a) => a.user_id || a.guest_id) : hasAssignee(x, who)))
@@ -204,7 +205,7 @@ function Tasks({ d }: { d: ProjectOverview }) {
                   <td><AssigneeList rows={x.assignees} flags={x.flags} /></td>
                   <td><DuePill deadline={x.deadline} done={x.column === "done"} /></td>
                   <td><WorkPill status={x.column} /></td>
-                  <td style={{ textAlign: "right" }}>{x.column === "flagged" && d.can_resolve_flags && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}</td>
+                  <td style={{ textAlign: "right" }}>{x.column === "flagged" && (owner || x.meeting.host?.user_id === meId) && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}</td>
                 </tr>
               ))}
             </tbody>
@@ -223,7 +224,7 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
   const { privateDirectory } = useServerFlags();
   const others = (search.data ?? []).filter((u) => !d.project.members.some((m) => m.user_id === u.user_id));
   const open = (uid: number) => openFor(d.tasks, uid);
-  const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t.common.networkError);
+  const fail = (e: unknown) => toast(errorText(e));
   return (
     <>
       <section className="card" style={{ padding: "8px 12px" }}>
@@ -321,7 +322,7 @@ export function ProjectPage() {
           <MeetingList items={d.meetings} detach />
         </section>
       )}
-      {tab === "tasks" && <Tasks d={d} />}
+      {tab === "tasks" && <Tasks d={d} owner={owner} meId={me.user_id} />}
       {tab === "members" && <Members d={d} owner={owner} />}
       {settings && <ProjectForm project={p} onClose={() => setSettings(false)} />}
       {attach && <AttachMeetingDialog projectId={p.project_id} onClose={() => setAttach(false)} />}

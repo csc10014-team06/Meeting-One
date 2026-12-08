@@ -11,8 +11,8 @@ export function uploadErrorText(e: ApiError): string {
   switch (e.code) {
     case "unsupported_media_type":
       return t.newMeeting.badType;
-    case "file_too_large":
-      return t.newMeeting.tooBig;
+    case "file_too_large": // the host may set MAX_UPLOAD_MB: say the server's own limit
+      return d.max_mb ? t.newMeeting.tooBigMb(num(d.max_mb)) : t.newMeeting.tooBig;
     case "audio_too_long":
       return t.newMeeting.tooLong(num(d.max_audio_min));
     case "server_storage_full":

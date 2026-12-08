@@ -1,12 +1,13 @@
-import { useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useDeleteMeeting, useMeeting, useTranscript } from "@/api/meetings";
-import { Banner, Button, ErrorBox, Icon, Modal, Spinner, TabPanel, Tabs, useToast } from "@/ui";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { useMeeting, useTranscript } from "@/api/meetings";
+import { ApiError } from "@/api/client";
+import { Banner, ErrorBox, Spinner, TabPanel, Tabs } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead, isProcessing } from "./common";
 import { TranscriptView } from "./TranscriptView";
 import { SummaryTab, TasksTab } from "./DetailTabs";
 import { ExportButton } from "./ExportDialog";
+import { DeleteMeetingButton } from "./DeleteMeeting";
 import { AskPanel } from "@/features/ask/AskPanel";
 
 /** 06 · Details (Summary | Tasks | Transcript) and 09 · Finalized meeting (read-only state). */
@@ -17,12 +18,12 @@ export function MeetingPage() {
   const m = meeting.data;
   const hasTranscript = !!m && (m.status === "awaiting_speakers" || m.status === "done" || m.status === "summarizing");
   const transcript = useTranscript(id, hasTranscript);
-  const del = useDeleteMeeting(id);
-  const nav = useNavigate();
-  const toast = useToast();
-  const [askDelete, setAskDelete] = useState(false);
 
-  if (meeting.isError) return <Navigate to="/" replace />;
+  // gone or not yours -> Home; any other error (offline, server) stays here with a retry
+  if (meeting.isError) {
+    if (meeting.error instanceof ApiError && meeting.error.status === 404) return <Navigate to="/" replace />;
+    return <ErrorBox error={meeting.error} onRetry={() => meeting.refetch()} />;
+  }
   if (!m) return <Spinner label={t.common.loading} />;
   if (isProcessing(m.status) && m.status !== "summarizing") return <Navigate to={`/meetings/${id}/processing`} replace />;
   if (m.status === "failed") return <Navigate to={`/meetings/${id}/processing`} replace />;
@@ -48,22 +49,12 @@ export function MeetingPage() {
           <div className="flex gap-2">
             {hasTranscript && <ExportButton m={m} />}
             {m.my_role === "host" && <>
-              <Button variant="danger-outline" size="sm" onClick={() => setAskDelete(true)}><Icon name="trash" size={14} /> {t.meeting.delete}</Button>
+              <DeleteMeetingButton m={m} />
               {m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
             </>}
           </div>
         )}
       />
-      <Modal open={askDelete} onOpenChange={setAskDelete} title={t.meeting.delete} description={t.meeting.deleteConfirm}
-             footer={<>
-               <Button variant="outline" onClick={() => setAskDelete(false)}>{t.common.cancel}</Button>
-               <Button variant="danger" busy={del.isPending}
-                       onClick={() => del.mutate(undefined, { onSuccess: () => { toast(t.meeting.deleted); nav("/", { replace: true }); } })}>
-                 {t.common.delete}
-               </Button>
-             </>}>
-        {del.error ? <ErrorBox error={del.error} /> : null}
-      </Modal>
       {m.review_state === "in_review" && <Banner kind="info">{t.meeting.inReviewBanner}</Banner>}
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>
         {done && <TabPanel value="summary"><SummaryTab m={m} /></TabPanel>}

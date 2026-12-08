@@ -114,3 +114,16 @@ def test_deadline_and_clock():
     assert export_md.deadline(None, None) == "—"
     assert export_md.clock(3_725_999) == "01:02:05"
     assert export_md.local_time("2026-11-21T02:12:00.000Z", "Asia/Ho_Chi_Minh") == "2026-11-21 09:12"
+
+
+def test_every_assignee_and_guest_listed(done):  # noqa: F811
+    """D16/D17: a task with several people (an account and a guest) lists all of them, and guests are in the header."""
+    host, mid, vy_id = done["host"], done["mid"], done["vy_id"]
+    gid = host.post(f"{A}/meetings/{mid}/guests", json={"display_name": "Cô Hoa"}).json()["guests"][0]["guest_id"]
+    tid = tasks(host, mid)["tasks"][0]["task_id"]
+    r = host.patch(f"{A}/meetings/{mid}/tasks/{tid}", json={"assignees": [{"user_id": vy_id}, {"guest_id": gid}]})
+    assert r.status_code == 200, r.text
+    md = export(host, mid).text
+    assert "| Khách mời | Cô Hoa |" in md
+    row = next(line for line in md.splitlines() if line.startswith("| 1 | "))
+    assert "Vy, Cô Hoa" in row
