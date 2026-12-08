@@ -3,7 +3,7 @@ import { t } from "@/i18n";
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 
-/** The upload's error in the user's language, including the shared-server quotas (D16). */
+/** The upload's error in the user's language, including the shared-server quotas (D18). */
 export function uploadErrorText(e: ApiError): string {
   const d = e.details ?? {};
   const s = num(d.retry_after_s);

@@ -1,6 +1,8 @@
-# Share MeetingOne with everyone over HTTPS from the host machine (D16). One server on 127.0.0.1:8000, published by
-# Tailscale Funnel (default, stable https://<machine>.<tailnet>.ts.net link) or a Cloudflare quick tunnel (fallback,
-# new https://*.trycloudflare.com link on every start). Stop with Ctrl+C: the tunnel is turned off too.
+# Share MeetingOne with everyone over HTTPS from the host machine (D18). One server on 127.0.0.1:8000, published by
+# Cloudflare (default) or Tailscale Funnel. Cloudflare has two modes:
+#   - named tunnel: CLOUDFLARE_TUNNEL_TOKEN + SHARE_URL in .env, fixed link on the team's own domain;
+#   - quick tunnel: no token, no account, new https://*.trycloudflare.com link on every start.
+# Stop with Ctrl+C: the tunnel is turned off too.
 #   powershell -ExecutionPolicy Bypass -File meetingone\scripts\share.ps1 [-Provider funnel|cloudflare] [-SkipBuild]
 # Never runs backend.seed. Sign-up is closed on the shared link: the host creates the 7 team accounts with
 # `python -m backend.admin add` (README, "Server chung").
@@ -31,7 +33,7 @@ function Get-Setting([string]$Name, [string]$Default = "") {
 function Test-On([string]$Name) { return (Get-Setting $Name).ToLower() -in @("1", "true", "yes", "on") }
 function Test-Positive([string]$Name) { $v = 0; return [int]::TryParse((Get-Setting $Name "0"), [ref]$v) -and $v -gt 0 }
 
-if (-not $Provider) { $Provider = (Get-Setting "SHARE_PROVIDER" "funnel").ToLower() }
+if (-not $Provider) { $Provider = (Get-Setting "SHARE_PROVIDER" "cloudflare").ToLower() }
 if ($Provider -notin @("funnel", "cloudflare")) { throw "SHARE_PROVIDER must be funnel or cloudflare" }
 
 # Refuse to publish a server that is not protected (the link is public; only the 7 team accounts may sign in).
@@ -51,6 +53,11 @@ if ($pipeline -eq "real" -or ($pipeline -eq "auto" -and $keys)) {
 }
 if ($Provider -eq "funnel" -and -not (Get-Setting "ALLOWED_ORIGINS")) {
     $missing += "ALLOWED_ORIGINS=https://<machine>.<tailnet>.ts.net,http://127.0.0.1:8000,http://localhost:8000"
+}
+$named = $Provider -eq "cloudflare" -and [bool](Get-Setting "CLOUDFLARE_TUNNEL_TOKEN")
+$shareUrl = (Get-Setting "SHARE_URL").TrimEnd("/")
+if ($named -and $shareUrl -notmatch '^https://[a-z0-9.-]+$') {
+    $missing += "SHARE_URL=https://<the public hostname of the tunnel> (CLOUDFLARE_TUNNEL_TOKEN is set)"
 }
 if ($missing.Count) {
     Write-Host "Not sharing: set these in meetingone\.env first (see .env.example, 'Shared server'):" -ForegroundColor Red
@@ -83,25 +90,42 @@ if ($Provider -eq "funnel") {
 else {
     $log = Join-Path $env:TEMP "meetingone-cloudflared.log"
     Remove-Item $log -ErrorAction SilentlyContinue
-    $cfArgs = @("tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000")
-    $mail = Get-Setting "SHARE_ALLOWED_MAIL"
-    if ($mail) { $cfArgs += @("--allowed-mail", $mail) }   # Cloudflare e-mail PIN gate (cloudflared >= 2026.9.3)
+    if ($named) {
+        # The token stays out of the command line (other users could read it there): cloudflared reads TUNNEL_TOKEN.
+        $env:TUNNEL_TOKEN = Get-Setting "CLOUDFLARE_TUNNEL_TOKEN"
+        $cfArgs = @("tunnel", "--no-autoupdate", "run")
+        $ready = "Registered tunnel connection"
+    }
+    else {
+        $cfArgs = @("tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000")
+        $mail = Get-Setting "SHARE_ALLOWED_MAIL"
+        if ($mail) { $cfArgs += @("--allowed-mail", $mail) }   # Cloudflare e-mail PIN gate (cloudflared >= 2026.9.3)
+        $ready = "https://[a-z0-9-]+\.trycloudflare\.com"
+    }
     $cf = Start-Process cloudflared -ArgumentList $cfArgs -RedirectStandardError $log -PassThru -WindowStyle Hidden
+    Remove-Item Env:TUNNEL_TOKEN -ErrorAction SilentlyContinue
     try {
         $url = $null
         for ($i = 0; $i -lt 60 -and -not $url; $i++) {
             Start-Sleep -Seconds 1
             if (Test-Path $log) {
-                $m = Select-String -Path $log -Pattern "https://[a-z0-9-]+\.trycloudflare\.com" | Select-Object -First 1
-                if ($m) { $url = $m.Matches[0].Value }
+                $m = Select-String -Path $log -Pattern $ready | Select-Object -First 1
+                if ($m) { $url = if ($named) { $shareUrl } else { $m.Matches[0].Value } }
             }
             if ($cf.HasExited) { break }
         }
-        if (-not $url) { Write-Host "cloudflared gave no link; see $log" -ForegroundColor Red; exit 1 }
-        # This link is new on every start, so it is passed to the server here (real env vars win over .env).
-        $env:ALLOWED_ORIGINS = "$url,http://127.0.0.1:8000,http://localhost:8000"
+        if (-not $url) {
+            $hint = if ($named) { " (is the token right, and does the tunnel's public hostname point to http://127.0.0.1:8000?)" } else { "" }
+            Write-Host "cloudflared did not connect$hint; see $log" -ForegroundColor Red; exit 1
+        }
+        # Quick tunnel: the link is new on every start, so it is passed to the server here (real env vars win over
+        # .env). Named tunnel: the fixed SHARE_URL, unless .env already lists the origins itself.
+        if (-not $named -or -not (Get-Setting "ALLOWED_ORIGINS")) {
+            $env:ALLOWED_ORIGINS = "$url,http://127.0.0.1:8000,http://localhost:8000"
+        }
         $env:MAX_UPLOAD_MB = "95"   # Cloudflare refuses request bodies over 100 MB
-        Write-Host "Shared link: $url   (changes on every start; uploads up to 95 MB)" -ForegroundColor Green
+        $note = if ($named) { "fixed link" } else { "changes on every start" }
+        Write-Host "Shared link: $url   ($note; uploads up to 95 MB)" -ForegroundColor Green
         & $py @uvicorn
     }
     finally { if (-not $cf.HasExited) { Stop-Process -Id $cf.Id }; Write-Host "Cloudflare tunnel stopped." }

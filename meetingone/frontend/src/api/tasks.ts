@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { keys } from "./meetings";
-import type { Meeting, Task, TasksDocument } from "./types";
+import type { Meeting, Task, TasksDocument, WorkStatus } from "./types";
+
+/** A participant (account) or a guest of the meeting (D16); one entry of a task's assignee list (D17). */
+export type Person = { user_id: number } | { guest_id: number };
 
 export function useTasks(id: string, enabled = true) {
   return useQuery({ queryKey: keys.tasks(id), queryFn: () => api<TasksDocument>(`/meetings/${id}/tasks`), enabled });
@@ -17,7 +20,10 @@ export function useSummary(id: string, enabled = true) {
 
 export type TaskPatch = Partial<{
   title: string;
-  assignee: { user_id: number | null } | null;
+  /** Old single-assignee form; prefer `assignees`. Never send both. */
+  assignee: Person | null;
+  /** D17: replaces the whole list in this order; [] = nobody. */
+  assignees: Person[];
   deadline: string | null;
   deadline_text: string | null;
   status: "draft" | "approved" | "rejected";
@@ -43,7 +49,10 @@ export function useUpdateTask(id: string) {
 
 export type TaskCreate = {
   title: string;
-  assignee_user_id: number | null;
+  /** D17: several people, no duplicates ([] = nobody). Not together with assignee_user_id / assignee_guest_id. */
+  assignees?: Person[];
+  assignee_user_id?: number | null;
+  assignee_guest_id?: number | null;
   deadline: string | null;
   deadline_text: string | null;
   evidence: { segment_id: string; quote?: string }[];
@@ -52,6 +61,20 @@ export type TaskCreate = {
 export function useCreateTask(id: string) {
   const update = useTaskCacheUpdate(id);
   return useMutation({ mutationFn: (b: TaskCreate) => api<Task>(`/meetings/${id}/tasks`, { json: b }), onSuccess: update });
+}
+
+/** Host sets the work status / note of a guest's part of a task (D17: guests cannot sign in). After confirm only. */
+export function useUpdateGuestWork(id: string) {
+  const update = useTaskCacheUpdate(id);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, guestId, patch }: { taskId: string; guestId: number; patch: { work_status?: WorkStatus; progress_note?: string | null } }) =>
+      api<Task>(`/meetings/${id}/tasks/${taskId}/assignees/guest/${guestId}`, { method: "PATCH", json: patch }),
+    onSuccess: (t) => {
+      update(t);
+      for (const k of [["projects"], ["project"], ["my-tasks"]]) qc.invalidateQueries({ queryKey: k });
+    },
+  });
 }
 
 export function useConfirmMeeting(id: string) {
@@ -76,10 +99,16 @@ export function confirmBlockers(details: Record<string, unknown> | undefined): {
   return { drafts: arr(details?.draft_task_ids), unassigned: arr(details?.unassigned_task_ids) };
 }
 
-/** Client-side mirror of the confirm rule (with approve_drafts), to explain before the user presses the button. */
+/** An assignee row that is neither an account nor a guest: a name the AI heard that nobody resolved yet (D17). */
+export const isUnresolved = (a: { user_id?: number | null; guest_id?: number | null }) => !a.user_id && !a.guest_id;
+
+/** Client-side mirror of the confirm rule (with approve_drafts), to explain before the user presses the button:
+ *  a kept task needs at least one assignee and no unresolved AI name (D17). */
 export function localBlockers(tasks: Task[]) {
   return {
     drafts: [] as string[],
-    unassigned: tasks.filter((t) => t.status !== "rejected" && !t.assignee.user_id).map((t) => t.task_id),
+    unassigned: tasks
+      .filter((t) => t.status !== "rejected" && (!t.assignees.length || t.assignees.some(isUnresolved)))
+      .map((t) => t.task_id),
   };
 }

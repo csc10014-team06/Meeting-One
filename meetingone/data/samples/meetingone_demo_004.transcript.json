@@ -1,0 +1,617 @@
+{
+  "format_version": "1.0.0",
+  "meeting_id": "meetingone_demo_004",
+  "meeting_date": "2026-12-05",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "audio": {
+    "file_name": "meetingone_demo_004.m4a",
+    "duration_ms": 902000,
+    "language": "vi-VN"
+  },
+  "speakers": [
+    {
+      "speaker_id": "spk_01",
+      "display_name": "Truyền"
+    },
+    {
+      "speaker_id": "spk_02",
+      "display_name": "Long"
+    },
+    {
+      "speaker_id": "spk_03",
+      "display_name": "M.Nhật"
+    },
+    {
+      "speaker_id": "spk_04",
+      "display_name": "Hân"
+    },
+    {
+      "speaker_id": "spk_05",
+      "display_name": "Vy"
+    },
+    {
+      "speaker_id": "spk_06",
+      "display_name": "N.Nhật"
+    },
+    {
+      "speaker_id": "spk_07",
+      "display_name": "Diệu"
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_0001",
+      "speaker_id": "spk_01",
+      "start_ms": 1500,
+      "end_ms": 17203,
+      "text": "Ok mọi người, mình bắt đầu nhé. Hôm nay họp để chuẩn bị cho buổi demo cuối kỳ, còn khoảng hai tuần nữa."
+    },
+    {
+      "segment_id": "seg_0002",
+      "speaker_id": "spk_01",
+      "start_ms": 17603,
+      "end_ms": 32087,
+      "text": "Mình muốn chốt ba việc: server chung chạy qua Cloudflare, kịch bản demo, và phần slide báo cáo."
+    },
+    {
+      "segment_id": "seg_0003",
+      "speaker_id": "spk_02",
+      "start_ms": 32487,
+      "end_ms": 44531,
+      "text": "Ừ, thầy nói demo ngày 19 tháng 12, mỗi nhóm có mười lăm phút, năm phút hỏi đáp."
+    },
+    {
+      "segment_id": "seg_0004",
+      "speaker_id": "spk_01",
+      "start_ms": 44931,
+      "end_ms": 58957,
+      "text": "Vậy mình đi lần lượt. Đầu tiên là server. M.Nhật cập nhật giúp mình tình hình nhánh hosting."
+    },
+    {
+      "segment_id": "seg_0005",
+      "speaker_id": "spk_03",
+      "start_ms": 59357,
+      "end_ms": 75670,
+      "text": "Nhánh hosting đã merge vào dev rồi. Giờ chạy script share là có link Cloudflare, local thì vẫn chạy như cũ."
+    },
+    {
+      "segment_id": "seg_0006",
+      "speaker_id": "spk_03",
+      "start_ms": 76070,
+      "end_ms": 91163,
+      "text": "Hiện tại đang dùng quick tunnel nên link đổi mỗi lần bật lại. Muốn link cố định thì phải có domain."
+    },
+    {
+      "segment_id": "seg_0007",
+      "speaker_id": "spk_02",
+      "start_ms": 91563,
+      "end_ms": 103607,
+      "text": "Domain thì nhóm mình có thể mua một cái rẻ rẻ, tầm vài chục nghìn một năm thôi."
+    },
+    {
+      "segment_id": "seg_0008",
+      "speaker_id": "spk_01",
+      "start_ms": 104007,
+      "end_ms": 117118,
+      "text": "Ok, vậy Long lo phần mua domain nha, xong gửi thông tin cho M.Nhật để cấu hình tunnel."
+    },
+    {
+      "segment_id": "seg_0009",
+      "speaker_id": "spk_02",
+      "start_ms": 117518,
+      "end_ms": 127123,
+      "text": "Được, mình mua domain trước thứ Tư tuần này rồi gửi cho M.Nhật."
+    },
+    {
+      "segment_id": "seg_0010",
+      "speaker_id": "spk_03",
+      "start_ms": 127523,
+      "end_ms": 138195,
+      "text": "Có domain rồi thì mình tạo named tunnel, chắc mất khoảng một buổi tối."
+    },
+    {
+      "segment_id": "seg_0011",
+      "speaker_id": "spk_01",
+      "start_ms": 138595,
+      "end_ms": 152164,
+      "text": "M.Nhật cấu hình xong tunnel và gửi link cố định cho cả nhóm trước tối thứ Sáu được không?"
+    },
+    {
+      "segment_id": "seg_0012",
+      "speaker_id": "spk_03",
+      "start_ms": 152564,
+      "end_ms": 159577,
+      "text": "Được, tối thứ Sáu mình gửi link cho mọi người."
+    },
+    {
+      "segment_id": "seg_0013",
+      "speaker_id": "spk_06",
+      "start_ms": 159977,
+      "end_ms": 167905,
+      "text": "Còn máy host thì để máy ai? Máy phải bật cả ngày đó."
+    },
+    {
+      "segment_id": "seg_0014",
+      "speaker_id": "spk_01",
+      "start_ms": 168305,
+      "end_ms": 178825,
+      "text": "Máy mình có thể để ở nhà bật suốt, mình cắm sạc với tắt chế độ sleep."
+    },
+    {
+      "segment_id": "seg_0015",
+      "speaker_id": "spk_06",
+      "start_ms": 179225,
+      "end_ms": 190659,
+      "text": "Vậy máy Truyền làm host. Nhớ cài cloudflared với chạy backup hằng ngày nha."
+    },
+    {
+      "segment_id": "seg_0016",
+      "speaker_id": "spk_01",
+      "start_ms": 191059,
+      "end_ms": 200664,
+      "text": "Ok, phần cài máy host để mình tự làm, xong trong cuối tuần này."
+    },
+    {
+      "segment_id": "seg_0017",
+      "speaker_id": "spk_05",
+      "start_ms": 201064,
+      "end_ms": 213566,
+      "text": "Mình hỏi chút, link chung có giới hạn upload không? File ghi âm của mình hơi nặng."
+    },
+    {
+      "segment_id": "seg_0018",
+      "speaker_id": "spk_03",
+      "start_ms": 213966,
+      "end_ms": 228907,
+      "text": "Qua Cloudflare thì tối đa chín mươi lăm mega. File lớn hơn thì đổi sang m4a trước là nhẹ đi nhiều."
+    },
+    {
+      "segment_id": "seg_0019",
+      "speaker_id": "spk_05",
+      "start_ms": 229307,
+      "end_ms": 238455,
+      "text": "À ok, mấy file kịch bản của mình toàn wav nên chắc phải đổi."
+    },
+    {
+      "segment_id": "seg_0020",
+      "speaker_id": "spk_01",
+      "start_ms": 238855,
+      "end_ms": 250747,
+      "text": "Vy đổi hết file test sang m4a giúp nhóm luôn nha, để demo không bị kẹt upload."
+    },
+    {
+      "segment_id": "seg_0021",
+      "speaker_id": "spk_05",
+      "start_ms": 251147,
+      "end_ms": 255263,
+      "text": "Ừ, mình làm trong ngày mai."
+    },
+    {
+      "segment_id": "seg_0022",
+      "speaker_id": "spk_01",
+      "start_ms": 255663,
+      "end_ms": 264353,
+      "text": "Tiếp theo là phần AI. N.Nhật, bên speech có gì mới không?"
+    },
+    {
+      "segment_id": "seg_0023",
+      "speaker_id": "spk_06",
+      "start_ms": 264753,
+      "end_ms": 277864,
+      "text": "Mình chạy lại benchmark với bảy giọng của nhóm, nhận đúng người nói được bảy trên bảy."
+    },
+    {
+      "segment_id": "seg_0024",
+      "speaker_id": "spk_06",
+      "start_ms": 278264,
+      "end_ms": 289546,
+      "text": "Nhưng khi hai người nói chồng lên nhau thì vẫn còn tách sai vài đoạn ngắn."
+    },
+    {
+      "segment_id": "seg_0025",
+      "speaker_id": "spk_02",
+      "start_ms": 289946,
+      "end_ms": 295282,
+      "text": "Cái đó có ảnh hưởng tới task không?"
+    },
+    {
+      "segment_id": "seg_0026",
+      "speaker_id": "spk_06",
+      "start_ms": 295682,
+      "end_ms": 308946,
+      "text": "Ít thôi, vì task thường nằm ở câu dài. Nhưng mình muốn thử thêm một tham số ngưỡng nữa."
+    },
+    {
+      "segment_id": "seg_0027",
+      "speaker_id": "spk_01",
+      "start_ms": 309346,
+      "end_ms": 320780,
+      "text": "Ok, N.Nhật thử ngưỡng mới rồi báo kết quả benchmark trong buổi họp tới nha."
+    },
+    {
+      "segment_id": "seg_0028",
+      "speaker_id": "spk_06",
+      "start_ms": 321180,
+      "end_ms": 325906,
+      "text": "Được, họp tới mình báo số liệu."
+    },
+    {
+      "segment_id": "seg_0029",
+      "speaker_id": "spk_01",
+      "start_ms": 326306,
+      "end_ms": 342619,
+      "text": "Về phần mình bên LLM, prompt hiện tại rút task khá ổn, nhưng hạn chót kiểu \"cuối tuần\" vẫn hay bị đoán sai."
+    },
+    {
+      "segment_id": "seg_0030",
+      "speaker_id": "spk_01",
+      "start_ms": 343019,
+      "end_ms": 356893,
+      "text": "Mình sẽ sửa prompt để chữ \"cuối tuần\" giữ nguyên trong deadline_text, không tự đổi ra ngày."
+    },
+    {
+      "segment_id": "seg_0031",
+      "speaker_id": "spk_02",
+      "start_ms": 357293,
+      "end_ms": 365526,
+      "text": "Đúng rồi, quy tắc là không đoán. Không rõ thì để null."
+    },
+    {
+      "segment_id": "seg_0032",
+      "speaker_id": "spk_01",
+      "start_ms": 365926,
+      "end_ms": 375683,
+      "text": "Mình sửa prompt và chạy eval trước sau, có số liệu thì gửi nhóm."
+    },
+    {
+      "segment_id": "seg_0033",
+      "speaker_id": "spk_04",
+      "start_ms": 376083,
+      "end_ms": 392396,
+      "text": "Phần frontend thì mình vừa thêm đổi ảnh đại diện với hiện chữ \"Bạn\" thay cho tên mình trong danh sách việc."
+    },
+    {
+      "segment_id": "seg_0034",
+      "speaker_id": "spk_07",
+      "start_ms": 392796,
+      "end_ms": 400571,
+      "text": "Cái chữ \"Bạn\" đó nhìn thân thiện hơn, mình thấy ổn."
+    },
+    {
+      "segment_id": "seg_0035",
+      "speaker_id": "spk_04",
+      "start_ms": 400971,
+      "end_ms": 413778,
+      "text": "Nhưng giao diện trên điện thoại còn vài chỗ bị tràn chữ, nhất là trang quản lý việc."
+    },
+    {
+      "segment_id": "seg_0036",
+      "speaker_id": "spk_07",
+      "start_ms": 414178,
+      "end_ms": 424088,
+      "text": "Mình có thể chỉnh lại thiết kế cho màn hình nhỏ, gom mấy cột lại."
+    },
+    {
+      "segment_id": "seg_0037",
+      "speaker_id": "spk_01",
+      "start_ms": 424488,
+      "end_ms": 437142,
+      "text": "Vậy Diệu làm bản thiết kế mobile cho trang quản lý việc, gửi Hân trước thứ Năm nha."
+    },
+    {
+      "segment_id": "seg_0038",
+      "speaker_id": "spk_07",
+      "start_ms": 437542,
+      "end_ms": 442421,
+      "text": "Ok, thứ Năm mình gửi file Figma."
+    },
+    {
+      "segment_id": "seg_0039",
+      "speaker_id": "spk_04",
+      "start_ms": 442821,
+      "end_ms": 451511,
+      "text": "Có thiết kế rồi thì mình code lại phần đó, chắc hai ngày."
+    },
+    {
+      "segment_id": "seg_0040",
+      "speaker_id": "spk_01",
+      "start_ms": 451911,
+      "end_ms": 463345,
+      "text": "Hân làm xong phần mobile trước ngày 14 tháng 12 nha, để còn thời gian test."
+    },
+    {
+      "segment_id": "seg_0041",
+      "speaker_id": "spk_04",
+      "start_ms": 463745,
+      "end_ms": 468319,
+      "text": "Được, trước ngày 14 mình xong."
+    },
+    {
+      "segment_id": "seg_0042",
+      "speaker_id": "spk_02",
+      "start_ms": 468719,
+      "end_ms": 476037,
+      "text": "Còn kịch bản demo thì sao? Ai đứng thuyết trình?"
+    },
+    {
+      "segment_id": "seg_0043",
+      "speaker_id": "spk_01",
+      "start_ms": 476437,
+      "end_ms": 490006,
+      "text": "Mình đề xuất Long mở đầu giới thiệu vấn đề, sau đó M.Nhật demo phần upload và duyệt task."
+    },
+    {
+      "segment_id": "seg_0044",
+      "speaker_id": "spk_03",
+      "start_ms": 490406,
+      "end_ms": 503822,
+      "text": "Ok, mình demo được. Nhưng mình cần một cuộc họp mẫu có sẵn để lỡ mạng chậm thì vẫn chạy."
+    },
+    {
+      "segment_id": "seg_0045",
+      "speaker_id": "spk_02",
+      "start_ms": 504222,
+      "end_ms": 513370,
+      "text": "Có cuộc họp demo xử lý sẵn rồi mà, cái họp nhóm 29 tháng 10."
+    },
+    {
+      "segment_id": "seg_0046",
+      "speaker_id": "spk_03",
+      "start_ms": 513770,
+      "end_ms": 527339,
+      "text": "Cái đó ngắn quá, chỉ ba phút. Mình muốn một cuộc dài khoảng mười lăm phút cho giống thật."
+    },
+    {
+      "segment_id": "seg_0047",
+      "speaker_id": "spk_01",
+      "start_ms": 527739,
+      "end_ms": 540850,
+      "text": "Vậy dùng luôn cuộc họp hôm nay làm mẫu. Vy soạn lại transcript chuẩn của buổi này nha."
+    },
+    {
+      "segment_id": "seg_0048",
+      "speaker_id": "spk_05",
+      "start_ms": 541250,
+      "end_ms": 552075,
+      "text": "Hmm, transcript chuẩn mất công lắm, mình làm trong tuần sau được không?"
+    },
+    {
+      "segment_id": "seg_0049",
+      "speaker_id": "spk_01",
+      "start_ms": 552475,
+      "end_ms": 563604,
+      "text": "Được, nhưng không giao Vy phần slide nữa, để Vy tập trung vào transcript."
+    },
+    {
+      "segment_id": "seg_0050",
+      "speaker_id": "spk_05",
+      "start_ms": 564004,
+      "end_ms": 573456,
+      "text": "Ok, cảm ơn. Vậy mình soạn transcript chuẩn xong trước ngày 12."
+    },
+    {
+      "segment_id": "seg_0051",
+      "speaker_id": "spk_01",
+      "start_ms": 573856,
+      "end_ms": 577363,
+      "text": "Phần slide thì ai nhận?"
+    },
+    {
+      "segment_id": "seg_0052",
+      "speaker_id": "spk_07",
+      "start_ms": 577763,
+      "end_ms": 588283,
+      "text": "Mình làm slide được, vì mình làm thiết kế nên dễ đồng bộ màu với app."
+    },
+    {
+      "segment_id": "seg_0053",
+      "speaker_id": "spk_02",
+      "start_ms": 588683,
+      "end_ms": 598135,
+      "text": "Diệu làm slide thì mình gửi nội dung phần giới thiệu cho Diệu."
+    },
+    {
+      "segment_id": "seg_0054",
+      "speaker_id": "spk_01",
+      "start_ms": 598535,
+      "end_ms": 610732,
+      "text": "Ok, Diệu làm slide, Long gửi nội dung giới thiệu. Hạn slide bản nháp là ngày 15."
+    },
+    {
+      "segment_id": "seg_0055",
+      "speaker_id": "spk_07",
+      "start_ms": 611132,
+      "end_ms": 619975,
+      "text": "Ngày 15 có bản nháp, mình gửi lên nhóm để mọi người góp ý."
+    },
+    {
+      "segment_id": "seg_0056",
+      "speaker_id": "spk_02",
+      "start_ms": 620375,
+      "end_ms": 628303,
+      "text": "Mình gửi nội dung giới thiệu cho Diệu trước ngày 13."
+    },
+    {
+      "segment_id": "seg_0057",
+      "speaker_id": "spk_06",
+      "start_ms": 628703,
+      "end_ms": 641205,
+      "text": "Còn phần trả lời câu hỏi của thầy thì sao? Thầy hay hỏi về bảo mật dữ liệu ghi âm."
+    },
+    {
+      "segment_id": "seg_0058",
+      "speaker_id": "spk_03",
+      "start_ms": 641605,
+      "end_ms": 652887,
+      "text": "Phần đó mình nắm, dữ liệu chỉ nằm trên máy host, có quota và khóa đăng ký."
+    },
+    {
+      "segment_id": "seg_0059",
+      "speaker_id": "spk_01",
+      "start_ms": 653287,
+      "end_ms": 665026,
+      "text": "Vậy M.Nhật chuẩn bị luôn một trang tóm tắt về bảo mật để trả lời câu hỏi nha."
+    },
+    {
+      "segment_id": "seg_0060",
+      "speaker_id": "spk_03",
+      "start_ms": 665426,
+      "end_ms": 672134,
+      "text": "Ok, mình viết một trang, chắc cuối tuần sau."
+    },
+    {
+      "segment_id": "seg_0061",
+      "speaker_id": "spk_02",
+      "start_ms": 672534,
+      "end_ms": 683968,
+      "text": "Nhớ ghi rõ là Cloudflare giải mã ở giữa, để thầy hỏi thì mình trả lời thật."
+    },
+    {
+      "segment_id": "seg_0062",
+      "speaker_id": "spk_03",
+      "start_ms": 684368,
+      "end_ms": 690771,
+      "text": "Ừ, mình ghi cả điểm đó với cách khắc phục."
+    },
+    {
+      "segment_id": "seg_0063",
+      "speaker_id": "spk_01",
+      "start_ms": 691171,
+      "end_ms": 703368,
+      "text": "Ok. Còn việc test toàn bộ app trên nhiều máy, mình nghĩ cần một người điều phối."
+    },
+    {
+      "segment_id": "seg_0064",
+      "speaker_id": "spk_05",
+      "start_ms": 703768,
+      "end_ms": 715660,
+      "text": "Mình làm QA nên để mình điều phối, nhưng cần mọi người mỗi người test một máy."
+    },
+    {
+      "segment_id": "seg_0065",
+      "speaker_id": "spk_01",
+      "start_ms": 716060,
+      "end_ms": 730848,
+      "text": "Được, Vy gửi checklist test cho cả nhóm, mỗi người test trên máy của mình rồi báo lỗi lên GitHub."
+    },
+    {
+      "segment_id": "seg_0066",
+      "speaker_id": "spk_04",
+      "start_ms": 731248,
+      "end_ms": 741463,
+      "text": "Báo lỗi thì ghi rõ trình duyệt với ảnh chụp màn hình nha mọi người."
+    },
+    {
+      "segment_id": "seg_0067",
+      "speaker_id": "spk_01",
+      "start_ms": 741863,
+      "end_ms": 752383,
+      "text": "Mọi người test xong và báo lỗi trước ngày 16 nhé, để còn ba ngày sửa."
+    },
+    {
+      "segment_id": "seg_0068",
+      "speaker_id": "spk_06",
+      "start_ms": 752783,
+      "end_ms": 753240,
+      "text": "Ok."
+    },
+    {
+      "segment_id": "seg_0069",
+      "speaker_id": "spk_07",
+      "start_ms": 753640,
+      "end_ms": 754097,
+      "text": "Ok."
+    },
+    {
+      "segment_id": "seg_0070",
+      "speaker_id": "spk_02",
+      "start_ms": 754497,
+      "end_ms": 766999,
+      "text": "À còn chuyện API key Gemini, bản miễn phí có thể dùng dữ liệu cuộc họp đúng không?"
+    },
+    {
+      "segment_id": "seg_0071",
+      "speaker_id": "spk_01",
+      "start_ms": 767399,
+      "end_ms": 784627,
+      "text": "Đúng, nên trên server chung phải dùng bản trả phí. Chuyện này để mình hỏi lại thầy xem nhóm có được hỗ trợ không."
+    },
+    {
+      "segment_id": "seg_0072",
+      "speaker_id": "spk_02",
+      "start_ms": 785027,
+      "end_ms": 792955,
+      "text": "Chưa ai chốt ai trả tiền thì cứ để đó, họp sau tính."
+    },
+    {
+      "segment_id": "seg_0073",
+      "speaker_id": "spk_01",
+      "start_ms": 793355,
+      "end_ms": 802045,
+      "text": "Ừ, chuyện tiền API để họp sau chốt, hôm nay chưa giao ai."
+    },
+    {
+      "segment_id": "seg_0074",
+      "speaker_id": "spk_03",
+      "start_ms": 802445,
+      "end_ms": 815709,
+      "text": "Mình bổ sung: nếu server chung chưa xong kịp thì vẫn demo bằng localhost trên máy mình."
+    },
+    {
+      "segment_id": "seg_0075",
+      "speaker_id": "spk_01",
+      "start_ms": 816109,
+      "end_ms": 831202,
+      "text": "Đúng, phương án dự phòng là chạy local trên máy M.Nhật. M.Nhật chuẩn bị sẵn máy demo trước ngày 18."
+    },
+    {
+      "segment_id": "seg_0076",
+      "speaker_id": "spk_03",
+      "start_ms": 831602,
+      "end_ms": 838615,
+      "text": "Được, ngày 18 mình kiểm tra máy demo lần cuối."
+    },
+    {
+      "segment_id": "seg_0077",
+      "speaker_id": "spk_01",
+      "start_ms": 839015,
+      "end_ms": 844199,
+      "text": "Ok, mình tóm tắt lại các việc nhé."
+    },
+    {
+      "segment_id": "seg_0078",
+      "speaker_id": "spk_01",
+      "start_ms": 844599,
+      "end_ms": 860150,
+      "text": "Long mua domain, M.Nhật cấu hình tunnel, mình cài máy host. Vy đổi file test và soạn transcript chuẩn."
+    },
+    {
+      "segment_id": "seg_0079",
+      "speaker_id": "spk_01",
+      "start_ms": 860550,
+      "end_ms": 875186,
+      "text": "N.Nhật thử ngưỡng mới, mình sửa prompt. Diệu làm thiết kế mobile và slide, Hân code phần mobile."
+    },
+    {
+      "segment_id": "seg_0080",
+      "speaker_id": "spk_01",
+      "start_ms": 875586,
+      "end_ms": 888697,
+      "text": "M.Nhật viết trang bảo mật và chuẩn bị máy demo. Cả nhóm test và báo lỗi trước ngày 16."
+    },
+    {
+      "segment_id": "seg_0081",
+      "speaker_id": "spk_02",
+      "start_ms": 889097,
+      "end_ms": 895500,
+      "text": "Rõ rồi. Có gì cập nhật trên nhóm chat nha."
+    },
+    {
+      "segment_id": "seg_0082",
+      "speaker_id": "spk_01",
+      "start_ms": 895900,
+      "end_ms": 901998,
+      "text": "Ok, cảm ơn mọi người, kết thúc buổi họp."
+    }
+  ]
+}

@@ -17,6 +17,14 @@ export function useUser(): User {
   return u;
 }
 
+/** In task views your own name shows as "Bạn" / "You" (inline: "bạn" / "you") instead of your display name. Display
+ *  only: data, transcript text and evidence quotes keep the real names. Safe outside RequireAuth (then names stay). */
+export function useSelfName() {
+  const me = useContext(Ctx);
+  return <N extends string | null | undefined>(userId: number | null | undefined, name: N, inline = false): N | string =>
+    me && userId != null && userId === me.user_id ? (inline ? t.common.youInline : t.common.you) : name;
+}
+
 /** Route guard: GET /me returns 401 -> /login (and come back afterwards). */
 export function RequireAuth({ children }: { children?: ReactNode }) {
   const me = useMe();

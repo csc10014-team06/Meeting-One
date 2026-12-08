@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Back up the MeetingOne data (database via SQLite's online backup + var/meetings + var/voice) into a dated folder,
-# keeping the newest BACKUP_KEEP copies (D16). Safe while the server runs. Extra arguments go to backend.backup:
+# keeping the newest BACKUP_KEEP copies (D18). Safe while the server runs. Extra arguments go to backend.backup:
 #   bash meetingone/scripts/backup.sh            make a copy
 #   bash meetingone/scripts/backup.sh --list     list copies
 #   bash meetingone/scripts/backup.sh --restore <copy> --to <data dir> [--force]   (stop the server first)

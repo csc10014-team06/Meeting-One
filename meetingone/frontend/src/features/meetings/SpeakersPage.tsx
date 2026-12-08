@@ -8,6 +8,7 @@ import { usePlayer } from "@/player/PlayerProvider";
 import { Banner, Button, Card, ErrorBox, Input, PlayIcon, PauseIcon, Pill, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead } from "./common";
+import { parsePerson, personValue } from "@/features/review/TaskDialogs";
 
 const OTHER = "__other__";
 // one colour per voice, as in the v2 "Who spoke when" chart
@@ -37,18 +38,19 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
   const name = useNameSpeaker(m.meeting_id);
   const toast = useToast();
   const { playSegment, toggle, state } = usePlayer();
-  const [otherOpen, setOtherOpen] = useState(!sp.user_id && !!sp.display_name);
-  const [other, setOther] = useState(sp.user_id ? "" : sp.display_name ?? "");
+  const picked = personValue(sp); // a participant or a guest (D16)
+  const [otherOpen, setOtherOpen] = useState(!picked && !!sp.display_name);
+  const [other, setOther] = useState(picked ? "" : sp.display_name ?? "");
   const seg = sp.sample_segment;
   const playing = state.playing && state.clip?.segmentId === seg?.segment_id;
-  const value = sp.user_id ? String(sp.user_id) : otherOpen ? OTHER : "";
+  const value = picked || (otherOpen ? OTHER : "");
   const editable = m.my_role === "host";
   const voice = t.speakers.voice(index + 1);
 
   const choose = (v: string) => {
     if (v === OTHER) return setOtherOpen(true);
     setOtherOpen(false);
-    name.mutate({ speakerId: sp.speaker_id, body: v ? { user_id: Number(v) } : { display_name: null } },
+    name.mutate({ speakerId: sp.speaker_id, body: parsePerson(v) ?? { display_name: null } },
                 { onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError) });
   };
 
@@ -83,7 +85,8 @@ function SpeakerCard({ m, sp, index }: { m: Meeting; sp: Speaker; index: number 
         <Select className={value ? "" : "unset"} value={value} disabled={!editable || name.isPending}
                 aria-label={t.speakers.nameOf(voice)} onChange={choose} emptyLabel={t.speakers.pick}
                 options={[
-                  ...m.participants.map((p) => ({ value: String(p.user_id), label: `${p.display_name} · ${p.full_name}`, text: p.display_name })),
+                  ...m.participants.map((p) => ({ value: `u:${p.user_id}`, label: `${p.display_name} · ${p.full_name}`, text: p.display_name })),
+                  ...m.guests.map((g) => ({ value: `g:${g.guest_id}`, label: `${g.display_name} · ${t.guests.tag}`, text: g.display_name })),
                   { value: OTHER, label: t.speakers.other },
                 ]} />
         {otherOpen && editable && (

@@ -87,7 +87,7 @@ Mark each line: ✅ ok · ❌ bug (write the issue) · — not run.
 | 49 | Project: create, add a member, start a meeting from the project page | members filled in, progress counts the project's tasks | pytest |
 | 46 | Language switch (Profile, sign-in page) | VI ↔ EN, every screen translated, choice kept after reload (D14) | |
 
-## Shared link (D16, proposed)
+## Shared link (D18, proposed)
 Run through the shared HTTPS link from **3 laptops and 1 phone**, Chrome and Edge, with the host's `.env` set as in
 `.env.example` ("Shared server"). Write each failure as a GitHub issue with device + browser.
 

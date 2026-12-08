@@ -58,5 +58,5 @@ pretrained_models/
 ai/llm/out*/
 ai/out*/
 *.egg-info/
-# dated copies from scripts/backup (D16)
+# dated copies from scripts/backup (D18)
 backups/

@@ -68,7 +68,7 @@ class Settings:
     min_voice_ms: int = 20_000
     login_max_failures: int = 5     # per (email, client IP): a stranger cannot lock someone else's account
     login_window_s: int = 600
-    # Shared server (D16): anyone may sign up, so these protect the host. 0 / False = off (localhost default).
+    # Shared server (D18): anyone may sign up, so these protect the host. 0 / False = off (localhost default).
     cookie_secure: bool = False     # true behind the HTTPS tunnel
     signup_open: bool = True        # emergency switch: false -> sign-up answers 403 signup_closed
     private_directory: bool = False  # GET /users shows only people you share a project/meeting with (+ exact e-mail)

@@ -66,7 +66,7 @@ export function useNameSpeaker(id: string) {
   const qc = useQueryClient();
   const inv = useInvalidateMeeting(id);
   return useMutation({
-    mutationFn: ({ speakerId, body }: { speakerId: string; body: { user_id: number } | { display_name: string | null } }) =>
+    mutationFn: ({ speakerId, body }: { speakerId: string; body: { user_id: number } | { guest_id: number } | { display_name: string | null } }) =>
       api<Speaker>(`/meetings/${id}/speakers/${speakerId}`, { method: "PUT", json: body }),
     onSuccess: (sp) => {
       qc.setQueryData<Speaker[]>(keys.speakers(id), (old) => old?.map((x) => (x.speaker_id === sp.speaker_id ? sp : x)));
@@ -125,6 +125,39 @@ export function useUpdateSegment(id: string) {
   });
 }
 
+/** Host adds a guest (a name only: no account, no access, D16) before confirm. 422 when the name clashes. */
+export function useAddGuest(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (display_name: string) => api<Meeting>(`/meetings/${id}/guests`, { json: { display_name } }),
+    onSuccess: (m) => {
+      qc.setQueryData(keys.meeting(id), m);
+      qc.invalidateQueries({ queryKey: keys.meetings });
+    },
+  });
+}
+
+/** 409 + details.task_ids / speaker_ids while a task or a speaker still points to the guest. */
+export function useRemoveGuest(id: string) {
+  const inv = useInvalidateMeeting(id);
+  return useMutation({
+    mutationFn: (guestId: number) => api<void>(`/meetings/${id}/guests/${guestId}`, { method: "DELETE" }),
+    onSuccess: inv,
+  });
+}
+
+/** Host attaches the meeting to a project they are a member of, or detaches it with null (also after confirm). */
+export function useSetMeetingProject(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (projectId: number | null) => api<Meeting>(`/meetings/${id}/project`, { method: "PUT", json: { project_id: projectId } }),
+    onSuccess: (m) => {
+      qc.setQueryData(keys.meeting(id), m);
+      for (const k of [keys.meetings, ["projects"], ["project"], ["my-tasks"]]) qc.invalidateQueries({ queryKey: k });
+    },
+  });
+}
+
 export function uploadMeeting(form: FormData, onProgress: (f: number) => void) {
   return uploadWithProgress<Meeting>("/meetings", form, onProgress);
 }
@@ -179,7 +212,7 @@ export function useHealth() {
   });
 }
 
-/** Shared-server switches (D16). Unknown while /health loads: sign-up shown, directory treated as open. */
+/** Shared-server switches (D18). Unknown while /health loads: sign-up shown, directory treated as open. */
 export function useServerFlags() {
   const h = useHealth().data;
   return { signupOpen: h?.signup_open !== false, privateDirectory: h?.private_directory === true };

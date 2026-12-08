@@ -1,4 +1,4 @@
-# MeetingOne – Báo cáo: server chung qua link HTTPS (D16)
+# MeetingOne – Báo cáo: server chung qua link HTTPS (D18)
 
 Ngày 03/12/2026 · nhánh `truyen/shared-hosting` (cắt từ `main` `00720bc`)
 
@@ -18,7 +18,7 @@ và các bước làm tay ở mục 3.
 ### Commit trên nhánh
 | Commit | Nội dung |
 |---|---|
-| `a570211` | D16 (**proposed**, chờ Long duyệt) trong `meetingone/docs/decisions.md`; `meetingone/CLAUDE.md` bỏ câu "mọi thứ chạy trên localhost" |
+| `a570211` | D18 (**proposed**, chờ Long duyệt) trong `meetingone/docs/decisions.md`; `meetingone/CLAUDE.md` bỏ câu "mọi thứ chạy trên localhost" |
 | `b18d271` | Backend + frontend: các lớp bảo vệ khi mở đăng ký cho mọi người, contract API |
 | `d9787d5` | Script `share` (mở link) và `backup` (sao lưu / khôi phục) cho máy host |
 | `b2f9997` | README mục "Server chung", demo runbook chạy trên link chung, checklist test mục 50–62 |
@@ -81,7 +81,7 @@ Một agent review riêng tìm ra 4 lỗi, đã sửa cả 4 kèm test:
 ## 3. Còn thiếu để deploy
 | # | Việc | Ai làm |
 |---|---|---|
-| 1 | **Long duyệt D16** (và PR của nhánh này; M.Nhật review backend + contract) | Long, M.Nhật |
+| 1 | **Long duyệt D18** (và PR của nhánh này; M.Nhật review backend + contract) | Long, M.Nhật |
 | 2 | **Chọn máy host:** bật cả ngày, cắm sạc, tắt sleep, mạng ổn định | Nhóm |
 | 3 | Trên máy host: clone repo, checkout nhánh này (hoặc `main` sau khi merge), chạy `meetingone\scripts\setup.ps1` | Chủ máy host |
 | 4 | **Tạo tài khoản Tailscale** cho nhóm, `winget install tailscale.tailscale`, đăng nhập; trong admin console bật **MagicDNS** và **HTTPS Certificates**; trong app Windows bật **Run unattended** | Chủ máy host |

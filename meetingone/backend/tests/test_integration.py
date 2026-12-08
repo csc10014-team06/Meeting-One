@@ -2,7 +2,7 @@
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
-from backend.seed import DEMO_ID, DEMO_PASSWORD, seed
+from backend.seed import DEMO_ID, DEMO_PASSWORD, TEST_ID, TEST_PROJECT, seed, seed_test_meeting
 from backend.services.pipeline_adapter import FakeAdapter
 
 
@@ -38,3 +38,19 @@ def test_seed_creates_a_labelled_demo_meeting(settings):
         assert mt["project"]["name"] == first["project"]
         p = c.get("/api/v1/projects").json()["items"][0]
         assert p["my_role"] == "owner" and len(p["members"]) == 7
+
+
+def test_seed_test_meeting_hosted_by_truyen(settings):
+    seed(settings)
+    first = seed_test_meeting(settings)
+    assert first == {"project": TEST_PROJECT, "meeting": TEST_ID}
+    assert seed_test_meeting(settings) == {"project": None, "meeting": None}  # idempotent
+    with TestClient(create_app(settings, FakeAdapter(delay=0)), base_url="http://127.0.0.1:8000") as c:
+        assert c.post("/api/v1/auth/login", json={"email": "truyen@meetingone.test", "password": DEMO_PASSWORD}).status_code == 200
+        mt = c.get(f"/api/v1/meetings/{TEST_ID}").json()
+        assert mt["my_role"] == "host" and mt["review_state"] == "in_review" and len(mt["participants"]) == 7
+        assert 14 * 60_000 < mt["audio"]["duration_ms"] < 16 * 60_000 and mt["project"]["name"] == TEST_PROJECT
+        tasks = c.get(f"/api/v1/meetings/{TEST_ID}/tasks").json()["tasks"]
+        named = [t for t in tasks if t["assignee"]["display_name"]]
+        assert len(tasks) == 15 and named and all(t["assignee"]["user_id"] for t in named)
+

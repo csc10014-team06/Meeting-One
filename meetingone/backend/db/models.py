@@ -23,6 +23,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String)
     full_name: Mapped[str] = mapped_column(String)
     display_name: Mapped[str] = mapped_column(String)
+    avatar_file: Mapped[str | None] = mapped_column(String)  # file name in <DATA_DIR>/avatars, None = initials
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
@@ -104,6 +105,8 @@ class Meeting(Base):
                                                      passive_deletes=True)
     tasks: Mapped[list["Task"]] = relationship(cascade="all, delete-orphan", order_by="Task.task_id",
                                                passive_deletes=True)
+    guests: Mapped[list["Guest"]] = relationship(cascade="all, delete-orphan", order_by="Guest.guest_id",
+                                                 lazy="selectin", passive_deletes=True)
 
 
 class Participant(Base):
@@ -115,6 +118,16 @@ class Participant(Base):
     user: Mapped[User] = relationship(lazy="joined")
 
 
+class Guest(Base):
+    """Someone without an account who took part (D16): a name only, never access or notifications."""
+    __tablename__ = "meeting_guests"
+    guest_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"))
+    display_name: Mapped[str] = mapped_column(String)
+    added_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+
 class Speaker(Base):
     __tablename__ = "speakers"
     meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
@@ -122,6 +135,7 @@ class Speaker(Base):
     display_name: Mapped[str | None] = mapped_column(String)
     named_by: Mapped[str | None] = mapped_column(String)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    guest_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_guests.guest_id", ondelete="SET NULL"))
     match_score: Mapped[float | None] = mapped_column()
     updated_at: Mapped[str] = mapped_column(String, default=now_iso)
 
@@ -141,14 +155,9 @@ class Segment(Base):
 
 class Task(Base):
     __tablename__ = "tasks"
-    __table_args__ = (ForeignKeyConstraint(["meeting_id", "assignee_speaker_id"],
-                                           ["speakers.meeting_id", "speakers.speaker_id"]),)
     meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
     task_id: Mapped[str] = mapped_column(String, primary_key=True)
     title: Mapped[str] = mapped_column(Text)
-    assignee_speaker_id: Mapped[str | None] = mapped_column(String)
-    assignee_display_name: Mapped[str | None] = mapped_column(String)
-    assignee_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
     deadline: Mapped[str | None] = mapped_column(String)
     deadline_text: Mapped[str | None] = mapped_column(Text)
     confidence: Mapped[float | None] = mapped_column()
@@ -157,15 +166,52 @@ class Task(Base):
     reviewed_by: Mapped[str | None] = mapped_column(String)
     reviewed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
     reviewed_at: Mapped[str | None] = mapped_column(String)
-    work_status: Mapped[str | None] = mapped_column(String)
-    work_updated_at: Mapped[str | None] = mapped_column(String)
-    progress_note: Mapped[str | None] = mapped_column(Text)
-    progress_note_at: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
     evidence: Mapped[list["Evidence"]] = relationship(cascade="all, delete-orphan", order_by="Evidence.position",
                                                       lazy="selectin", passive_deletes=True)
+    assignees: Mapped[list["TaskAssignee"]] = relationship(cascade="all, delete-orphan",
+                                                           order_by="TaskAssignee.position", lazy="selectin",
+                                                           passive_deletes=True)
+
+    @property
+    def work_status(self) -> str | None:
+        """Task-level status (D17), computed from the assignee rows: null before confirm (or when not approved);
+        done only when every assignee (accounts and guests) is done; in_progress once anyone started; else todo."""
+        if self.review_status != "approved":
+            return None
+        states = [a.work_status for a in self.assignees]
+        if not any(states):
+            return None
+        if all(x == "done" for x in states):
+            return "done"
+        return "in_progress" if any(x in ("in_progress", "done") for x in states) else "todo"
+
+
+class TaskAssignee(Base):
+    """One person on a task (D17): an account or a guest of the meeting, with their own work status and note.
+    Neither user_id nor guest_id = an AI name nobody resolved yet (blocks confirm). No assignee = no rows (P02)."""
+    __tablename__ = "task_assignees"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
+                                           ondelete="CASCADE"),
+                      ForeignKeyConstraint(["meeting_id", "speaker_id"], ["speakers.meeting_id", "speakers.speaker_id"]))
+    meeting_id: Mapped[str] = mapped_column(String, primary_key=True)
+    task_id: Mapped[str] = mapped_column(String, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    guest_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_guests.guest_id", ondelete="SET NULL"))
+    speaker_id: Mapped[str | None] = mapped_column(String)
+    display_name: Mapped[str | None] = mapped_column(String)
+    work_status: Mapped[str | None] = mapped_column(String)
+    work_updated_at: Mapped[str | None] = mapped_column(String)
+    progress_note: Mapped[str | None] = mapped_column(Text)
+    progress_note_at: Mapped[str | None] = mapped_column(String)
+    user: Mapped[User | None] = relationship(lazy="selectin", viewonly=True)
+
+    @property
+    def resolved(self) -> bool:
+        return self.user_id is not None or self.guest_id is not None
 
 
 class Evidence(Base):
