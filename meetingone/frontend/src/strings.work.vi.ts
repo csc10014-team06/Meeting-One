@@ -2,6 +2,15 @@
 // Spread into strings.vi.ts; strings.work.en.ts has the same shape.
 type P = Record<string, unknown>;
 const s = (v: unknown) => String(v ?? "");
+// flag reasons (task manager labels, also used in the bell: flag_sent carries params.reason)
+const REASONS: Record<string, string> = {
+  not_my_task: "Không phải việc của tôi",
+  wrong_description: "Mô tả sai",
+  wrong_deadline: "Sai hạn chót",
+  not_a_task: "Không phải việc thật",
+  blocked: "Bị chặn · tôi cần giúp",
+  other: "Khác",
+};
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const workVi = {
@@ -124,14 +133,7 @@ export const workVi = {
     flagSub: (h: string) => `Chủ trì (${h}) sẽ thấy cờ và sửa việc.`,
     whatWrong: "Có gì sai?",
     errReason: "Chọn điều bị sai trước.",
-    reasons: {
-      not_my_task: "Không phải việc của tôi",
-      wrong_description: "Mô tả sai",
-      wrong_deadline: "Sai hạn chót",
-      not_a_task: "Không phải việc thật",
-      blocked: "Bị chặn · tôi cần giúp",
-      other: "Khác",
-    } as Record<string, string>,
+    reasons: REASONS,
     noteHost: "Ghi chú cho chủ trì",
     noteHostPh: "Ví dụ: mình không ở nhóm thư viện, Vy có quyền truy cập",
     suggest: "Đề xuất ai nên làm",
@@ -203,8 +205,8 @@ export const workVi = {
       speakers_waiting: (p: P) => `“${s(p.meeting_title)}” đã chép xong. Hãy đặt tên người nói.`,
       review_waiting: (p: P) => `Biên bản và việc của “${s(p.meeting_title)}” đã sẵn sàng để duyệt.`,
       tasks_assigned: (p: P) => `${s(p.by)} đã xác nhận “${s(p.meeting_title)}”: ${s(p.count)} việc cho bạn.`,
-      task_done: (p: P) => `${s(p.by)} đã xong “${s(p.task_title)}”.`,
-      flag_sent: (p: P) => `${s(p.by)} gắn cờ “${s(p.task_title)}”.`,
+      task_done: (p: P) => (p.done_all ? `${s(p.by)} đã xong phần cuối, “${s(p.task_title)}” đã hoàn thành.` : `${s(p.by)} đã xong phần của mình trong “${s(p.task_title)}”.`),
+      flag_sent: (p: P) => `${s(p.by)} gắn cờ “${s(p.task_title)}”` + (p.reason && REASONS[s(p.reason)] ? `: ${REASONS[s(p.reason)]}.` : "."),
       flag_resolved: (p: P) => {
         const reply = p.reply ? `: “${s(p.reply)}”` : ".";
         if (p.action === "reassigned") return `${s(p.by)} đã giao lại “${s(p.task_title)}” cho ${s(p.to)}${reply}`;

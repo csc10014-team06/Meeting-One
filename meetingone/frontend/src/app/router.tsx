@@ -15,6 +15,7 @@ import { SearchPage } from "@/features/search/SearchPage";
 import { NewMeetingPage } from "@/features/meetings/NewMeetingPage";
 import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
+import { MeetingsPage } from "@/features/meetings/MeetingsPage";
 import { SidebarProjects } from "@/features/meetings/common";
 import { PlayerBar } from "@/player/PlayerBar";
 import { AppShell } from "./AppShell";
@@ -33,6 +34,7 @@ export const router = createBrowserRouter([
     { path: "/meetings/:id/print", element: <PrintPage /> },
     { element: <AppShell sidebarExtra={<SidebarProjects />} player={<PlayerBar />} />, children: [
       { path: "/", element: <HomePage /> },
+      { path: "/meetings", element: <MeetingsPage /> },
       { path: "/meetings/new", element: <NewMeetingPage /> },
       { path: "/meetings/:id/processing", element: <ProcessingPage /> },
       { path: "/meetings/:id/speakers", element: <SpeakersPage /> },

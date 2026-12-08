@@ -66,10 +66,13 @@ function AttachRow({ m, projectId }: { m: Meeting; projectId: number }) {
   );
 }
 
-/** Meetings I host that are in no project yet (client filter of GET /meetings?limit=100). */
-function AttachMeetingDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
+/** Meetings I host that are in no project yet (client filter of GET /meetings?limit=100). Unless I own the project,
+ *  only meetings its owner took part in: the server refuses the others (403). */
+function AttachMeetingDialog({ projectId, ownerId, onClose }: { projectId: number; ownerId: number | null; onClose: () => void }) {
   const meetings = useMeetings(100);
-  const free = (meetings.data?.items ?? []).filter((m) => m.my_role === "host" && !m.project);
+  const me = useUser();
+  const free = (meetings.data?.items ?? []).filter((m) => m.my_role === "host" && !m.project
+    && (ownerId == null || ownerId === me.user_id || m.participants.some((x) => x.user_id === ownerId)));
   return (
     <Modal open wide onOpenChange={(o) => !o && onClose()} title={t.attach.addExisting} description={t.attach.addExistingSub}
            footer={<Button variant="outline" onClick={onClose}>{t.common.close}</Button>}>
@@ -325,7 +328,7 @@ export function ProjectPage() {
       {tab === "tasks" && <Tasks d={d} owner={owner} meId={me.user_id} />}
       {tab === "members" && <Members d={d} owner={owner} />}
       {settings && <ProjectForm project={p} onClose={() => setSettings(false)} />}
-      {attach && <AttachMeetingDialog projectId={p.project_id} onClose={() => setAttach(false)} />}
+      {attach && <AttachMeetingDialog projectId={p.project_id} ownerId={p.owner?.user_id ?? null} onClose={() => setAttach(false)} />}
     </>
   );
 }

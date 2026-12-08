@@ -2,13 +2,15 @@ import { t } from "@/i18n";
 import { useState } from "react";
 import { Icon } from "./Icon";
 
-export function TagsInput({ id, value, onChange, placeholder }: {
-  id?: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string;
+/** Nicknames: the server keeps at most 10, each at most 60 characters (backend/schemas/auth.py), so the input does too. */
+export function TagsInput({ id, value, onChange, placeholder, max = 10, maxLength = 60 }: {
+  id?: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string; max?: number; maxLength?: number;
 }) {
   const [draft, setDraft] = useState("");
+  const full = value.length >= max;
   const add = () => {
     const v = draft.trim();
-    if (v && !value.some((x) => x.toLowerCase() === v.toLowerCase())) onChange([...value, v]);
+    if (v && !full && !value.some((x) => x.toLowerCase() === v.toLowerCase())) onChange([...value, v]);
     setDraft("");
   };
   return (
@@ -24,7 +26,9 @@ export function TagsInput({ id, value, onChange, placeholder }: {
       <input
         id={id}
         value={draft}
-        placeholder={placeholder}
+        placeholder={full ? t.a11y.tagsFull(max) : placeholder}
+        maxLength={maxLength}
+        disabled={full && !draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={add}
         onKeyDown={(e) => {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAddGuest, useRemoveGuest, useSetMeetingProject } from "@/api/meetings";
 import type { Meeting } from "@/api/types";
 import { useProjects } from "@/api/work";
+import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Field, Icon, Input, Modal, Select, useToast } from "@/ui";
 import type { SelectOption } from "@/ui/Select";
 import { t } from "@/i18n";
@@ -50,11 +51,16 @@ function GuestsDialog({ m, onClose }: { m: Meeting; onClose: () => void }) {
 /** Host attaches the meeting to one of their active projects, or detaches it (also after confirm). */
 function ProjectDialog({ m, onClose }: { m: Meeting; onClose: () => void }) {
   const projects = useProjects(false);
+  const me = useUser();
   const set = useSetMeetingProject(m.meeting_id);
   const toast = useToast();
   const current = m.project ? String(m.project.project_id) : "";
   const [value, setValue] = useState(current);
-  const options: SelectOption[] = (projects.data?.items ?? []).map((p) => ({ value: String(p.project_id), label: p.name }));
+  // the server refuses (403) a project whose owner is someone else who did not take part in this meeting
+  const ownerIn = (ownerId: number | undefined) => ownerId == null || ownerId === me.user_id || m.participants.some((x) => x.user_id === ownerId);
+  const options: SelectOption[] = (projects.data?.items ?? []).map((p) => ownerIn(p.owner?.user_id)
+    ? { value: String(p.project_id), label: p.name }
+    : { value: String(p.project_id), label: t.attach.ownerAbsent(p.name), disabled: true });
   // the current project may be archived or one I am not a member of: show it, but it cannot be picked again
   if (m.project && projects.data && !options.some((o) => o.value === current))
     options.unshift({ value: current, label: t.attach.notListed(m.project.name), disabled: true });

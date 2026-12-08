@@ -3,13 +3,14 @@ import { PROCESSING, useMeetings } from "@/api/meetings";
 import { useFlags, useMyTasks, useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { useViewAs } from "@/app/viewAs";
-import { daysUntil, fmtDate, fmtDeadline, fmtLongDate, todayIso } from "@/lib/time";
+import { daysUntil, fmtDeadline, fmtLongDate, todayIso } from "@/lib/time";
 import { Empty, ErrorBox, Icon, Pill, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { WorkPill } from "@/features/tasks/TaskManagerPage";
 import { Pbar } from "@/features/projects/ProjectsPage";
-import { meetingLink, statusInfo } from "./common";
+import { meetingLink } from "./common";
 import { FaqSection } from "./FaqSection";
+import { MeetingRow } from "./MeetingsPage";
 
 function Stat({ label, value, link, to, icon, bg, col }: { label: string; value: number; link: string; to?: string; icon: string; bg: string; col: string }) {
   return (
@@ -104,27 +105,13 @@ export function HomePage() {
       </div>
 
       <section className="card box" aria-labelledby="hm">
-        <h2 id="hm">{t.home2.recent}</h2>
+        <div className="panel-head">
+          <h2 id="hm">{t.home2.recent}</h2>
+          {(meetings.data?.total ?? 0) > recent.length && <Link className="stat-link" to="/meetings">{t.home.viewAll} →</Link>}
+        </div>
         {meetings.isLoading ? <Spinner label={t.common.loading} /> : meetings.isError ? <ErrorBox error={meetings.error} onRetry={() => meetings.refetch()} />
           : !recent.length ? <Empty title={t.home.noMeetings}>{t.home.noMeetingsSub}</Empty>
-          : recent.map((m) => {
-            const [label, tone] = statusInfo(m);
-            return (
-              <Link key={m.meeting_id} className="list-row" to={meetingLink(m)}>
-                <span className="row-main">
-                  <span className={`day pill p-${tone}`}>{Number(m.meeting_date?.slice(8, 10)) || "–"}</span>
-                  <span>
-                    <span className="t">{m.title || m.audio?.file_name || m.meeting_id}</span>
-                    <small>
-                      {m.project?.name ? `${m.project.name} · ` : ""}{fmtDate(m.meeting_date)} · {m.my_role === "host" ? t.common.host : t.common.member}
-                      {m.is_demo ? ` · ${t.common.demoLabel}` : ""}
-                    </small>
-                  </span>
-                </span>
-                <Pill tone={tone}>{label}</Pill>
-              </Link>
-            );
-          })}
+          : recent.map((m) => <MeetingRow key={m.meeting_id} m={m} />)}
       </section>
 
       <FaqSection />

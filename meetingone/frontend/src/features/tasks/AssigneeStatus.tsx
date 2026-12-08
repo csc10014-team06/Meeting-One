@@ -32,6 +32,8 @@ export function AssigneeList({ rows, flags, showStatus = true, status }: {
               {a.guest_id ? <small className="hint"> · {t.guests.tag}</small> : null}
             </span>
             {custom !== undefined ? custom : showStatus ? <WorkPill status={personStatus(a, flags)} /> : null}
+            {/* the note dialog promises "everyone in the project sees it": show each person's own note */}
+            {a.progress_note && <small className="as-note">{t.tm.notePrefix} {a.progress_note}</small>}
           </li>
         );
       })}

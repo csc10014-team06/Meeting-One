@@ -1,6 +1,7 @@
 // Guest names (D16) and the plain-words errors of the guest / attach-to-project calls.
 import { ApiError } from "@/api/client";
 import { t } from "@/i18n";
+import { errorText } from "@/api/errorText";
 
 export const MAX_GUESTS = 20;
 export const MAX_GUEST_NAME = 60;
@@ -38,5 +39,5 @@ export function attachError(e: unknown): string | null {
   if (!e) return null;
   if (!(e instanceof ApiError)) return t.common.networkError;
   if (e.status === 403 && e.code === "forbidden" && e.details.field === "project_id") return t.attach.errOwner;
-  return e.message;
+  return errorText(e);
 }

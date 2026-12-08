@@ -10,10 +10,11 @@ import { t } from "@/i18n";
 import { AuthLayout, AuthTabs } from "./AuthLayout";
 
 const schema = z.object({
-  full_name: z.string().trim().min(1),
+  // same limits as the server (backend/schemas/auth.py, which also trims spaces)
+  full_name: z.string().trim().min(1).max(100),
   display_name: z.string().trim().min(1).max(40),
-  email: z.string().trim().email(),
-  password: z.string().min(8),
+  email: z.string().trim().email().max(200),
+  password: z.string().max(200).refine((v) => v.trim().length >= 8),
 });
 type Form = z.infer<typeof schema>;
 

@@ -35,9 +35,10 @@ describe("guest / attach errors in plain words", () => {
     expect(guestError(null)).toBeNull();
   });
 
-  it("explains the project-owner rule on 403 project_id, else shows the server message", () => {
+  it("explains the project-owner rule on 403 project_id, else the error code in the user's language", () => {
     expect(attachError(new ApiError(403, "forbidden", "x", { field: "project_id" }))).toBe(t.attach.errOwner);
-    expect(attachError(new ApiError(403, "forbidden", "only the host"))).toBe("only the host");
-    expect(attachError(new ApiError(422, "invalid_request", "the project is archived", { field: "project_id" }))).toBe("the project is archived");
+    expect(attachError(new ApiError(403, "forbidden", "only the host"))).toBe(t.apiErrors.forbidden);
+    expect(attachError(new ApiError(422, "invalid_request", "the project is archived", { field: "project_id" }))).toBe(t.apiErrors.invalid_request);
+    expect(attachError(new ApiError(418, "teapot", "server words"))).toBe("server words"); // unknown code: server text
   });
 });

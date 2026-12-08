@@ -106,7 +106,7 @@ export function ProfilePage() {
       <Card className="form-card">
         <AvatarEdit />
         <div className="grid2">
-          <Field label={t.auth.fullName} htmlFor="pfName"><Input id="pfName" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
+          <Field label={t.auth.fullName} htmlFor="pfName"><Input id="pfName" value={fullName} maxLength={100} onChange={(e) => setFullName(e.target.value)} /></Field>
           <Field label={t.auth.displayName} htmlFor="pfDisplay" hint={t.auth.displayNameHint}><Input id="pfDisplay" value={displayName} maxLength={40} onChange={(e) => setDisplayName(e.target.value)} /></Field>
         </div>
         <Field label={t.auth.nicknames} optional={t.auth.nicknamesOpt} htmlFor="pfNick" hint={t.auth.nicknamesHint}>
@@ -142,12 +142,12 @@ export function ProfilePage() {
         <h3>{t.profile.password}</h3>
         <div className="grid3">
           <Field label={t.profile.current} htmlFor="pfCur"><Input id="pfCur" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
-          <Field label={t.profile.newPass} htmlFor="pfNew" hint={t.auth.passwordHint}><Input id="pfNew" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+          <Field label={t.profile.newPass} htmlFor="pfNew" hint={t.auth.passwordHint}><Input id="pfNew" type="password" autoComplete="new-password" maxLength={200} value={next} onChange={(e) => setNext(e.target.value)} /></Field>
           <Field label={t.profile.again} htmlFor="pfAgain" error={mismatch ? t.profile.mismatch : null}><Input id="pfAgain" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
         </div>
         {err(password.error) && <p className="err-text" role="alert">{err(password.error)}</p>}
         <div className="form-foot">
-          <Button variant="outline" busy={password.isPending} disabled={!current || next.length < 8 || again !== next}
+          <Button variant="outline" busy={password.isPending} disabled={!current || next.trim().length < 8 || again !== next}
                   onClick={() => password.mutate({ current_password: current, new_password: next }, { onSuccess: () => { setCurrent(""); setNext(""); setAgain(""); toast(t.profile.passSaved); } })}>
             {t.profile.update}
           </Button>

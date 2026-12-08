@@ -17,6 +17,17 @@ export const keys = {
 
 export const audioUrl = (meetingId: string) => url(`/meetings/${encodeURIComponent(meetingId)}/audio`);
 
+/** One page of GET /meetings (offset paging) for the all-meetings page. */
+export function useMeetingsPage(offset: number, limit = 20) {
+  const view = useViewAs();
+  return useQuery({
+    queryKey: [...keys.meetings, "page", offset, limit],
+    queryFn: () => api<Page<Meeting>>("/meetings", { query: { limit, offset } }),
+    select: (d) => ({ ...d, items: d.items.map((m) => asViewed(m, view)) }),
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useMeetings(limit = 50) {
   const view = useViewAs();
   return useQuery({

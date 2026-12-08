@@ -3,6 +3,15 @@ import type { workVi } from "./strings.work.vi";
 
 type P = Record<string, unknown>;
 const s = (v: unknown) => String(v ?? "");
+// flag reasons (task manager labels, also used in the bell: flag_sent carries params.reason)
+const REASONS: Record<string, string> = {
+  not_my_task: "Not my task",
+  wrong_description: "Wrong description",
+  wrong_deadline: "Wrong deadline",
+  not_a_task: "Not a real task",
+  blocked: "Blocked · I need help",
+  other: "Other",
+};
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const workEn: typeof workVi = {
@@ -125,14 +134,7 @@ export const workEn: typeof workVi = {
     flagSub: (h: string) => `The host (${h}) will see your flag and fix the task.`,
     whatWrong: "What is wrong?",
     errReason: "Choose what is wrong first.",
-    reasons: {
-      not_my_task: "Not my task",
-      wrong_description: "Wrong description",
-      wrong_deadline: "Wrong deadline",
-      not_a_task: "Not a real task",
-      blocked: "Blocked · I need help",
-      other: "Other",
-    } as Record<string, string>,
+    reasons: REASONS,
     noteHost: "Note for the host",
     noteHostPh: "e.g. I’m not in the library group, Vy has access",
     suggest: "Suggest who should do it",
@@ -204,8 +206,8 @@ export const workEn: typeof workVi = {
       speakers_waiting: (p: P) => `“${s(p.meeting_title)}” is transcribed. Name the speakers.`,
       review_waiting: (p: P) => `Summary and tasks of “${s(p.meeting_title)}” are ready to review.`,
       tasks_assigned: (p: P) => `${s(p.by)} confirmed “${s(p.meeting_title)}”: ${s(p.count)} task${p.count === 1 ? "" : "s"} for you.`,
-      task_done: (p: P) => `${s(p.by)} finished “${s(p.task_title)}”.`,
-      flag_sent: (p: P) => `${s(p.by)} flagged “${s(p.task_title)}”.`,
+      task_done: (p: P) => (p.done_all ? `${s(p.by)} finished the last part: “${s(p.task_title)}” is done.` : `${s(p.by)} finished their part of “${s(p.task_title)}”.`),
+      flag_sent: (p: P) => `${s(p.by)} flagged “${s(p.task_title)}”` + (p.reason && REASONS[s(p.reason)] ? `: ${REASONS[s(p.reason)]}.` : "."),
       flag_resolved: (p: P) => {
         const reply = p.reply ? `: “${s(p.reply)}”` : ".";
         if (p.action === "reassigned") return `${s(p.by)} reassigned “${s(p.task_title)}” to ${s(p.to)}${reply}`;
