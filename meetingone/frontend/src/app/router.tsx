@@ -16,6 +16,7 @@ import { NewMeetingPage } from "@/features/meetings/NewMeetingPage";
 import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
 import { MeetingsPage } from "@/features/meetings/MeetingsPage";
+import { HelpPage } from "@/features/meetings/HelpPage";
 import { SidebarProjects } from "@/features/meetings/common";
 import { PlayerBar } from "@/player/PlayerBar";
 import { AppShell } from "./AppShell";
@@ -46,6 +47,7 @@ export const router = createBrowserRouter([
       { path: "/my-tasks", element: <Navigate to="/tasks" replace /> },
       { path: "/flags", element: <FlagsPage /> },
       { path: "/search", element: <SearchPage /> },
+      { path: "/help", element: <HelpPage /> },
       { path: "/profile", element: <ProfilePage /> },
       { path: "/profile/voice", element: <VoiceSamplePage /> },
     ] },

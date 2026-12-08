@@ -104,7 +104,8 @@ test("print page: draft banner, rejected left out, unknowns shown, no confidence
   const rows = within(container.querySelector(".print-tasks tbody") as HTMLElement).getAllByRole("row");
   expect(rows[1]).toHaveTextContent("Chưa xác định người phụ trách");
   expect(rows[1]).toHaveTextContent("— (“tuần sau”)");
-  expect(container.textContent).not.toMatch(/42|tự tin/);
+  // the "exported at" clock can contain 42 (minute 42), so leave that line out before looking for the 0.42 confidence
+  expect(container.textContent!.replace(/Xuất lúc[\d\- :]+/, "")).not.toMatch(/42|tự tin/);
   expect(container.querySelector(".print-doc b")).toBeNull();  // the quote's <b> stays text
   expect(container.textContent).toContain("[00:00:12 · seg_0001 · Vy]");
   expect(container.textContent).toContain("[01:02:05] Chưa xác định người nói (spk_02):");

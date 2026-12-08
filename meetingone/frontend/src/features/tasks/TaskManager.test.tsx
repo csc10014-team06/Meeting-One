@@ -54,13 +54,14 @@ test("board shows four columns and puts each task in its column", () => {
   expect(within(flagged).getByText("Việc c")).toBeInTheDocument();
   expect(within(flagged).getByRole("button", { name: t.tm.withdraw })).toBeInTheDocument();
   expect(within(flagged).getByText(new RegExp(t.tm.reasons.not_my_task))).toBeInTheDocument();
-  expect(within(screen.getByRole("region", { name: t.tm.cols.todo })).getByText(`${t.tm.notePrefix} xong giao diện`)).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: t.tm.cols.todo })).getByText("xong giao diện")).toBeInTheDocument();
   expect(within(screen.getByRole("region", { name: t.tm.cols.done })).getByText(t.tm.noTasks)).toBeInTheDocument();
 });
 
 test("flagging needs a reason, and the list view shows the same tasks", () => {
   setup([task("a", "todo")], "/tasks?view=board");
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(t.tm.flag) }));
+  fireEvent.click(screen.getByRole("button", { name: `${t.v3.more}: Việc a` }));
+  fireEvent.click(screen.getByRole("menuitem", { name: t.tm.flag }));
   fireEvent.click(screen.getByRole("button", { name: t.tm.send }));
   expect(screen.getByRole("alert")).toHaveTextContent(t.tm.errReason);
   fireEvent.click(screen.getByRole("radio", { name: t.tm.reasons.wrong_deadline }));
@@ -108,7 +109,8 @@ test("D17: another assignee's flag shows on my card, but my task stays in my own
   const col = screen.getByRole("region", { name: t.tm.cols.in_progress });
   expect(within(col).getByText("Việc a")).toBeInTheDocument();
   expect(within(col).getByText(t.tm.otherFlagged("An"))).toBeInTheDocument();
-  expect(within(col).getByRole("button", { name: new RegExp(t.tm.flag) })).toBeInTheDocument(); // I can still flag
+  fireEvent.click(within(col).getByRole("button", { name: `${t.v3.more}: Việc a` }));
+  expect(within(col).getByRole("menuitem", { name: t.tm.flag })).toBeInTheDocument(); // I can still flag
   expect(within(col).queryByRole("button", { name: t.tm.withdraw })).toBeNull();
   expect(othersFlagged({ flag: other, flags: [other] })).toBeNull(); // my own flag is not "someone else"
 });

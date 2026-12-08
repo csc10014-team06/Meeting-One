@@ -1,13 +1,14 @@
+import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useMeeting, useTranscript } from "@/api/meetings";
 import { ApiError } from "@/api/client";
-import { Banner, ErrorBox, Spinner, TabPanel, Tabs } from "@/ui";
+import { Banner, ErrorBox, Menu, Spinner, TabPanel, Tabs } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead, isProcessing } from "./common";
 import { TranscriptView } from "./TranscriptView";
 import { SummaryTab, TasksTab } from "./DetailTabs";
-import { ExportButton } from "./ExportDialog";
-import { DeleteMeetingButton } from "./DeleteMeeting";
+import { ExportDialog } from "./ExportDialog";
+import { DeleteMeetingDialog, canDeleteMeeting } from "./DeleteMeeting";
 import { AskPanel } from "@/features/ask/AskPanel";
 
 /** 06 · Details (Summary | Tasks | Transcript) and 09 · Finalized meeting (read-only state). */
@@ -18,6 +19,7 @@ export function MeetingPage() {
   const m = meeting.data;
   const hasTranscript = !!m && (m.status === "awaiting_speakers" || m.status === "done" || m.status === "summarizing");
   const transcript = useTranscript(id, hasTranscript);
+  const [dialog, setDialog] = useState<"export" | "delete" | null>(null);
 
   // gone or not yours -> Home; any other error (offline, server) stays here with a retry
   if (meeting.isError) {
@@ -46,16 +48,20 @@ export function MeetingPage() {
       <MeetingHead
         m={m}
         right={(
-          <div className="flex gap-2">
-            {hasTranscript && <ExportButton m={m} />}
-            {m.my_role === "host" && <>
-              <DeleteMeetingButton m={m} />
-              {m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
-            </>}
-          </div>
+          <>
+            {m.my_role === "host" && m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
+            {/* v3: secondary header actions live in one ⋯ menu */}
+            <Menu label={t.v3.more} items={[
+              hasTranscript && { label: t.export.button, onSelect: () => setDialog("export") },
+              canDeleteMeeting(m) && { label: t.meeting.delete, danger: true, onSelect: () => setDialog("delete") },
+            ]} />
+          </>
         )}
       />
-      {m.review_state === "in_review" && <Banner kind="info">{t.meeting.inReviewBanner}</Banner>}
+      {dialog === "export" && <ExportDialog m={m} open onOpenChange={(o) => !o && setDialog(null)} />}
+      <DeleteMeetingDialog m={m} open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)} />
+      {/* the host already has the "Review" button in the header; the banner tells participants why tasks are hidden */}
+      {m.review_state === "in_review" && m.my_role !== "host" && <Banner kind="info">{t.meeting.inReviewBanner}</Banner>}
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>
         {done && <TabPanel value="summary"><SummaryTab m={m} /></TabPanel>}
         {done && <TabPanel value="tasks"><TasksTab m={m} transcript={transcript.data} /></TabPanel>}

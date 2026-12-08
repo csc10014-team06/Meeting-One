@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMeetingsPage } from "@/api/meetings";
 import type { Meeting } from "@/api/types";
-import { fmtDate } from "@/lib/time";
-import { Button, Empty, ErrorBox, Pill, Spinner } from "@/ui";
+import { fmtDate, fmtMinutes } from "@/lib/time";
+import { Badge, Button, Empty, ErrorBox, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "./common";
 
@@ -15,16 +15,16 @@ export function MeetingRow({ m }: { m: Meeting }) {
   return (
     <Link className="list-row" to={meetingLink(m)}>
       <span className="row-main">
-        <span className={`day pill p-${tone}`}>{Number(m.meeting_date?.slice(8, 10)) || "–"}</span>
+        <span className="day">{m.meeting_date?.slice(8, 10) || "–"}</span>
         <span>
           <span className="t">{m.title || m.audio?.file_name || m.meeting_id}</span>
           <small>
-            {m.project?.name ? `${m.project.name} · ` : ""}{fmtDate(m.meeting_date)} · {m.my_role === "host" ? t.common.host : t.common.member}
+            {m.project?.name ? `${m.project.name} · ` : ""}{fmtDate(m.meeting_date)}{m.audio?.duration_ms ? ` · ${fmtMinutes(m.audio.duration_ms)}` : ""} · {m.my_role === "host" ? t.common.host : t.common.member}
             {m.is_demo ? ` · ${t.common.demoLabel}` : ""}
           </small>
         </span>
       </span>
-      <Pill tone={tone}>{label}</Pill>
+      <Badge tone={tone}>{label}</Badge>
     </Link>
   );
 }

@@ -5,7 +5,7 @@ import { type Resolve, useFlags, useResolveFlag } from "@/api/work";
 import { useSelfName } from "@/app/AuthProvider";
 import { fmtAgo, fmtDeadline } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, useToast } from "@/ui";
+import { Avatar, Button, Chip, Empty, ErrorBox, Menu, Modal, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { errorText } from "@/api/errorText";
 
@@ -94,31 +94,38 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
       <div className="top">
         <div>
           <Avatar name={f.by?.display_name} id={f.by?.user_id} src={f.by?.avatar_url} size={28} /> {t.flags.flagged(self(f.by?.user_id, f.by?.display_name) ?? "?")}
-          <Pill tone={blocked ? "warning" : "danger"}>{t.tm.reasons[f.reason]}</Pill>
+          <span className={`reason-pill ${blocked ? "warning" : "danger"}`}>{t.tm.reasons[f.reason]}</span>
         </div>
         <span className="hint">{fmtAgo(f.created_at)}</span>
       </div>
       <div className="tbox">
         <b>{tk.title}</b>
-        <div>
+        <span className="meta">
           {tk.project?.name ?? t.project.noProject} · {tk.meeting.title || tk.meeting.meeting_date}
           {" · "}{t.flags.assignedTo(tk.assignees.map((a) => self(a.user_id, a.display_name, true)).filter(Boolean).join(", ") || t.flags.nobody)}
           {" · "}{tk.deadline ? t.flags.due(fmtDeadline(tk.deadline)) : t.myTasks.noDate}
-          {tk.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={tk.meeting.meeting_id} ev={e} />)}
-        </div>
+        </span>
+        {tk.evidence.slice(0, 1).map((e) => <span key={e.segment_id + e.quote}><EvidenceChip meetingId={tk.meeting.meeting_id} ev={e} /></span>)}
       </div>
       {f.note && <p className="note">“{f.note}”</p>}
       {f.suggested && (
-        <p style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700, fontSize: 13 }}>
+        <p className="sugg">
           {t.flags.suggested} {self(f.suggested.user_id, f.suggested.display_name)} <Avatar name={f.suggested.display_name} id={f.suggested.user_id} src={f.suggested.avatar_url} size={20} />
         </p>
       )}
-      <div className="actions" style={{ justifyContent: "flex-start", display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {f.suggested && <Button onClick={() => onAct("reassign", f.suggested!.user_id)}>{t.flags.reassignTo(self(f.suggested.user_id, f.suggested.display_name, true))}</Button>}
-        <Button variant="outline" onClick={() => onAct("keep")}>{blocked ? t.flags.keepReply : t.flags.keep}</Button>
-        <Button variant="outline" onClick={() => onAct("edit")}>{t.flags.edit}</Button>
-        <Button variant="outline" onClick={() => onAct("reassign")}>{t.flags.reassign}</Button>
-        <Button variant="danger-outline" onClick={() => onAct("remove")}><Icon name="trash" size={14} /> {t.flags.remove}</Button>
+      {/* v3: one recommended action + one secondary, the rest in ⋯ (edit · assign someone else · remove) */}
+      <div className="actions">
+        {f.suggested
+          ? <Button onClick={() => onAct("reassign", f.suggested!.user_id)}>{t.flags.reassignTo(self(f.suggested.user_id, f.suggested.display_name, true))}</Button>
+          : <Button onClick={() => onAct("keep")}>{blocked ? t.flags.keepReply : t.flags.keep}</Button>}
+        {f.suggested
+          ? <Button variant="outline" onClick={() => onAct("keep")}>{blocked ? t.flags.keepReply : t.flags.keep}</Button>
+          : <Button variant="outline" onClick={() => onAct("edit")}>{blocked ? t.v3.editDeadline : t.flags.edit}</Button>}
+        <Menu label={`${t.v3.more}: ${tk.title}`} items={[
+          f.suggested ? { label: t.flags.edit, onSelect: () => onAct("edit") } : null,
+          { label: t.flags.reassign, onSelect: () => onAct("reassign") },
+          { label: t.flags.remove, danger: true, onSelect: () => onAct("remove") },
+        ]} />
       </div>
     </article>
   );

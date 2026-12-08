@@ -6,7 +6,7 @@ import { useFlagTask, useMyTasks, useUpdateMyTask, useWithdrawFlag } from "@/api
 import { useUser } from "@/app/AuthProvider";
 import { fmtAgo } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Button, Chip, DuePill, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, type Tone, useToast } from "@/ui";
+import { Badge, Button, Chip, Menu, DuePill, Empty, ErrorBox, Icon, Modal, Select, Spinner, type Tone, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { DeadlineCalendar } from "./DeadlineCalendar";
 import { errorText } from "@/api/errorText";
@@ -20,7 +20,7 @@ const TONE: Record<string, Tone> = { todo: "todo", in_progress: "info", done: "s
 /** To do / In progress / Done / Flagged, as a pill (read-only places: home, project and meeting task tables). */
 export function WorkPill({ status }: { status: string | null | undefined }) {
   if (!status) return null;
-  return <Pill tone={TONE[status] ?? "neutral"}>{t.tm.cols[status] ?? status}</Pill>;
+  return <Badge tone={TONE[status] ?? "neutral"}>{t.tm.cols[status] ?? status}</Badge>;
 }
 
 /** D17: names of the OTHER assignees who flagged this task (my own flag is `task.flag`); null when none. My own
@@ -72,22 +72,30 @@ function Card({ task, h, onDragStart }: { task: MyTask; h: Handlers; onDragStart
       onDragEnd={() => setDragging(false)}
       data-testid="kcard"
     >
-      <span className="kt">{task.title}</span>
+      {/* v3: status, note and flag moved from three buttons under the card into its ⋯ menu */}
+      <span className="ktop">
+        <span className="kt">{task.title}</span>
+        {!flagged && (
+          <Menu compact label={`${t.v3.more}: ${task.title}`} items={[
+            ...WORK.filter((s) => s !== (task.work_status ?? "todo")).map((s) => ({ label: `→ ${t.tm.cols[s]}`, onSelect: () => h.setStatus(task, s) })),
+            { label: t.tm.note, onSelect: () => h.note(task) },
+            { label: t.tm.flag, danger: true, onSelect: () => h.flag(task) },
+          ]} />
+        )}
+      </span>
       <span className="km">{task.project?.name ?? t.project.noProject} · {task.meeting.title || task.meeting.meeting_date}</span>
-      {task.progress_note && !flagged && <span className="kn">{t.tm.notePrefix} {task.progress_note}</span>}
+      {task.progress_note && !flagged && <span className="kn">{task.progress_note}</span>}
       {!task.flag && othersFlagged(task) && <span className="kn bad">{t.tm.otherFlagged(othersFlagged(task)!)}</span>}
       {task.flag && (
-        <span className="kn bad">
+        <span className="kflag">
           {t.tm.reasons[task.flag.reason]}{task.flag.suggested ? ` · ${t.tm.suggested(task.flag.suggested.display_name)}` : ""} · {t.tm.waiting}
         </span>
       )}
       <span className="krow">
         <DuePill deadline={task.deadline} done={task.column === "done"} />
-        {task.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={task.meeting.meeting_id} ev={e} />)}
-      </span>
-      <span className="kact">
-        {task.flag ? <span className="hint">{t.tm.sent(fmtAgo(task.flag.created_at))}</span> : <StatusSelect task={task} onChange={(s) => h.setStatus(task, s)} />}
-        <Actions task={task} onNote={() => h.note(task)} onFlag={() => h.flag(task)} onWithdraw={() => h.withdraw(task)} />
+        {flagged
+          ? <button type="button" className="link-btn" title={t.tm.sent(fmtAgo(task.flag!.created_at))} onClick={() => h.withdraw(task)}>{t.tm.withdraw}</button>
+          : task.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={task.meeting.meeting_id} ev={e} />)}
       </span>
     </article>
   );
@@ -118,14 +126,13 @@ function Board({ items, h }: { items: MyTask[]; h: Handlers }) {
               onDragLeave={() => setOver((o) => (o === c ? null : o))}
               onDrop={(e) => { e.preventDefault(); drop(c); }}
             >
-              <div className="kcol-head">{t.tm.cols[c]}<span>{list.length}</span></div>
+              <div className="kcol-head"><span className="kch"><i className={`sdot d-${TONE[c] ?? "neutral"}`} aria-hidden="true" />{t.tm.cols[c]}</span><span>{list.length}</span></div>
               {list.length ? list.map((x) => <Card key={key(x)} task={x} h={h} onDragStart={setDragged} />)
                 : <div className="kempty">{c === "flagged" ? t.tm.dropFlag : t.tm.noTasks}</div>}
             </section>
           );
         })}
       </div>
-      <p className="hint">{t.tm.hint}</p>
     </>
   );
 }
@@ -271,7 +278,6 @@ export function TaskManagerPage() {
       <header className="page-head">
         <div>
           <h1 className="page-title">{t.tm.title}</h1>
-          <p>{t.tm.sub}</p>
         </div>
         <div className="segmented" role="group" aria-label={t.tm.view}>
           <button type="button" aria-pressed={view === "calendar"} onClick={() => pickView("calendar")}>{t.tm.calendar}</button>

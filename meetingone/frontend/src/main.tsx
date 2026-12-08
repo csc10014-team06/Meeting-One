@@ -6,6 +6,7 @@ import { router } from "./app/router";
 import { ToastProvider } from "./ui";
 import { PlayerProvider } from "./player/PlayerProvider";
 import "./styles/index.css";
+import "./styles/v3.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },

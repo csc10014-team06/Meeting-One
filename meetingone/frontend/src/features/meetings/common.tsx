@@ -3,7 +3,7 @@ import { PROCESSING } from "@/api/meetings";
 import { useProjects } from "@/api/work";
 import type { Meeting } from "@/api/types";
 import { fmtLongDate, fmtMinutes } from "@/lib/time";
-import { Avatar, Icon, Pill, type Tone } from "@/ui";
+import { Avatar, Badge, Icon, type Tone } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingPeople } from "./MeetingPeople";
 
@@ -24,7 +24,7 @@ export function statusInfo(m: Pick<Meeting, "status" | "review_state">): [string
 
 export function StatusPill({ m }: { m: Pick<Meeting, "status" | "review_state"> }) {
   const [label, tone] = statusInfo(m);
-  return <Pill tone={tone}>{label}</Pill>;
+  return <Badge tone={tone}>{label}</Badge>;
 }
 
 export const isProcessing = (status: string) => PROCESSING.includes(status);
@@ -55,10 +55,13 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
         <MeetingPeople m={m} />
       </div>
       <div className="m-head-side">
-        <span className="stack" aria-label={t.meeting.participants(m.participants.length)} title={m.participants.map((p) => p.display_name).join(", ")}>
-          {m.participants.slice(0, 6).map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} src={p.avatar_url} />)}
-          {m.participants.length > 6 && <span className="avatar av-none">+{m.participants.length - 6}</span>}
-        </span>
+        {/* v3: step pages (review, speakers) keep the right side for their actions; the avatar stack is on the details page */}
+        {!heading && (
+          <span className="stack" aria-label={t.meeting.participants(m.participants.length)} title={m.participants.map((p) => p.display_name).join(", ")}>
+            {m.participants.slice(0, 4).map((p) => <Avatar key={p.user_id} name={p.display_name} id={p.user_id} src={p.avatar_url} size={30} />)}
+            {m.participants.length > 4 && <span className="avatar av-none" style={{ width: 30, height: 30 }}>+{m.participants.length - 4}</span>}
+          </span>
+        )}
         {heading && <StatusPill m={m} />}
         {right}
       </div>
@@ -72,15 +75,20 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
   );
 }
 
-/** Sidebar: my active projects (v2 "PROJECTS" list). This list scrolls inside the fixed left column. */
+/** Sidebar: my active projects (v3 "pinned projects": a coloured dot per project). The list scrolls inside the
+ *  fixed left column. */
+const DOTS = ["info", "success", "warning", "danger", "neutral"];
 export function SidebarProjects() {
   const q = useProjects(false);
   const items = q.data?.items ?? [];
+  if (!items.length) return null;
   return (
     <div className="recent">
       <div className="section-label">{t.nav2.projectsLabel}</div>
-      {items.map((p) => (
-        <NavLink key={p.project_id} to={`/projects/${p.project_id}`} title={p.name}>{p.name}</NavLink>
+      {items.map((p, i) => (
+        <NavLink key={p.project_id} to={`/projects/${p.project_id}`} title={p.name}>
+          <i className={`sdot d-${DOTS[i % DOTS.length]}`} aria-hidden="true" />{p.name}
+        </NavLink>
       ))}
     </div>
   );

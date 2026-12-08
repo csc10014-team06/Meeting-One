@@ -5,7 +5,7 @@ import { useMeeting, useTranscript } from "@/api/meetings";
 import { confirmBlockers, localBlockers, useConfirmMeeting, useSummary, useTasks, useUpdateTask, type TaskPatch } from "@/api/tasks";
 import type { Meeting, Task } from "@/api/types";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Spinner, useToast } from "@/ui";
+import { Banner, Button, Card, ErrorBox, Icon, Menu, Modal, Pill, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
@@ -23,16 +23,17 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
   });
   const removed = task.status === "rejected";
   const picked = pickedFromRows(task.assignees);
+  const low = !removed && task.confidence != null && task.confidence < LOW_CONFIDENCE;
+  const eod = task.deadline?.endsWith("T23:59");
   return (
     <div className={`rv-row ${removed ? "removed" : ""}`}>
       <div>
-        <div className="t">{task.title}</div>
+        <div className="t rv-title">{task.title}</div>
         <div className="t-sub">
           {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={m.meeting_id} ev={e} speaker={speakerName(e.speaker_id)} />)}
-          {removed && <Pill>{t.review.removed}</Pill>}
+          {removed && <span className="soft-pill">{t.v3.removedPill}</span>}
           {task.source === "manual" && <Pill tone="info">{t.tasks.manual}</Pill>}
-          {!removed && task.confidence != null && task.confidence < LOW_CONFIDENCE && <Pill tone="warning">{t.review.lowConfidence}</Pill>}
-          {task.deadline_text && <span className="hint">“{task.deadline_text}”</span>}
+          {low && <span className="soft-pill" title={t.review.lowConfidence}>{t.v3.aiCheck(Math.round((task.confidence ?? 0) * 100))}</span>}
         </div>
       </div>
       {/* several people (D17): each change replaces the task's list at once */}
@@ -45,34 +46,45 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
         onChange={(next) => patch({ assignees: assigneesPayload(next) })}
         options={personOptions(m)}
       />
-      <input
-        type="datetime-local"
-        aria-label={`${t.review.deadline}: ${task.title}`}
-        defaultValue={task.deadline ?? ""}
-        key={task.deadline ?? "none"}
-        disabled={removed}
-        title={task.deadline_text ?? undefined}
-        onBlur={(e) => (e.target.value || null) !== task.deadline && patch({ deadline: e.target.value || null })}
-      />
+      <div>
+        <input
+          type="datetime-local"
+          aria-label={`${t.review.deadline}: ${task.title}`}
+          defaultValue={task.deadline ?? ""}
+          key={task.deadline ?? "none"}
+          disabled={removed}
+          title={task.deadline_text ?? undefined}
+          onBlur={(e) => (e.target.value || null) !== task.deadline && patch({ deadline: e.target.value || null })}
+        />
+        {!removed && (task.deadline_text && !task.deadline ? <span className="dl-help">{t.v3.spoken(task.deadline_text)}</span>
+          : eod ? <span className="dl-help">{t.v3.defaultEod}</span> : null)}
+      </div>
       <div className="acts">
-        <Button size="sm" variant="soft" onClick={onEdit} disabled={removed}>{t.common.edit}</Button>
         {removed
-          ? <Button size="sm" variant="outline" onClick={() => patch({ status: "draft" })} disabled={update.isPending}>{t.review.keep}</Button>
-          : <Button size="sm" variant="soft" onClick={() => patch({ status: "rejected" })} disabled={update.isPending}>{t.review.remove}</Button>}
+          ? <button type="button" className="link-btn restore" onClick={() => patch({ status: "draft" })} disabled={update.isPending}>{t.review.keep}</button>
+          : <Menu label={`${t.v3.more}: ${task.title}`} items={[
+              { label: t.common.edit, onSelect: onEdit },
+              { label: t.review.remove, danger: true, disabled: update.isPending, onSelect: () => patch({ status: "rejected" }) },
+            ]} />}
       </div>
     </div>
   );
 }
 
-function SummaryCard({ meetingId }: { meetingId: string }) {
+/** v3: the minutes collapse into one bar ("Minutes (n key points) · first points…  Show minutes ▾"). */
+function SummaryBar({ meetingId }: { meetingId: string }) {
   const summary = useSummary(meetingId);
+  const [open, setOpen] = useState(false);
   const points = (summary.data ?? "").split(/(?<=\.)\s+/).map((p) => p.trim()).filter(Boolean);
   if (!points.length) return null;
   return (
-    <Card className="panel">
-      <h2>{t.meeting.tabs.summary}</h2>
-      <ul className="sum-list">{points.map((p, i) => <li key={i}>{p}</li>)}</ul>
-    </Card>
+    <div>
+      <button type="button" className="sum-bar" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="l"><b>{t.v3.summaryBar(points.length)}</b>{!open && <span>· {points.join(" ")}</span>}</span>
+        <span className="r">{open ? t.v3.hideSummary : t.v3.showSummary} <Icon name={open ? "chevron-up" : "chevron-down"} size={14} /></span>
+      </button>
+      {open && <Card className="panel" style={{ marginTop: 8 }}><ul className="sum-list">{points.map((p, i) => <li key={i}>{p}</li>)}</ul></Card>}
+    </div>
   );
 }
 
@@ -113,20 +125,26 @@ export function ReviewPage() {
 
   return (
     <>
-      <MeetingHead m={m} heading={t.review.title} lead={t.review.lead} />
-      <SummaryCard meetingId={id} />
+      <MeetingHead m={m} heading={t.review.title} lead={t.review.lead} right={<>
+        {m.project && <span className="meta-chip">{m.project.name} · {t.meeting.participants(m.participants.length)}</span>}
+        <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t.review.addShort}</Button>
+      </>} />
+      <SummaryBar meetingId={id} />
       <Card className="panel">
         <div className="panel-head">
           <h2>{t.review.found} <span className="count">{list.length}</span></h2>
-          <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t.review.addShort}</Button>
         </div>
         <div className="rv-head"><span>{t.cols.task}</span><span>{t.cols.assignee}</span><span>{t.cols.deadline}</span><span /></div>
         {list.length ? list.map((x) => <Row key={x.task_id} m={m} task={x} speakerName={speakerName} onEdit={() => setEditing(x)} />)
           : <p className="empty">{t.tasks.none}</p>}
       </Card>
 
-      <div className={`confirm-bar sticky-bar ${ready ? "ok" : ""}`}>
-        <span>{unassigned.length ? t.review.barUnassigned(unassigned.length) : kept ? t.review.barReady(kept) : t.review.barNothing}</span>
+      <div className={`confirm-bar sticky-bar ${ready ? "ok" : "blocked"}`}>
+        <span className="msg" title={unassigned.length ? t.review.barUnassigned(unassigned.length) : kept ? t.review.barReady(kept) : t.review.barNothing}>
+          <i className={`sdot d-${unassigned.length ? "warning" : "success"}`} aria-hidden="true" />
+          {unassigned.length ? t.v3.left(unassigned.length) : kept ? t.v3.allSet : t.review.barNothing}
+          {list.length > 0 && <span style={{ fontWeight: 400, color: "var(--ink-600)" }}>· {t.v3.kept(kept, list.length)}</span>}
+        </span>
         <Button disabled={!ready} onClick={() => { confirm.reset(); setConfirmOpen(true); }}>
           {sendLabel}
         </Button>

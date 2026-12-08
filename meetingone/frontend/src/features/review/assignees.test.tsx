@@ -114,9 +114,9 @@ describe("per-person status (D17)", () => {
     render(<AssigneeList rows={rows} flags={[flag(4)]} />);
     const items = screen.getAllByTestId("assignee");
     expect(items).toHaveLength(3);
-    expect(within(items[0]).getByText(t.tm.cols.done)).toHaveClass("p-success");
-    expect(within(items[1]).getByText(t.tm.cols.flagged)).toHaveClass("p-danger");
-    expect(within(items[2]).getByText(t.tm.cols.todo)).toHaveClass("p-todo");
+    expect(within(items[0]).getByText(t.tm.cols.done).querySelector(".sdot")).toHaveClass("d-success");
+    expect(within(items[1]).getByText(t.tm.cols.flagged).querySelector(".sdot")).toHaveClass("d-danger");
+    expect(within(items[2]).getByText(t.tm.cols.todo).querySelector(".sdot")).toHaveClass("d-todo");
     expect(items[2]).toHaveTextContent(t.guests.tag);
   });
 
