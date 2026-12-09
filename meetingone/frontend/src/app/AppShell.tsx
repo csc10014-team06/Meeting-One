@@ -8,8 +8,8 @@ import { Avatar, Icon, Logo, Menu } from "@/ui";
 import { t } from "@/i18n";
 import { useUser } from "./AuthProvider";
 import { Bell } from "./Bell";
-import { DemoViewAs } from "./DemoViewAs";
-import { useViewAs } from "./viewAs";
+import { ViewAsPill } from "./DemoViewAs";
+import { setViewAs, useViewAs } from "./viewAs";
 
 // v3 sidebar ("Tinh gọn"): a dark "New meeting" button, then Home · Projects · Tasks · Flags to resolve (hosts), the
 // project list, and at the bottom "Help & FAQ" plus the user card whose ⋯ menu holds Profile and Sign out.
@@ -64,7 +64,8 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         </nav>
         {sidebarExtra}
         <div className="sidebar-foot">
-          <DemoViewAs />
+          {/* the role preview lives in Profile and the account ⋯ menu; the sidebar only reminds while it is on */}
+          <ViewAsPill />
           <NavLink to="/help" className={({ isActive }) => `help-link ${isActive ? "active" : ""}`}>
             <Icon name="help" size={15} /> {t.v3.help}
           </NavLink>
@@ -79,6 +80,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
             <Menu label={t.v3.account} align="up" items={[
               { label: t.nav.profile, onSelect: () => nav("/profile") },
               { label: t.profile.voice, onSelect: () => nav("/profile/voice") },
+              { label: view === "host" ? t.demo.asParticipant : t.demo.asHost, onSelect: () => setViewAs(view === "host" ? "participant" : "host") },
               { label: t.common.signOut, danger: true, onSelect: () => logout.mutate(undefined, { onSettled: () => nav("/login") }) },
             ]} />
           </div>

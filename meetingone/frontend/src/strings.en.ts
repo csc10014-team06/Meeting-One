@@ -55,7 +55,9 @@ export const en: Strings = {
     range: (a: number, b: number, n: number) => `${a}–${b} of ${n}`,
   },
   lang: { label: "Language", vi: "Tiếng Việt", en: "English" },
-  demo: { viewAs: "DEMO · VIEW AS", participant: "Participant", host: "Host", hint: "Preview what a participant sees in the meetings you host. It only changes the screen; the server still checks the real role." },
+  demo: { viewAs: "DEMO · VIEW AS", participant: "Participant", host: "Host", hint: "Preview what a participant sees in the meetings you host. It only changes the screen; the server still checks the real role.",
+    title: "Preview as a role", viewing: "Viewing as Participant", back: "Back to Host",
+    asParticipant: "View as Participant", asHost: "View as Host again" },
   a11y: { nav: "Navigation", account: "Account", player: "Audio player", removeTag: (x: string) => `Remove ${x}`, tagsFull: (n: number) => `At most ${n} nicknames` },
   cols: { task: "TASK", assignee: "ASSIGNEE", deadline: "DEADLINE", status: "STATUS", meeting: "MEETING" },
   auth: {

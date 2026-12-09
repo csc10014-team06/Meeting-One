@@ -8,6 +8,7 @@ import { squareImage } from "@/lib/squareImage";
 import { fmtClock, fmtDate } from "@/lib/time";
 import { Avatar, Button, Card, Field, Icon, Input, LangSwitch, PauseIcon, PlayIcon, TagsInput, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { ViewAsCard } from "@/app/DemoViewAs";
 
 function err(e: unknown) {
   if (!(e instanceof ApiError)) return e ? t.common.networkError : null;
@@ -158,6 +159,7 @@ export function ProfilePage() {
           </Button>
         </div>
       </Card>
+      <ViewAsCard />
       </div>
       </div>
     </div>

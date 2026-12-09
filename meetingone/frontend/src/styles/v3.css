@@ -376,3 +376,11 @@ a.kpi:hover { border-color: var(--ink-400); }
   .voice-list .voice { grid-template-columns: 34px minmax(0, 1fr); }
   .voice-list .voice-pick, .voice-list .sugg { grid-column: 2; justify-content: flex-start; text-align: left; }
 }
+
+/* ---------- role preview (demo): a card in Profile, a reminder pill in the sidebar while it is on ---------- */
+.view-as-card .segmented { background: var(--bg-sunken); border-radius: 10px; max-width: 320px; }
+.view-as-card h3 { display: flex; align-items: center; gap: 8px; }
+.view-as-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px;
+  background: var(--warning-tint); border: 1px solid var(--warning-line); font-size: 12px; font-weight: 600; color: var(--ink-900); }
+.view-as-pill span { display: inline-flex; align-items: center; gap: 7px; }
+.view-as-pill .link-btn { font-size: 12px; font-weight: 600; color: var(--ink-700); text-decoration: underline; white-space: nowrap; }
