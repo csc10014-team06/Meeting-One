@@ -51,7 +51,7 @@ export function MeetingPage() {
           <>
             {m.my_role === "host" && m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
             {/* Export is the everyday action, so it is a plain button; the ⋯ menu only holds Delete, for the host */}
-            {hasTranscript && (
+            {done && (
               <Button variant="outline" size="sm" onClick={() => setDialog("export")}>
                 <Icon name="download" size={14} /> {t.export.button}
               </Button>
