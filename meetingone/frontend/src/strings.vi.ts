@@ -55,7 +55,7 @@ export const vi = {
   },
   lang: { label: "Ngôn ngữ", vi: "Tiếng Việt", en: "English" },
   demo: { viewAs: "DEMO · XEM VỚI VAI TRÒ", participant: "Thành viên", host: "Chủ trì", hint: "Xem thử giao diện của thành viên trong các cuộc họp bạn chủ trì. Chỉ đổi phần hiển thị; quyền thật do máy chủ kiểm tra.",
-    title: "Xem thử với vai trò", viewing: "Đang xem: Thành viên", back: "Về Chủ trì",
+    title: "Xem thử với vai trò",
     asParticipant: "Xem như Thành viên", asHost: "Xem lại như Chủ trì" },
   a11y: { nav: "Điều hướng", account: "Tài khoản", player: "Trình phát", removeTag: (x: string) => `Bỏ ${x}`, tagsFull: (n: number) => `Tối đa ${n} biệt danh` },
   cols: { task: "VIỆC", assignee: "NGƯỜI PHỤ TRÁCH", deadline: "HẠN CHÓT", status: "TRẠNG THÁI", meeting: "CUỘC HỌP" },

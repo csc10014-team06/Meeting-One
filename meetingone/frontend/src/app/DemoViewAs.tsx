@@ -9,7 +9,7 @@ export function ViewAsCard() {
   const opts: [ViewAs, string][] = [["participant", t.demo.participant], ["host", t.demo.host]];
   return (
     <Card className="form-card view-as-card">
-      <h3>{t.demo.title} <span className="soft-pill">Demo</span></h3>
+      <h3>{t.demo.title}</h3>
       <span className="hint">{t.demo.hint}</span>
       <div className="segmented" role="group" aria-label={t.demo.title}>
         {opts.map(([v, label]) => (
@@ -21,13 +21,3 @@ export function ViewAsCard() {
 }
 
 /** Sidebar reminder while previewing as a participant (Flags and host actions are hidden), with a one-click way back. */
-export function ViewAsPill() {
-  const view = useViewAs();
-  if (view !== "participant") return null;
-  return (
-    <div className="view-as-pill" role="status">
-      <span><i className="sdot d-warning" aria-hidden="true" />{t.demo.viewing}</span>
-      <button type="button" className="link-btn" onClick={() => setViewAs("host")}>{t.demo.back}</button>
-    </div>
-  );
-}

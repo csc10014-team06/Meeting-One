@@ -326,7 +326,14 @@ a.kpi:hover { border-color: var(--ink-400); }
 .profile-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .profile-grid .form-card { border-radius: 16px; padding: 20px 22px; gap: 14px; }
 .profile-grid .form-card h3 { font-size: 15px; font-weight: 700; }
-.profile-grid .grid2, .profile-grid .grid3 { grid-template-columns: 1fr; }
+.profile-grid .grid3 { grid-template-columns: 1fr; }
+/* one laptop screen, no scrolling: names side by side, new password + repeat side by side, tighter cards */
+.profile-col { gap: 14px; }
+.profile-grid, .profile-side { gap: 14px; }
+.profile-grid .form-card { padding: 16px 20px; gap: 10px; }
+.profile-grid .grid2 { gap: 12px; }
+.pass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.pass-grid > :first-child { grid-column: 1 / -1; }
 .profile-grid .voice-file { flex-wrap: wrap; }
 @media (max-width: 1080px) { .profile-grid { grid-template-columns: 1fr; } }
 
@@ -380,8 +387,3 @@ a.kpi:hover { border-color: var(--ink-400); }
 
 /* ---------- role preview (demo): a card in Profile, a reminder pill in the sidebar while it is on ---------- */
 .view-as-card .segmented { background: var(--bg-sunken); border-radius: 10px; max-width: 320px; }
-.view-as-card h3 { display: flex; align-items: center; gap: 8px; }
-.view-as-pill { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 10px;
-  background: var(--warning-tint); border: 1px solid var(--warning-line); font-size: 12px; font-weight: 600; color: var(--ink-900); }
-.view-as-pill span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-.view-as-pill .link-btn { margin-left: 14px; font-size: 12px; font-weight: 600; color: var(--ink-700); text-decoration: underline; white-space: nowrap; }

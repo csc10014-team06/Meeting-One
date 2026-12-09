@@ -124,6 +124,7 @@ export function ProfilePage() {
           </Button>
         </div>
       </Card>
+      <ViewAsCard />
       </div>
 
       <div className="profile-side">
@@ -146,7 +147,7 @@ export function ProfilePage() {
 
       <Card className="form-card">
         <h3>{t.profile.password}</h3>
-        <div className="grid3">
+        <div className="pass-grid">
           <Field label={t.profile.current} htmlFor="pfCur"><Input id="pfCur" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
           <Field label={t.profile.newPass} htmlFor="pfNew" hint={t.auth.passwordHint}><Input id="pfNew" type="password" autoComplete="new-password" maxLength={200} value={next} onChange={(e) => setNext(e.target.value)} /></Field>
           <Field label={t.profile.again} htmlFor="pfAgain" error={mismatch ? t.profile.mismatch : null}><Input id="pfAgain" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
@@ -159,7 +160,6 @@ export function ProfilePage() {
           </Button>
         </div>
       </Card>
-      <ViewAsCard />
       </div>
       </div>
     </div>
