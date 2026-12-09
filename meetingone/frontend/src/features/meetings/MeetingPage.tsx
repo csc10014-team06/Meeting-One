@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useMeeting, useTranscript } from "@/api/meetings";
 import { ApiError } from "@/api/client";
-import { Banner, ErrorBox, Menu, Spinner, TabPanel, Tabs } from "@/ui";
+import { Banner, Button, ErrorBox, Icon, Menu, Spinner, TabPanel, Tabs } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead, isProcessing } from "./common";
 import { TranscriptView } from "./TranscriptView";
@@ -50,11 +50,15 @@ export function MeetingPage() {
         right={(
           <>
             {m.my_role === "host" && m.review_state === "in_review" && <Link className="btn btn-dark btn-sm" to={`/meetings/${id}/review`}>{t.meeting.review}</Link>}
-            {/* v3: secondary header actions live in one ⋯ menu */}
-            <Menu label={t.v3.more} items={[
-              hasTranscript && { label: t.export.button, onSelect: () => setDialog("export") },
-              canDeleteMeeting(m) && { label: t.meeting.delete, danger: true, onSelect: () => setDialog("delete") },
-            ]} />
+            {/* Export is the everyday action, so it is a plain button; the ⋯ menu only holds Delete, for the host */}
+            {hasTranscript && (
+              <Button variant="outline" size="sm" onClick={() => setDialog("export")}>
+                <Icon name="download" size={14} /> {t.export.button}
+              </Button>
+            )}
+            {canDeleteMeeting(m) && (
+              <Menu label={t.v3.more} items={[{ label: t.meeting.delete, danger: true, onSelect: () => setDialog("delete") }]} />
+            )}
           </>
         )}
       />
