@@ -46,22 +46,30 @@ export function PrintPage() {
         <button type="button" className="btn btn-dark btn-sm" onClick={() => window.print()} disabled={!done}>{t.export.print}</button>
       </div>
       <main className="print-doc">
-        <h1>{t.export.docTitle}: {m.title || day(m.meeting_date)}</h1>
-        <p className="print-date">{t.export.date}: {day(m.meeting_date)}</p>
-        {m.review_state !== "confirmed" && <p className="print-banner warn">⚠️ {t.export.draftBanner}</p>}
-        {(m.is_demo || m.simulated) && <p className="print-banner">🧪 {t.export.demoBanner}</p>}
-        {!done ? <p className="hint">{t.export.notReady}</p> : (
-          <>
-            <section className="print-section">
-              <h2>{t.export.summary}</h2>
-              <Summary text={summary.data} />
-            </section>
-            <section className="print-section">
-              <h2>{t.export.tasks}</h2>
-              <People list={tasks.data?.tasks ?? []} />
-            </section>
-          </>
-        )}
+        {/* The page margin is 0 in print so the browser has no room for its own header/footer (date, page title, the
+            page link). These repeating empty header/footer rows give every printed page its top and bottom margin. */}
+        <table className="print-frame">
+          <thead><tr><td><div className="print-space" /></td></tr></thead>
+          <tfoot><tr><td><div className="print-space" /></td></tr></tfoot>
+          <tbody><tr><td>
+            <h1>{t.export.docTitle}: {m.title || day(m.meeting_date)}</h1>
+            <p className="print-date">{t.export.date}: {day(m.meeting_date)}</p>
+            {m.review_state !== "confirmed" && <p className="print-banner warn">⚠️ {t.export.draftBanner}</p>}
+            {(m.is_demo || m.simulated) && <p className="print-banner">🧪 {t.export.demoBanner}</p>}
+            {!done ? <p className="hint">{t.export.notReady}</p> : (
+              <>
+                <section className="print-section">
+                  <h2>{t.export.summary}</h2>
+                  <Summary text={summary.data} />
+                </section>
+                <section className="print-section">
+                  <h2>{t.export.tasks}</h2>
+                  <People list={tasks.data?.tasks ?? []} />
+                </section>
+              </>
+            )}
+          </td></tr></tbody>
+        </table>
       </main>
     </>
   );
