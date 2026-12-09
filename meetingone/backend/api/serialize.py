@@ -4,15 +4,20 @@ from __future__ import annotations
 from ..db import models as m
 
 
+def avatar_url(u: m.User | None) -> str | None:
+    """The profile picture's URL (a new file name for every new picture, so it can be cached), None = initials."""
+    return f"/api/v1/avatars/{u.avatar_file}" if u is not None and u.avatar_file else None
+
+
 def user(u: m.User) -> dict:
     return {"user_id": u.user_id, "email": u.email, "full_name": u.full_name, "display_name": u.display_name,
             "nicknames": [n.nickname for n in u.nicknames], "has_voice_sample": u.active_sample is not None,
-            "created_at": u.created_at}
+            "avatar_url": avatar_url(u), "created_at": u.created_at}
 
 
 def user_brief(u: m.User) -> dict:
     return {"user_id": u.user_id, "display_name": u.display_name, "full_name": u.full_name, "email": u.email,
-            "has_voice_sample": u.active_sample is not None}
+            "has_voice_sample": u.active_sample is not None, "avatar_url": avatar_url(u)}
 
 
 def voice_sample(v: m.VoiceSample) -> dict:
@@ -50,6 +55,7 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "error": _error(mt),
         "host": user_brief(mt.host) if mt.host else None,
         "participants": [{**user_brief(p.user), "role": p.role} for p in parts],
+        "guests": [guest(g) for g in sorted(mt.guests, key=lambda g: g.guest_id)],
         "my_role": my_role,
         "audio": {"file_name": mt.audio_file_name, "duration_ms": mt.audio_duration_ms or 0, "language": mt.language},
         "has_playback": bool(mt.playback_path),
@@ -59,6 +65,10 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "simulated": simulated(mt),
         "created_at": mt.created_at, "updated_at": mt.updated_at, "confirmed_at": mt.confirmed_at,
     }
+
+
+def guest(g: m.Guest) -> dict:
+    return {"guest_id": g.guest_id, "display_name": g.display_name}
 
 
 def project_brief(p: m.Project) -> dict:
@@ -76,7 +86,7 @@ def project(p: m.Project, me: m.User, stats: dict | None = None) -> dict:
 
 
 def brief_or_none(u: m.User | None) -> dict | None:
-    return {"user_id": u.user_id, "display_name": u.display_name} if u else None
+    return {"user_id": u.user_id, "display_name": u.display_name, "avatar_url": avatar_url(u)} if u else None
 
 
 def flag(f: m.TaskFlag) -> dict:
@@ -100,21 +110,40 @@ def speaker(sp: m.Speaker, segs: list[m.Segment]) -> dict:
     mine = [g for g in segs if g.speaker_id == sp.speaker_id]
     sample = max(mine, key=lambda g: (g.end_ms - g.start_ms, -g.start_ms), default=None)
     return {"speaker_id": sp.speaker_id, "display_name": sp.display_name, "user_id": sp.user_id,
+            "guest_id": sp.guest_id,
             "named_by": sp.named_by, "match_score": sp.match_score,
             "talk_time_ms": sum(g.end_ms - g.start_ms for g in mine), "n_segments": len(mine),
             "sample_segment": segment(sample) if sample else None}
 
 
-def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
-    """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup."""
+def assignee(a: m.TaskAssignee) -> dict:
+    return {"speaker_id": a.speaker_id, "display_name": a.display_name, "user_id": a.user_id, "guest_id": a.guest_id,
+            "work_status": a.work_status, "progress_note": a.progress_note,
+            "avatar_url": avatar_url(a.user) if a.user_id else None}
+
+
+NO_ASSIGNEE = {"speaker_id": None, "display_name": None, "user_id": None, "guest_id": None}
+
+
+def task(t: m.Task, segs: dict[str, m.Segment], me: int | None = None) -> dict:
+    """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup.
+
+    D17: `assignees` lists every person with their own work status / note; `assignee` is the first of them (or the
+    all-null object, P02) for the tasks.schema.json shape. `work_status` is the task's computed status and
+    `progress_note` the first assignee's note, except with `me` (My tasks): then both are the caller's own row."""
     ev = []
     for e in t.evidence:
         g = segs.get(e.segment_id)
         ev.append({"segment_id": e.segment_id, "quote": e.quote,
                    **({"start_ms": g.start_ms, "end_ms": g.end_ms, "speaker_id": g.speaker_id, "text": g.text} if g else {})})
+    rows = sorted(t.assignees, key=lambda a: a.position)
+    first = rows[0] if rows else None
+    mine = next((a for a in rows if me is not None and a.user_id == me), None)
+    work_status = (mine.work_status if t.review_status == "approved" else None) if mine else t.work_status
+    note = mine.progress_note if mine else first.progress_note if first else None
     return {"task_id": t.task_id, "title": t.title,
-            "assignee": {"speaker_id": t.assignee_speaker_id, "display_name": t.assignee_display_name,
-                         "user_id": t.assignee_user_id},
+            "assignee": {k: getattr(first, k) for k in NO_ASSIGNEE} if first else dict(NO_ASSIGNEE),
+            "assignees": [assignee(a) for a in rows],
             "deadline": t.deadline, "deadline_text": t.deadline_text, "evidence": ev, "confidence": t.confidence,
-            "status": t.review_status, "source": t.source, "work_status": t.work_status,
-            "progress_note": t.progress_note, "updated_at": t.updated_at}
+            "status": t.review_status, "source": t.source, "work_status": work_status,
+            "progress_note": note, "updated_at": t.updated_at}

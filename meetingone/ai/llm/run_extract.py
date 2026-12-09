@@ -1,6 +1,6 @@
 """Transcript -> Gemini -> summary + task list (tasks.json, format 2.0.0).  Usage (from meetingone/):
   python -m ai.llm.run_extract --transcript PATH/x.transcript.json --out ai/llm/out/run1 [--meeting-date 2026-11-09]
-Needs LLM_API_KEY (or GEMINI_API_KEY) in .env; model from LLM_MODEL (default gemini-4-hydrogen).
+Needs LLM_API_KEY (or GEMINI_API_KEY) in .env; model from LLM_MODEL (default deepseek-ai/DeepSeek-V4.1-Flash-1017).
 The work is done by ai.llm.pipeline.extract_tasks (also used by ai.pipeline for the backend)."""
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def main(argv=None) -> int:
     ap.add_argument("--meeting-date", default=None,
                     help="YYYY-MM-DD the meeting took place (default: the transcript's meeting_date). Relative dates "
                          "such as 'thứ Năm' or 'mai' are resolved from it")
-    ap.add_argument("--model", default=None, help="default: LLM_MODEL from .env, else gemini-4-hydrogen")
+    ap.add_argument("--model", default=None, help="default: LLM_MODEL from .env, else deepseek-ai/DeepSeek-V4.1-Flash-1017")
     ap.add_argument("--thinking", default=None,
                     help="Gemini 3 thinking level, e.g. low or high (default: the model's default, high). low = faster")
     ap.add_argument("--retries", type=int, default=6, help="attempts per model on 429/5xx/timeouts (default 6)")

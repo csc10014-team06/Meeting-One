@@ -36,3 +36,16 @@ def test_success_codes_match(app):
     contract, impl = _contract(), _implemented(app)
     wrong = {k: (sorted(impl[k]), sorted(contract[k])) for k in contract if k in impl and not impl[k] & contract[k]}
     assert wrong == {}, "success status code differs (implemented, contract)"
+
+
+def test_response_checker_catches_drift():
+    """The autouse response_contract fixture (conftest.py) relies on this: a wrong body or an undocumented status fails."""
+    from backend.tests.response_contract import problems
+
+    bad_code = problems("GET", "/api/v1/meetings/m_1/status", 418, "application/json", b"{}")
+    assert bad_code and "418" in bad_code[0]
+    bad_body = problems("POST", "/api/v1/auth/login", 401, "application/json", b'{"error": {"code": "no_such_code", "message": "x"}}')
+    assert bad_body and "no_such_code" in bad_body[0]
+    good_body = problems("POST", "/api/v1/auth/login", 401, "application/json", b'{"error": {"code": "unauthenticated", "message": "x"}}')
+    assert good_body == []
+    assert problems("GET", "/assets/app.js", 200, "text/javascript", b"") == []  # not an API route

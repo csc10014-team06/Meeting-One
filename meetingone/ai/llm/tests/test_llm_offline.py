@@ -148,7 +148,7 @@ def test_generate_json_retries_429_with_retry_delay(monkeypatch):
     assert body["generationConfig"]["responseSchema"] is prompt.RESPONSE_SCHEMA
     assert "temperature" not in body["generationConfig"]  # Gemini 3: keep the default temperature
     assert "thinkingConfig" not in body["generationConfig"]
-    gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", thinking="low")
+    gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-3.8-flash", thinking="low")
     assert calls[-1][2]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
 
 
@@ -224,7 +224,7 @@ def test_generate_json_timeout_is_retried_and_reported(monkeypatch, capsys):
         return R(200, ok_body({"summary": "s", "tasks": []}))
 
     monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post, exceptions=types.SimpleNamespace(Timeout=TimeoutError)))
-    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", timeout=60, thinking="low")
+    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-3.8-flash", timeout=60, thinking="low")
     assert ans["summary"] == "s" and calls == [60, 60]
     err = capsys.readouterr().err
     assert "attempt 1/4" in err and "thinking low" in err and "no answer within 60 s" in err and "answer in" in err
@@ -239,7 +239,7 @@ def test_503_backs_off_longer(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post, exceptions=types.SimpleNamespace(Timeout=TimeoutError)))
     monkeypatch.setattr(gemini.time, "sleep", sleeps.append)
-    gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY")
+    gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-3.8-flash")
     assert sleeps == [15, 30]
 
 
@@ -261,3 +261,30 @@ def test_fallback_model_used_when_main_model_overloaded(tmp_path, monkeypatch):
                              "--fallback-model", "backup-model"]) == 0
     assert tried == ["main-model", "backup-model"]
     assert '"model": "backup-model"' in (out / "meetingone_demo_001.extract_report.md").read_text(encoding="utf-8")
+
+
+# ---- DeepInfra client (non-gemini models) ----
+def test_deepinfra_model_uses_chat_completions(monkeypatch):
+    calls = []
+
+    def post(url, headers, json, timeout):
+        calls.append((url, headers, json))
+        body = {"choices": [{"finish_reason": "stop", "message": {"content": '```json\n{"summary": "s", "tasks": []}\n```'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+        return R(200, body)
+
+    exc = types.SimpleNamespace(Timeout=TimeoutError)
+    monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post, exceptions=exc))
+    ans, raw = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "deepseek-ai/DeepSeek-V4.1-Flash-1017")
+    assert ans == {"summary": "s", "tasks": []} and gemini.parse_answer(raw) == ans
+    url, headers, body = calls[0]
+    assert url == "https://api.deepinfra.com/v1/openai/chat/completions" and headers["Authorization"] == "Bearer KEY"
+    assert body["model"] == "deepseek-ai/DeepSeek-V4.1-Flash-1017" and body["response_format"] == {"type": "json_object"}
+    assert '"type": "object"' in body["messages"][0]["content"] and "OBJECT" not in body["messages"][0]["content"]
+
+
+def test_deepinfra_errors(monkeypatch):
+    with pytest.raises(gemini.GeminiError, match="length"):
+        gemini.parse_answer({"choices": [{"finish_reason": "length", "message": {"content": "{"}}]})
+    with pytest.raises(gemini.GeminiError, match="not valid JSON"):
+        gemini.parse_answer({"choices": [{"finish_reason": "stop", "message": {"content": "hello"}}]})

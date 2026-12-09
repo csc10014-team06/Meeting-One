@@ -23,11 +23,14 @@ function EditLine({ meetingId, seg, onDone }: { meetingId: string; seg: Segment;
   const update = useUpdateSegment(meetingId);
   const [text, setText] = useState(seg.text);
   const err = update.error instanceof ApiError
-    ? update.error.status === 409 ? `${t.meeting.editBlocked} (${((update.error.details.task_ids as string[]) ?? []).join(", ")})` : update.error.message
+    ? update.error.status === 409
+      ? (Array.isArray(update.error.details.task_ids) && update.error.details.task_ids.length
+        ? `${t.meeting.editBlocked} (${(update.error.details.task_ids as string[]).join(", ")})` : t.review.readOnly)
+      : update.error.message
     : update.error ? t.common.networkError : null;
   return (
     <div className="flex flex-col gap-2" style={{ padding: "10px 12px" }}>
-      <textarea className="input" value={text} autoFocus aria-label={t.meeting.editLine} onChange={(e) => setText(e.target.value)} />
+      <textarea className="input" value={text} maxLength={5000} autoFocus aria-label={t.meeting.editLine} onChange={(e) => setText(e.target.value)} />
       {err && <p className="err-text" role="alert">{err}</p>}
       <div className="flex gap-2">
         <Button size="sm" busy={update.isPending} disabled={!text.trim() || text === seg.text}
@@ -40,8 +43,10 @@ function EditLine({ meetingId, seg, onDone }: { meetingId: string; seg: Segment;
 
 /** Transcript tab: click a line to play it; the line under the playhead is highlighted and scrolled into view; the quote
  *  of the evidence being played is marked. The host can correct the text before confirm (segment_id never changes). */
-export function TranscriptView({ meetingId, transcript, highlight, editable, readOnly }: {
+export function TranscriptView({ meetingId, transcript, highlight, editable, readOnly, focusSegmentId }: {
   meetingId: string; transcript: Transcript; highlight?: Highlight; editable?: boolean; readOnly?: boolean;
+  /** From `?seg=` (Search hit, Ask citation): this line is marked and scrolled into view. */
+  focusSegmentId?: string | null;
 }) {
   const { playSegment, state } = usePlayer();
   const [q, setQ] = useState("");
@@ -61,6 +66,10 @@ export function TranscriptView({ meetingId, transcript, highlight, editable, rea
     if (hl) refs.current[hl.segmentId]?.scrollIntoView({ block: "center" });
   }, [hl?.segmentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (focusSegmentId && !hl) refs.current[focusSegmentId]?.scrollIntoView?.({ block: "center" });
+  }, [focusSegmentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!transcript.segments.length) return <Empty title={t.meeting.noTranscript} />;
   return (
     <Card className="transcript">
@@ -78,15 +87,16 @@ export function TranscriptView({ meetingId, transcript, highlight, editable, rea
             ) : (
               <button
                 type="button"
-                className={`t-line ${current === g.segment_id ? "playing" : ""} ${hl?.segmentId === g.segment_id ? "hl" : ""}`}
+                className={`t-line ${current === g.segment_id ? "playing" : ""} ${hl?.segmentId === g.segment_id || focusSegmentId === g.segment_id ? "hl" : ""}`}
                 onClick={() => playSegment({ meetingId, segmentId: g.segment_id, startMs: g.start_ms, endMs: g.end_ms, speaker: names[g.speaker_id], quote: g.text })}
               >
-                <Avatar name={names[g.speaker_id]} id={transcript.speakers.find((x) => x.speaker_id === g.speaker_id)?.display_name ?? g.speaker_id} />
-                <div className="min-w-0">
+                {/* v3 (Figma 07): one row per line: time | speaker | words */}
+                <span className="mono t-time">{fmtClock(g.start_ms)}</span>
+                <span className="t-who">
+                  <Avatar name={names[g.speaker_id]} id={transcript.speakers.find((x) => x.speaker_id === g.speaker_id)?.display_name ?? g.speaker_id} />
                   <span className="who">{names[g.speaker_id]}</span>
-                  <span className="mono">{fmtClock(g.start_ms)}</span>
-                  <p>{parts ? <>{parts[0]}<mark className="q-hl">{parts[1]}</mark>{parts[2]}</> : g.text}</p>
-                </div>
+                </span>
+                <p>{parts ? <>{parts[0]}<mark className="q-hl">{parts[1]}</mark>{parts[2]}</> : g.text}</p>
               </button>
             )}
             {editable && editing !== g.segment_id && (

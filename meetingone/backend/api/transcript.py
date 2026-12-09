@@ -40,6 +40,7 @@ def list_speakers(a: MeetingAccess = Depends(access), s: Session = Depends(db)):
 class SpeakerUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user_id: int | None = None
+    guest_id: int | None = None
     display_name: str | None = None
 
 
@@ -54,17 +55,26 @@ def name_speaker(speaker_id: str, body: SpeakerUpdate, a: MeetingAccess = Depend
         raise not_found("speaker")
     fields = body.model_fields_set
     if not fields:
-        raise invalid("give user_id or display_name")
-    if "user_id" in fields and body.user_id is not None:
+        raise invalid("give user_id, guest_id or display_name")
+    if body.user_id is not None and body.guest_id is not None:
+        raise invalid("give either user_id or guest_id, not both")
+    if body.user_id is not None:
         if not repo.is_participant(mt, body.user_id):
             raise invalid("user is not a participant of this meeting", {"field": "user_id"})
         user = s.get(m.User, body.user_id)
-        sp.user_id, sp.display_name = user.user_id, user.display_name
+        sp.user_id, sp.guest_id, sp.display_name = user.user_id, None, user.display_name
+    elif body.guest_id is not None:
+        g = next((x for x in mt.guests if x.guest_id == body.guest_id), None)
+        if g is None:
+            raise invalid("not a guest of this meeting", {"field": "guest_id"})
+        sp.user_id, sp.guest_id, sp.display_name = None, g.guest_id, g.display_name
     else:
-        name = (body.display_name or "").strip() or None
+        name = repo.clean_name(body.display_name) or None  # NFC + whitespace collapsed, like guest names
         if name and len(name) > 60:
-            raise invalid("display_name is too long")
-        sp.user_id, sp.display_name = None, name
+            raise invalid("display_name is too long", {"field": "display_name"})
+        if name and not repo.name_ok(name):
+            raise invalid(repo.NAME_RULE, {"field": "display_name"})
+        sp.user_id, sp.guest_id, sp.display_name = None, None, name
     sp.named_by = "reviewer" if sp.display_name else None
     sp.match_score = None if sp.named_by == "reviewer" else sp.match_score
     s.flush()      # the speakers_rename trigger renames + reassigns the tasks of this speaker

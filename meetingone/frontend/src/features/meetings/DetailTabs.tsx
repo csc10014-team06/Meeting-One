@@ -1,12 +1,14 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { usePlayer } from "@/player/PlayerProvider";
-import type { Meeting, Task, Transcript } from "@/api/types";
-import { useSummary, useTasks } from "@/api/tasks";
+import type { Meeting, Task, TaskAssignee, Transcript, WorkStatus } from "@/api/types";
+import { useSummary, useTasks, useUpdateGuestWork } from "@/api/tasks";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Avatar, Banner, Card, DuePill, Empty, ErrorBox, Pill, Spinner } from "@/ui";
+import { Banner, Card, DuePill, Empty, ErrorBox, Pill, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { WorkPill } from "@/features/tasks/TaskManagerPage";
+import { AssigneeList } from "@/features/tasks/AssigneeStatus";
+import { errorText } from "@/api/errorText";
 
 export const reviewTone = { draft: "warning", approved: "success", rejected: "neutral" } as const;
 
@@ -42,6 +44,28 @@ function TaskStatus({ m, task }: { m: Meeting; task: Task }) {
   return <Pill tone={reviewTone[task.status]}>{t.tasks[task.status]}</Pill>;
 }
 
+const WORK: WorkStatus[] = ["todo", "in_progress", "done"];
+
+/** Guests cannot sign in (D16/D17): after confirm the host sets the status of a guest's part of the task. */
+export function GuestStatusSelect({ m, task, a }: { m: Meeting; task: Task; a: TaskAssignee }) {
+  const update = useUpdateGuestWork(m.meeting_id);
+  const toast = useToast();
+  const name = a.display_name ?? "?";
+  return (
+    <Select
+      className="mini-select"
+      aria-label={t.review.guestStatus(name, task.title)}
+      value={a.work_status ?? "todo"}
+      disabled={update.isPending}
+      onChange={(v) => v !== a.work_status && update.mutate({ taskId: task.task_id, guestId: a.guest_id!, patch: { work_status: v as WorkStatus } }, {
+        onSuccess: () => toast(t.review.guestSaved(name)),
+        onError: (e) => toast(errorText(e)),
+      })}
+      options={WORK.map((s) => ({ value: s, label: t.tm.cols[s] }))}
+    />
+  );
+}
+
 /** Tasks tab (v2 table): task with its evidence, assignee, deadline, status. Participants see it read-only. */
 export function TasksTab({ m, transcript }: { m: Meeting; transcript?: Transcript }) {
   const tasks = useTasks(m.meeting_id);
@@ -52,6 +76,8 @@ export function TasksTab({ m, transcript }: { m: Meeting; transcript?: Transcrip
   if (tasks.isError) return <ErrorBox error={tasks.error} onRetry={() => tasks.refetch()} />;
   const list = (tasks.data?.tasks ?? []).filter((x) => x.status !== "rejected");
   if (!list.length) return <Empty title={t.tasks.none} />;
+  const confirmed = m.review_state === "confirmed";
+  const canSetGuests = confirmed && m.my_role === "host";
   return (
     <>
       <Banner kind="info">{m.review_state === "confirmed" ? t.meeting.tasksLive : t.meeting.inReviewBanner}</Banner>
@@ -77,10 +103,9 @@ export function TasksTab({ m, transcript }: { m: Meeting; transcript?: Transcrip
                   </small>
                 </td>
                 <td>
-                  <span className="who-cell">
-                    <Avatar name={x.assignee.display_name} id={x.assignee.display_name} size={24} />
-                    {x.assignee.display_name ?? <span className="hint">{t.common.unassigned}</span>}
-                  </span>
+                  {/* D17: every assignee with their own status; the host sets a guest's status (after confirm) */}
+                  <AssigneeList rows={x.assignees} showStatus={confirmed && x.status === "approved"}
+                                status={(a) => (canSetGuests && x.status === "approved" && a.guest_id ? <GuestStatusSelect m={m} task={x} a={a} /> : undefined)} />
                 </td>
                 <td title={x.deadline_text ?? undefined}><DuePill deadline={x.deadline} done={x.work_status === "done"} /></td>
                 <td><TaskStatus m={m} task={x} /></td>

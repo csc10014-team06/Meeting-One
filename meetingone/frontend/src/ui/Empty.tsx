@@ -1,4 +1,6 @@
 import { t } from "@/i18n";
+import { ApiError } from "@/api/client";
+import { errorText } from "@/api/errorText";
 import type { ReactNode } from "react";
 
 export function Empty({ title, children }: { title: ReactNode; children?: ReactNode }) {
@@ -14,7 +16,8 @@ export function Spinner({ label }: { label?: string }) {
 }
 
 export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const msg = error instanceof Error ? error.message : String(error);
+  // server errors in the user's language (by code); other errors keep their own text
+  const msg = error instanceof ApiError ? errorText(error) : error instanceof Error ? error.message : String(error);
   return (
     <div className="fail-card" role="alert">
       <div>{msg}</div>

@@ -44,10 +44,10 @@ answers `404`; host-only actions answer `403 forbidden` to participants. New err
 | POST, GET, DELETE | `/me/voice-sample` | Multipart `file` + `consent=true`; 16 kHz mono WAV; `422` if shorter than 20 s |
 | GET | `/me/voice-sample/audio` | Listen back to my own sample |
 | GET | `/me/tasks?status=` | My approved tasks of confirmed meetings, sorted by deadline |
-| PATCH | `/me/tasks/{meeting_id}/{task_id}` | `{work_status: todo|in_progress|done}`, assignee only |
+| PATCH | `/me/tasks/{meeting_id}/{task_id}` | `{work_status: todo|in_progress|done, progress_note}`, assignees only; changes only the caller's own part (D17) |
 | DELETE | `/meetings/{id}` | Host only; removes rows and files |
 
-### Shared server (D16, proposed)
+### Shared server (D18, proposed)
 Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and `private_directory`.
 
 | Situation | Answer |
@@ -66,19 +66,142 @@ Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and 
 | POST | `/meetings/{id}/speakers/confirm` | Checkpoint 1; starts summary + task extraction |
 | PATCH | `/meetings/{id}/segments/{segment_id}` | Edit text only; `409` when a task quote would stop matching |
 | POST | `/meetings/{id}/tasks` | Manual task, at least one evidence segment (rule 5) |
-| POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee user |
+| POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee (user or guest, D16) or with an unresolved AI name (D17) |
 
 Changes: `POST /meetings` takes `participant_ids` (comma-separated, caller = host); `GET /meetings` lists only my
 meetings; status gains `awaiting_speakers` (between `transcribing` and `summarizing`, `review_state = naming_speakers`);
 `PUT /speakers/{speaker_id}` takes `{user_id}` or `{display_name}`; tasks gain `assignee.user_id`, `source`,
-`work_status`, and each evidence item gains `start_ms`, `end_ms`, `speaker_id`, `text`.
+`work_status` (computed from the assignees since D17), and each evidence item gains `start_ms`, `end_ms`, `speaker_id`, `text`.
 
 Lifecycle: `queued -> diarizing -> transcribing -> awaiting_speakers` (host names speakers) `-> summarizing -> done`
 (`review_state = in_review`, host approves/rejects/edits) `-> confirm` (`review_state = confirmed`, read-only, approved
 tasks appear in "My tasks"). `failed` at any processing step, with Retry.
 
+## v0.3 additions (contract PR: Search and Ask, parallel round)
+
+Both endpoints exist from this contract PR on and answer `501 not_implemented` until their feature branch merges.
+The frontend works against the MSW mocks (`VITE_MOCK=1`, `src/mocks/search.ts`, `src/mocks/ask.ts`) meanwhile.
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/search?q=&limit=&offset=` | Transcript lines matching `q` (2-200 chars, plain words) in meetings I host or take part in. Page of `SearchHit`: `meeting_id`, `meeting_title`, `meeting_date`, `segment_id`, `speaker_id`, `speaker_name`, `start_ms`, `end_ms`, `snippet` = `[{text, hit}]` (plain text, `hit` parts drawn highlighted). Newest meeting first. |
+| POST | `/meetings/{id}/ask` | `{question}` (1-500 chars). Answer `{found, answer, citations[{segment_id, quote, speaker_id, speaker_name, start_ms, end_ms}]}`. Every citation is checked (segment in this meeting, quote an exact substring); none valid -> `found: false`, `answer: null`. `409 not_ready` before the transcript, `429 rate_limited` over `ASK_MAX_PER_MIN`, `502 llm_failed` when Gemini fails. Nothing stored. |
+
+Opening a moment of a meeting from either feature: call `useOpenSegment()` (`src/features/meetings/segmentLink.ts`)
+inside the click handler. It plays the line and opens `/meetings/{id}?tab=transcript&seg={segment_id}`, which scrolls
+to and marks that line.
+
+## Export (minutes as Markdown / PDF)
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/meetings/{id}/export.md?include=summary,tasks,transcript&lang=vi` | Download the minutes (biên bản) as `text/markdown` (attachment, file `bien-ban-<title>-<meeting_id>.md`). `include` defaults to `summary,tasks`; `lang` is `vi` (default) or `en`. Any participant may export. `409 not_ready` when summary/tasks are asked before `done`, or the transcript before it exists; `422` for an unknown section or language. |
+
+Document: header table (date, duration, host, participants, project, status, exported at/by), then the sections in
+the fixed order summary -> tasks (table + evidence with time, segment_id, speaker, quote) -> transcript. Rejected tasks
+are left out, `confidence` is not exported, an unknown assignee/deadline is written as unknown (plus `deadline_text`).
+A meeting the host has not confirmed starts with an "AI draft" banner (D02), demo/simulated data with a demo banner
+(D07). User and LLM text is escaped. PDF: the frontend print page `/meetings/{id}/print?include=...` + the browser's
+"Save as PDF"; the server has no PDF library.
+
+## Guests and attaching a meeting to a project (D16)
+A **guest** is a name only (someone at the meeting without an account): it can name a speaker and be a task assignee,
+but gives **no access** (no login, no "My tasks", no notifications, no flags). Guests belong to one meeting.
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/meetings/{id}/guests` | `{display_name}`; adds a guest, `201` + Meeting |
+| DELETE | `/meetings/{id}/guests/{guest_id}` | Removes a guest, `204`; `404` if not a guest of this meeting |
+| PUT | `/meetings/{id}/project` | `{project_id: int \| null}`; attaches the meeting to a project, `null` detaches; `200` + Meeting |
+
+- Add/remove guests: host only (`403`), and only before confirm (`409 conflict` when confirmed).
+- Guest names: stored Unicode **NFC** with whitespace collapsed, 1-60 characters, at most **20** guests per meeting.
+  A name must contain a letter or digit and no invisible/control characters (Unicode categories Cc/Cf: zero-width
+  space, bidi controls...). A name must be unique in the meeting, compared after NFC + Python `casefold()` (so a
+  decomposed "ậ" equals the precomposed one), against every participant's `display_name`, `full_name`
+  and nicknames, and against the other guests. `N.Nhật` and `M.Nhật` are different names. Breaking a rule: `422
+  invalid_request` with `details.field = "display_name"` (+ `details.name` on a clash).
+- Deleting a guest that is still an assignee (one of a task's `assignees`, D17) or a speaker name: `409 conflict`,
+  `details: {task_ids: [...], speaker_ids: [...]}`.
+- Upload: `POST /meetings` also takes the repeated form field `guest_names` (same rules; `details.field = "guest_names"`).
+- Meeting gains `guests: [{guest_id, display_name}]` (always present, maybe empty).
+- Task `assignee` gains `guest_id`: `{speaker_id, display_name, user_id, guest_id}`; at most one of `user_id` / `guest_id`
+  is set; unknown assignee = both `null` (P02). `PATCH` task `assignee` takes `{user_id}`, `{guest_id}` or `null`
+  (both ids -> `422`; a guest of another meeting -> `422`). `POST /meetings/{id}/tasks` takes optional `assignee_guest_id`.
+  Since D17 a task has a list `assignees` (see below); `assignee` is its first entry and these single-assignee forms
+  still work as a 1-item list.
+- Speaker gains `guest_id`; `PUT /speakers/{speaker_id}` takes `{user_id}`, `{guest_id}` or `{display_name}` (one replaces
+  the others; the speaker's tasks are renamed as before). A free-text `display_name` follows the same character rules
+  (NFC, letter/digit, no Cc/Cf, max 60): `422`, `details: {field: "display_name"}`.
+- Name matching (AI speaker/assignee names -> people) uses the same NFC + casefold; a participant always wins over a
+  guest with the same name (a guest clashing with a participant renamed later is left out of the pipeline).
+- Confirm: a task assigned to a guest counts as **assigned**. Only accounts get notifications and "My tasks". Since D17
+  the host sets a guest's work status (see below).
+- `PUT /meetings/{id}/project`: host only (`403`); also allowed after confirm. The project must be one the caller is a
+  member of (`404` otherwise or if unknown) and not archived (`422`, `details.field = "project_id"`). Because the project
+  owner can see and resolve flags of the meeting's tasks, the caller must **own the project or the project owner must be a
+  participant of the meeting**; otherwise `403 forbidden`, message `"the project owner must take part in the meeting"`,
+  `details: {field: "project_id"}`. Sending the current `project_id` again is a no-op `200` (even if that project is now
+  archived); `null` detaches. Participants are **not** added to the project automatically.
+
+## Several assignees per task (D17)
+A task has **0-30 assignees** (participant accounts and/or guests of the meeting). Each person has their **own**
+work status (`todo | in_progress | done`) and progress note; the task is done only when **all** of them (guests
+included) are done. Flags are per person. The AI output is unchanged (`tasks.schema.json` 2.0.0: 0 or 1 assignee per
+task); P02 holds: no assignee = empty list.
+
+| Method | Path | Does |
+|---|---|---|
+| PATCH | `/meetings/{id}/tasks/{task_id}/assignees/guest/{guest_id}` | `{work_status?, progress_note?}`; the host sets a guest's part, `200` + Task |
+
+- Task gains `assignees: [{speaker_id, display_name, user_id, guest_id, work_status, progress_note}]`, in display
+  order (`[]` = nobody). Both ids `null` = an AI name nobody resolved yet. `assignee` = the first entry (or the all-null
+  object) so the task still has the schema shape; `progress_note` = the first entry's note.
+- Task `work_status` is **computed**: `null` before confirm (or when the task is not approved); `done` when every
+  assignee is done; `in_progress` once anyone is `in_progress` or `done`; else `todo`.
+- `PATCH /meetings/{id}/tasks/{task_id}` takes `assignees: [{user_id} | {guest_id}, ...]`, which **replaces** the list
+  (`[]` clears it). `422 invalid_request` (`details.field = "assignees"`) for: the same person twice, more than 30
+  people, an item with both or neither id, a user who is not a participant, a guest of another meeting. The old
+  `assignee` still works as a 1-item list (`null` or `{}` clears); sending both `assignee` and `assignees` -> `422`.
+- `POST /meetings/{id}/tasks` takes `assignees` (same shape and rules); not together with `assignee_user_id` /
+  `assignee_guest_id` (`422`).
+- `?assignee_speaker_id=` on `GET /meetings/{id}/tasks` matches any assignee row with that speaker. Naming a speaker
+  renames every assignee row with that `speaker_id`; a row that would become a person the task already has is dropped.
+- Confirm: `details.unassigned_task_ids` lists kept tasks with no assignee **or** with an unresolved row. On confirm
+  every assignee row (accounts and guests) gets `work_status = todo`, and every account assignee gets
+  `tasks_assigned`.
+- Guest status endpoint: guests cannot sign in, so the host sets their part. Host only (`403`); `409 conflict` before
+  confirm or when the task was removed (`details.status`); `404` when the guest is not an assignee of the task; `422`
+  for an empty body, a bad `work_status` or a note over 500 characters. Account rows are changed only by their owner
+  (`/me/tasks`).
+- My tasks (`GET /me/tasks`, MyTask): one item per (task, me). `work_status`, `progress_note`, `flag` and `column` are
+  the **caller's own**; new `flags: Flag[]` lists every open flag of the task (other people's flags without `note` and
+  `suggested`: those are for the host). `PATCH /me/tasks/...` changes only my
+  row; only **my** open flag blocks a status change (`409`). Every assignee may flag the task once: `409` only when I
+  already have an open flag; withdraw removes only my flag.
+- `task_done` notification (to the host, when my part becomes `done`) gains `params.done_all: bool` = the whole task is
+  now done. The guest status endpoint sends no notification (the host made the change).
+- Flags resolve (`/flags`): items show the task from the flagger's point of view. `edit` resets only the flagger's row
+  to `todo`, and the other account assignees get a `task_edited` notification `{task_title, by}`; `reassign` with `user_id` replaces the flagger's row with that person (`todo`, no note); if the person is
+  already an assignee only the flagger's row is removed; `user_id` = the flagger -> `422` (the UI leaves the flagger out
+  of the picker). `remove` rejects the whole task and resolves **all** its open flags (`resolution = removed`).
+- Projects: in the overview a task's `flag` = its oldest open flag and `column` = `flagged` if anyone flagged, else the
+  computed status. `stats.done` counts tasks where every assignee is done and no flag is open; `flagged` = tasks with at
+  least one open flag. `by_member` counts each member's own row and own flag.
+
+## Profile pictures
+| Method | Path | Notes |
+|---|---|---|
+| PUT | `/me/avatar` | Multipart `file`: PNG, JPEG or WebP, at most 2 MB (type read from the bytes; never SVG). Returns `User` |
+| DELETE | `/me/avatar` | Back to initials. Returns `User` |
+| GET | `/avatars/{name}` | Any signed-in user. The name is random and changes with every picture, so it is cached for a year |
+
+`User`, `UserBrief`, `PersonRef` (flags) and `TaskAssignee` carry `avatar_url` (null = show initials; null for guests).
+The UI crops the picture to a 256 px square before upload, which also drops the photo's metadata (EXIF).
+
 ## Upload
-`POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`).
+`POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`),
+`guest_names` (repeated, optional; see D16 above).
 Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
 
 ## Status
@@ -89,13 +212,15 @@ Transcript is available from `summarizing`; summary and tasks only when `done`; 
 
 ## Tasks
 Task fields are those of the schema (`task_id`, `title`, `assignee{speaker_id,display_name}`, `deadline`, `deadline_text`, `evidence[{segment_id,quote}]`, `confidence`)
-plus **PROPOSED** `status` (`draft | approved | rejected`, new tasks start as `draft`) and `updated_at`.
-`PATCH` accepts any of `title`, `assignee`, `deadline`, `deadline_text`, `status`; `evidence`/`confidence` are read-only.
+plus **PROPOSED** `status` (`draft | approved | rejected`, new tasks start as `draft`) and `updated_at`, and since D17
+`assignees[]` (`assignee` = the first of them).
+`PATCH` accepts any of `title`, `assignees` (or the old `assignee`), `deadline`, `deadline_text`, `status`; `evidence`/`confidence` are read-only.
 Deadline = local `YYYY-MM-DDTHH:MM` (23:59 when only the day was said, D10); unknown deadline = `null` (keep `deadline_text`); unknown assignee = `{speaker_id: null, display_name: null}` until P02 is decided. The list is not paginated; filter with `?status=` and `?assignee_speaker_id=`.
 
 ## Speaker naming
 `PUT /meetings/{id}/speakers/{speaker_id}` body `{"display_name": "N.Nhật"}` (`null` clears). The server updates `speakers[]` in the transcript and
-`assignee.display_name` of all tasks with that `speaker_id`; `speaker_id` never changes. Use `N.Nhật` / `M.Nhật`, never just "Nhật".
+`assignee.display_name` of all tasks with that `speaker_id` (since D17: every assignee row with that `speaker_id`); `speaker_id` never changes. v0.2 also takes `{user_id}`, and
+D16 `{guest_id}` (see Guests above). Use `N.Nhật` / `M.Nhật`, never just "Nhật".
 
 ## Pagination
 List endpoints use `?limit=` (1-100, default 20) and `?offset=` (default 0). Response: `{ "items": [...], "total": 42, "limit": 20, "offset": 0 }`.
@@ -104,7 +229,8 @@ List endpoints use `?limit=` (1-100, default 20) and `?offset=` (default 0). Res
 Every non-2xx response: `{ "error": { "code": "...", "message": "human readable", "details": {} } }`.
 Codes: `invalid_request` (400/422), `unsupported_media_type` (415), `file_too_large` (413), `audio_too_long` (413), `not_found` (404), `not_ready` (409),
 `signup_closed` (403), `rate_limited` / `quota_exceeded` (429), `server_storage_full` (507),
-`processing_failed`/`asr_failed`/`diarization_failed`/`llm_failed` (inside a failed status), `internal_error` (500).
+`processing_failed`/`asr_failed`/`diarization_failed`/`llm_failed` (inside a failed status; `llm_failed` is also the 502 of `/ask`), `internal_error` (500),
+`not_implemented` (501, endpoint in the contract but its feature is not merged yet).
 
 ## Example responses (mock data for the frontend)
 Based on `data/samples/meetingone_demo_001.*`.
@@ -149,7 +275,9 @@ Based on `data/samples/meetingone_demo_001.*`.
 { "format_version": "2.0.0", "meeting_id": "meetingone_demo_001", "timezone": "Asia/Ho_Chi_Minh", "source": "transcript",
   "tasks": [ { "task_id": "task_0001",
     "title": "So sánh hai API speech-to-text trên ba file tiếng Việt, báo cáo lỗi diarization và thời gian xử lý",
-    "assignee": { "speaker_id": "spk_02", "display_name": "N.Nhật" },
+    "assignee": { "speaker_id": "spk_02", "display_name": "N.Nhật", "user_id": null, "guest_id": null },
+    "assignees": [ { "speaker_id": "spk_02", "display_name": "N.Nhật", "user_id": null, "guest_id": null,
+                     "work_status": null, "progress_note": null } ],
     "deadline": "2026-10-26T23:59", "deadline_text": "trước ngày 26/10",
     "evidence": [ { "segment_id": "seg_0002", "quote": "Mình sẽ kiểm thử trên ba file tiếng Việt và gửi bảng kết quả trước ngày 26/10." } ],
     "confidence": 0.97, "status": "draft", "updated_at": "2026-10-24T09:03:10+07:00" } ] }

@@ -17,6 +17,25 @@ from backend.settings import Settings
 PASSWORD = "matkhau-123"
 
 
+@pytest.fixture(autouse=True)
+def response_contract(monkeypatch):
+    """Every response a test receives must follow docs/openapi.yaml (status documented, JSON body valid)."""
+    from backend.tests.response_contract import problems
+
+    found: list[str] = []
+    original = TestClient.request
+
+    def request(self, method, url, *args, **kwargs):
+        r = original(self, method, url, *args, **kwargs)
+        found.extend(problems(method.upper(), r.request.url.path, r.status_code,
+                              r.headers.get("content-type", ""), r.content))
+        return r
+
+    monkeypatch.setattr(TestClient, "request", request)
+    yield
+    assert not found, "responses differ from docs/openapi.yaml:\n" + "\n".join(dict.fromkeys(found))
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(data_dir=tmp_path / "var", env_file=tmp_path / "missing.env", fake_delay=0)

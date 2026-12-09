@@ -32,6 +32,12 @@ export function url(path: string, query?: Record<string, unknown>): string {
   return `${API}${path}${s ? `?${s}` : ""}`;
 }
 
+/** Called when a request answers 401 (session expired or revoked by a password change); RequireAuth sets it. */
+let onUnauthenticated: (() => void) | null = null;
+export function setUnauthenticatedHandler(fn: (() => void) | null): void {
+  onUnauthenticated = fn;
+}
+
 export async function api<T>(path: string, o: Opts = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   let body: BodyInit | undefined;
@@ -52,6 +58,8 @@ export async function api<T>(path: string, o: Opts = {}): Promise<T> {
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, "network_error", t.common.networkError);
   }
+  // a wrong password on /auth/login is also 401: that one stays on the form
+  if (res.status === 401 && !path.startsWith("/auth/")) onUnauthenticated?.();
   if (!res.ok) throw await toError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -79,4 +87,19 @@ export function uploadWithProgress<T>(path: string, form: FormData, onProgress: 
     };
     xhr.send(form);
   });
+}
+
+/** GET a file (e.g. the Markdown export) as a Blob; errors become ApiError like api(). The server's
+ * Content-Disposition file name is returned so the saved file keeps it. */
+export async function fetchFile(path: string, query?: Record<string, unknown>): Promise<{ blob: Blob; fileName: string | null }> {
+  let res: Response;
+  try {
+    res = await fetch(url(path, query), { credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "network_error", t.common.networkError);
+  }
+  if (!res.ok) throw await toError(res);
+  const cd = res.headers.get("Content-Disposition") ?? "";
+  const fileName = /filename="([^"]+)"/.exec(cd)?.[1] ?? null;
+  return { blob: await res.blob(), fileName };
 }

@@ -26,10 +26,15 @@ def _log(msg: str) -> None:
     print(f"[gemini {time.strftime('%H:%M:%S')}] {msg}", file=sys.stderr, flush=True)
 
 
-def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "gemini-4-hydrogen",
+def generate_json(system: str, user: str, schema: dict, api_key: str, model: str = "deepseek-ai/DeepSeek-V4.1-Flash-1017",
                   temperature: float | None = None, retries: int = 4, timeout: int = 300,
                   thinking: str | None = None) -> tuple[dict, dict]:
-    """Returns (parsed JSON answer, raw API response). Retries 429/5xx (free tier has low rate limits)."""
+    """Returns (parsed JSON answer, raw API response). Retries 429/5xx (free tier has low rate limits).
+    Only models named gemini-* use this Gemini client; any other model goes to DeepInfra (ai/llm/deepinfra.py)."""
+    if not model.startswith("gemini"):
+        from . import deepinfra
+        return deepinfra.generate_json(system, user, schema, api_key, model, temperature=temperature,
+                                       retries=retries, timeout=timeout, thinking=thinking)
     import requests
 
     body = {
@@ -77,6 +82,9 @@ def generate_json(system: str, user: str, schema: dict, api_key: str, model: str
 
 
 def parse_answer(raw: dict) -> dict:
+    if "choices" in raw:  # DeepInfra / OpenAI-style answer (also what reuse_raw reads back)
+        from . import deepinfra
+        return deepinfra.parse_answer(raw)
     cands = raw.get("candidates") or []
     if not cands:
         raise GeminiError(f"no candidates (blocked?): {json.dumps(raw.get('promptFeedback', raw), ensure_ascii=False)[:600]}")

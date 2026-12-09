@@ -61,6 +61,24 @@ export function useUpdateMe() {
   });
 }
 
+/** Set (a square picture from lib/squareImage) or remove my profile picture. Every list that shows people carries
+ *  their avatar_url, so all cached queries are refreshed. */
+export function useAvatar() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (pic: Blob | null) => {
+      if (!pic) return api<User>("/me/avatar", { method: "DELETE" });
+      const form = new FormData();
+      form.append("file", pic, pic.type === "image/webp" ? "avatar.webp" : "avatar.jpg");
+      return api<User>("/me/avatar", { method: "PUT", form });
+    },
+    onSuccess: (u) => {
+      qc.setQueryData(meKey, u);
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] });
+    },
+  });
+}
+
 export function useUserSearch(q: string) {
   return useQuery({
     queryKey: ["users", q],

@@ -2,7 +2,7 @@
 
 Read this first. It is the shared context for everyone on the team, so keep it short and true.
 Course project CS252, team of 7. Development runs on **localhost**; one shared host publishes the app over HTTPS
-(Tailscale Funnel) for the 7 team accounts only, sign-up closed (D16, proposed). Team language is Vietnamese
+(Tailscale Funnel) for the 7 team accounts only, sign-up closed (D18, proposed). Team language is Vietnamese
 (English technical terms mixed in); reply in simple Vietnamese when the user writes Vietnamese.
 
 ## What the app does
@@ -33,7 +33,7 @@ the old LLM test outputs (`task`, `assignee` as a string, `source_segment_ids`);
 (`ai/llm/README.md`). `confidence` may be `null` when the model gives no score; `summary` (minutes text) is optional.
 
 ## Folders
-- `backend/`  API + database (localhost, or the shared host behind the tunnel, D16) (upload audio, call ASR/LLM, store transcript/tasks, review/confirm endpoints)
+- `backend/`  API + database (localhost, or the shared host behind the tunnel, D18) (upload audio, call ASR/LLM, store transcript/tasks, review/confirm endpoints)
 - `frontend/` UI: upload, transcript view with evidence + audio play, task review (Draft -> edit -> approve)
 - `ai/pipeline.py` the AI pipeline the backend imports (audio -> transcript -> summary + tasks), see `docs/ai-pipeline.md`
 - `ai/speech/` ASR + diarization experiments, benchmark and report
@@ -63,6 +63,7 @@ App upload accepts wav, mp3, m4a, webm (limit 200 MB).
 ## In scope since D11 (technical plan 15/11)
 Accounts (email + password), voice samples recorded in the browser (consent required) to pre-name speakers,
 host review in two checkpoints (name speakers, confirm tasks), a personal "My tasks" page.
+Since D19: search across meetings and "Ask the meeting" (answers cite checked transcript lines, never guess).
 
 ## Out of scope for the MVP (do later)
 Real-time transcription, bots or extensions that join Google Meet, email sending. (Projects, task manager, flags

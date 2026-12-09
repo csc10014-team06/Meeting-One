@@ -12,6 +12,7 @@ import { useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Card, Field, Icon, Input, Select } from "@/ui";
 import { t } from "@/i18n";
+import { MAX_GUESTS, cleanName, foldName, guestError, guestNameError } from "./guestNames";
 import { uploadErrorText } from "./uploadErrors";
 
 const EXT = [".wav", ".mp3", ".m4a", ".webm"];
@@ -21,6 +22,7 @@ function checkFile(f: File): string | null {
   const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
   if (!EXT.includes(ext)) return t.newMeeting.badType;
   if (f.size > MAX_MB * 1024 * 1024) return t.newMeeting.tooBig;
+  if (f.size === 0) return t.newMeeting.emptyFile; // the server refuses an empty file (422)
   return null;
 }
 
@@ -55,6 +57,8 @@ export function NewMeetingPage() {
   });
   const people = watch("people");
   const project = watch("project");
+  // the server needs the project owner among the participants (else 403): their chip cannot be removed
+  const ownerId = projects.data?.items.find((x) => String(x.project_id) === project)?.owner?.user_id ?? null;
   const projectOptions = (projects.data?.items ?? []).map((p) => ({ value: String(p.project_id), label: p.name }));
   const chooseProject = (v: string) => {
     setValue("project", v);
@@ -76,6 +80,27 @@ export function NewMeetingPage() {
   const [over, setOver] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [guests, setGuests] = useState<string[]>([]);
+  const [guestDraft, setGuestDraft] = useState("");
+  const [guestErr, setGuestErr] = useState<string | null>(null);
+  /** Adds the typed guest; returns the new guest list, or null (and shows the error) when the name is not valid. */
+  const addGuest = (): string[] | null => {
+    const name = cleanName(guestDraft);
+    if (!name) return guests;
+    // the server also checks participants' nicknames, which this page does not know
+    const taken = [me.display_name, me.full_name, ...people.flatMap((p) => [p.display_name, p.full_name ?? ""]), ...guests];
+    const bad = guestNameError(name) ?? (guests.length >= MAX_GUESTS ? t.guests.errMax : null)
+      ?? (taken.some((x) => x && foldName(x) === foldName(name)) ? t.guests.errDup(name) : null);
+    if (bad) {
+      setGuestErr(bad);
+      return null;
+    }
+    const next = [...guests, name];
+    setGuests(next);
+    setGuestDraft("");
+    setGuestErr(null);
+    return next;
+  };
   const input = useRef<HTMLInputElement>(null);
   const search = useUserSearch(q);
   const { privateDirectory } = useServerFlags();
@@ -94,12 +119,16 @@ export function NewMeetingPage() {
 
   const submit = handleSubmit(async (v) => {
     if (!v.file) return;
+    // a guest name typed but not added yet is added now, or blocks the upload with its error
+    const guestList = addGuest();
+    if (!guestList) return;
     const form = new FormData();
     form.append("file", v.file);
     form.append("title", v.title);
     form.append("meeting_date", v.meeting_date);
     form.append("participant_ids", v.people.map((p) => p.user_id).join(","));
     if (v.project) form.append("project_id", v.project);
+    for (const g of guestList) form.append("guest_names", g);
     setErr(null);
     setProgress(0);
     try {
@@ -108,18 +137,21 @@ export function NewMeetingPage() {
       nav(`/meetings/${m.meeting_id}/processing`);
     } catch (e) {
       setProgress(null);
-      setErr(e instanceof ApiError ? uploadErrorText(e) : t.common.networkError);
+      setErr(e instanceof ApiError ? (e.details.field === "guest_names" ? guestError(e) : uploadErrorText(e)) : t.common.networkError);
     }
   });
 
   const uploading = progress !== null;
   return (
-    <form className="form-col" noValidate onSubmit={submit}>
+    <form className="form-col nm-page" noValidate onSubmit={submit}>
       <div>
         <h1 className="page-title">{t.newMeeting.title}</h1>
         <p className="lead">{t.newMeeting.sub}</p>
       </div>
 
+      {/* v3 (Figma 09): meeting details on the left, the recording, consent and upload on the right */}
+      <div className="nm-grid">
+      <div className="nm-col">
       <Card className="form-card">
         <h3>{t.nm2.secProject}</h3>
         <Field label={t.nm2.project} htmlFor="nmProject">
@@ -152,7 +184,7 @@ export function NewMeetingPage() {
           <div className="people-results">
             {results.map((u) => (
               <button key={u.user_id} type="button" onClick={() => { setPeople([...people, u]); setQ(""); }}>
-                <Avatar name={u.display_name} id={u.user_id} />
+                <Avatar name={u.display_name} id={u.user_id} src={u.avatar_url} />
                 <span className="flex-1"><b>{u.display_name}</b> <small>{u.full_name} · {u.email}</small></span>
                 <small>{u.has_voice_sample ? t.newMeeting.hasVoice : t.newMeeting.noVoice}</small>
               </button>
@@ -160,18 +192,35 @@ export function NewMeetingPage() {
           </div>
         )}
         <div className="chips">
-          <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} size={24} /> {me.display_name} <span className="hint">· {t.common.host}</span></span>
+          <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} src={me.avatar_url} size={24} /> {me.display_name} <span className="hint">· {t.common.host}</span></span>
           {people.map((p) => (
             <span key={p.user_id} className="person-chip">
-              <Avatar name={p.display_name} id={p.user_id} size={24} /> {p.display_name}
-              <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
+              <Avatar name={p.display_name} id={p.user_id} src={p.avatar_url} size={24} /> {p.display_name}
+              {p.user_id === ownerId ? <span className="hint">· {t.project.owner}</span> : <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setPeople(people.filter((x) => x.user_id !== p.user_id))}>
+                <Icon name="x" size={10} />
+              </button>}
+            </span>
+          ))}
+          {guests.map((g) => (
+            <span key={g} className="person-chip">
+              <Avatar name={g} id={`g:${g}`} size={24} /> {g} <span className="hint">· {t.guests.tag}</span>
+              <button type="button" className="x" aria-label={t.guests.remove(g)} onClick={() => setGuests(guests.filter((x) => x !== g))}>
                 <Icon name="x" size={10} />
               </button>
             </span>
           ))}
         </div>
+        <Field label={t.guests.addLabel} htmlFor="nmGuest" hint={t.guests.hint} error={guestErr}>
+          <div className="flex gap-2">
+            <Input id="nmGuest" placeholder={t.guests.addPh} maxLength={60} value={guestDraft} onChange={(e) => setGuestDraft(e.target.value)}
+                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addGuest(); } }} />
+            <Button variant="outline" onClick={() => addGuest()} disabled={!guestDraft.trim()}>{t.guests.add}</Button>
+          </div>
+        </Field>
       </Card>
+      </div>
 
+      <div className="nm-col nm-side">
       <Card className="form-card">
         <h3>{t.nm2.secAudio}</h3>
         {!file ? (
@@ -217,6 +266,8 @@ export function NewMeetingPage() {
         {err && <p className="err-text" role="alert">{err}</p>}
         <Link className="btn btn-outline" to="/">{t.common.cancel}</Link>
         <Button type="submit" busy={uploading} disabled={!file || !consent}>{t.newMeeting.submit}</Button>
+      </div>
+      </div>
       </div>
     </form>
   );

@@ -1,4 +1,4 @@
-"""Upload quotas for the shared server (D16). All limits are 0 = off, so localhost behaves as before.
+"""Upload quotas for the shared server (D18). All limits are 0 = off, so localhost behaves as before.
 
 Windows are rolling 24 hours (no time-zone question). Deleting a meeting must not give the quota back, otherwise a
 stranger could upload, delete and upload again on the team's API bill: deletions inside the window are kept in an

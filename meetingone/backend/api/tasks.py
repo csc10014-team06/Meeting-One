@@ -21,6 +21,8 @@ from .errors import ApiError, conflict, invalid, not_found
 router = APIRouter(tags=["Tasks"])
 DEADLINE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$")
 REVIEW = ("draft", "approved", "rejected")
+WORK = ("todo", "in_progress", "done")
+MAX_ASSIGNEES = 30
 
 
 def _need_tasks(mt: m.Meeting) -> None:
@@ -49,16 +51,28 @@ def _check_deadline(v: str | None) -> str | None:
     return v
 
 
-def _assign(s: Session, mt: m.Meeting, t: m.Task, user_id: int | None) -> None:
-    if user_id is None:
-        t.assignee_user_id = t.assignee_display_name = t.assignee_speaker_id = None
-        return
-    if not repo.is_participant(mt, user_id):
-        raise invalid("the assignee must be a participant of the meeting", {"field": "assignee"})
-    u = s.get(m.User, user_id)
-    t.assignee_user_id, t.assignee_display_name = u.user_id, u.display_name
-    spk = [sp.speaker_id for sp in repo.speakers(s, mt.meeting_id) if sp.user_id == user_id]
-    t.assignee_speaker_id = spk[0] if len(spk) == 1 else None  # speaker_id only when that person speaks
+def _set_assignees(s: Session, mt: m.Meeting, t: m.Task, people: list[tuple[int | None, int | None]]) -> None:
+    """Replace the task's assignees (D17) with participant accounts and/or guests of this meeting, in the given order;
+    [] = nobody (P02). Duplicates or more than MAX_ASSIGNEES people are 422."""
+    if len(people) > MAX_ASSIGNEES:
+        raise invalid(f"at most {MAX_ASSIGNEES} assignees", {"field": "assignees"})
+    seen: set[tuple[int | None, int | None]] = set()
+    for user_id, guest_id in people:
+        if (user_id is None) == (guest_id is None):
+            raise invalid("each assignee is either a user_id or a guest_id", {"field": "assignees"})
+        if (user_id, guest_id) in seen:
+            raise invalid("the same person is listed twice", {"field": "assignees",
+                                                              "user_id": user_id, "guest_id": guest_id})
+        seen.add((user_id, guest_id))
+        if user_id is not None and not repo.is_participant(mt, user_id):
+            raise invalid("an assignee must be a participant of the meeting", {"field": "assignees", "user_id": user_id})
+        if guest_id is not None and not any(g.guest_id == guest_id for g in mt.guests):
+            raise invalid("an assignee must be a guest of this meeting", {"field": "assignees", "guest_id": guest_id})
+    if t.assignees:  # delete the old rows first: the new ones reuse positions 1..n
+        t.assignees.clear()
+        s.flush()
+    t.assignees = [repo.assignee_row(s, mt, t.task_id, i, user_id=u, guest_id=g)
+                   for i, (u, g) in enumerate(people, 1)]
 
 
 @router.get("/meetings/{meeting_id}/summary", tags=["Summary"])
@@ -77,7 +91,7 @@ def list_tasks(status: str | None = None, assignee_speaker_id: str | None = None
     segs = _segs(s, mt.meeting_id)
     items = [serialize.task(t, segs) for t in _tasks(s, mt.meeting_id)
              if (not status or t.review_status == status)
-             and (not assignee_speaker_id or t.assignee_speaker_id == assignee_speaker_id)]
+             and (not assignee_speaker_id or any(x.speaker_id == assignee_speaker_id for x in t.assignees))]
     return {"format_version": "2.0.0", "meeting_id": mt.meeting_id, "timezone": mt.timezone, "source": "transcript",
             "summary": mt.summary, "tasks": items}
 
@@ -91,12 +105,18 @@ def get_task(task_id: str, a: MeetingAccess = Depends(access), s: Session = Depe
 class AssigneeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user_id: int | None = None
+    guest_id: int | None = None
+
+
+def _people(items: list[AssigneeIn]) -> list[tuple[int | None, int | None]]:
+    return [(x.user_id, x.guest_id) for x in items]
 
 
 class TaskUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str | None = Field(default=None, min_length=1, max_length=300)
-    assignee: AssigneeIn | None = None
+    assignee: AssigneeIn | None = None  # old single-assignee form: a 1-item list; null or {} clears
+    assignees: list[AssigneeIn] | None = Field(None, max_length=MAX_ASSIGNEES * 2)  # bound parsing; exact cap below
     deadline: str | None = None
     deadline_text: str | None = Field(default=None, max_length=300)
     status: str | None = None
@@ -127,8 +147,16 @@ def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(acces
         if not body.title:
             raise invalid("title cannot be empty", {"field": "title"})
         t.title = body.title
-    if "assignee" in fields:
-        _assign(s, mt, t, body.assignee.user_id if body.assignee else None)
+    if "assignee" in fields and "assignees" in fields:
+        raise invalid("give assignees or assignee, not both", {"field": "assignees"})
+    if "assignees" in fields:
+        _set_assignees(s, mt, t, _people(body.assignees or []))
+    elif "assignee" in fields:
+        one = body.assignee
+        if one is not None and one.user_id is not None and one.guest_id is not None:
+            raise invalid("give either user_id or guest_id, not both", {"field": "assignee"})
+        _set_assignees(s, mt, t, [] if one is None or (one.user_id is None and one.guest_id is None)
+                       else [(one.user_id, one.guest_id)])
     if "deadline" in fields:
         t.deadline = body.deadline
     if "deadline_text" in fields:
@@ -152,6 +180,8 @@ class TaskCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=300)
     assignee_user_id: int | None = None
+    assignee_guest_id: int | None = None
+    assignees: list[AssigneeIn] | None = Field(None, max_length=MAX_ASSIGNEES * 2)  # D17; not together with assignee_user_id / assignee_guest_id
     deadline: str | None = None
     deadline_text: str | None = Field(default=None, max_length=300)
     evidence: list[EvidenceIn] = Field(min_length=1, max_length=5)
@@ -186,7 +216,17 @@ def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session
     t = m.Task(meeting_id=mt.meeting_id, task_id=task_id, title=body.title, deadline=body.deadline,
                deadline_text=body.deadline_text, confidence=None, source="manual", review_status="approved",
                reviewed_at=now, reviewed_by_user_id=a.user.user_id, reviewed_by=a.user.display_name)
-    _assign(s, mt, t, body.assignee_user_id)
+    if body.assignees is not None:
+        if body.assignee_user_id is not None or body.assignee_guest_id is not None:
+            raise invalid("give assignees or assignee_user_id / assignee_guest_id, not both", {"field": "assignees"})
+        people = _people(body.assignees)
+    elif body.assignee_user_id is not None and body.assignee_guest_id is not None:
+        raise invalid("give either assignee_user_id or assignee_guest_id, not both", {"field": "assignee"})
+    elif body.assignee_user_id is not None or body.assignee_guest_id is not None:
+        people = [(body.assignee_user_id, body.assignee_guest_id)]
+    else:
+        people = []
+    _set_assignees(s, mt, t, people)  # validates before anything is added
     t.evidence = evidence
     s.add(t)
     s.flush()
@@ -235,7 +275,9 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
     tasks = _tasks(s, mt.meeting_id)
     approve = bool(body and body.approve_drafts)
     drafts = [] if approve else [t.task_id for t in tasks if t.review_status == "draft"]
-    unassigned = [t.task_id for t in tasks if t.review_status != "rejected" and t.assignee_user_id is None]
+    # D17: a kept task needs at least one person, and no AI name left unresolved (neither account nor guest)
+    unassigned = [t.task_id for t in tasks if t.review_status != "rejected"
+                  and (not t.assignees or not all(x.resolved for x in t.assignees))]
     if drafts or unassigned:
         raise conflict("review every task and give each kept task an assignee before confirming",
                        {"draft_task_ids": drafts, "unassigned_task_ids": unassigned})
@@ -245,17 +287,57 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
             t.review_status, t.reviewed_at = "approved", now
             t.reviewed_by_user_id, t.reviewed_by = a.user.user_id, a.user.display_name
         if t.review_status == "approved":
-            t.work_status, t.work_updated_at = "todo", now
+            for x in t.assignees:  # every person's own status, accounts and guests
+                x.work_status, x.work_updated_at = "todo", now
     mt.review_state, mt.confirmed_at = "confirmed", now
-    per_person: dict[int, int] = {}
+    per_person: dict[int, int] = {}  # accounts only: guests get no notifications (D16)
     for t in tasks:
-        if t.review_status == "approved" and t.assignee_user_id:
-            per_person[t.assignee_user_id] = per_person.get(t.assignee_user_id, 0) + 1
+        if t.review_status == "approved":
+            for uid in {x.user_id for x in t.assignees if x.user_id is not None}:
+                per_person[uid] = per_person.get(uid, 0) + 1
     for uid, n in per_person.items():
         notify(s, uid, "tasks_assigned", {"meeting_title": mt.title or mt.meeting_date, "count": n,
                                           "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
     s.flush()
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+class GuestWorkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    work_status: str | None = None
+    progress_note: str | None = Field(None, max_length=500)
+
+
+@router.patch("/meetings/{meeting_id}/tasks/{task_id}/assignees/guest/{guest_id}")
+def update_guest_work(task_id: str, guest_id: int, body: GuestWorkIn, a: MeetingAccess = Depends(access),
+                      s: Session = Depends(db)):
+    """Guests cannot sign in (D16), so the host sets the work status / note of a guest's part of a task (D17). Host
+    only, once the meeting is confirmed and the task approved; account rows are changed by their owner (My tasks)."""
+    a.require_host()
+    mt = a.meeting
+    if mt.review_state != "confirmed":
+        raise conflict("guest work can be updated once the meeting is confirmed")
+    t = _task(s, mt.meeting_id, task_id)
+    if t.review_status != "approved":
+        raise conflict("the task was removed", {"status": t.review_status})
+    row = next((x for x in t.assignees if x.guest_id == guest_id), None)
+    if row is None:
+        raise not_found("guest assignee")
+    f = body.model_fields_set
+    if not f:
+        raise invalid("give work_status and/or progress_note")
+    now = m.now_iso()
+    if "work_status" in f:
+        if body.work_status not in WORK:
+            raise invalid("work_status must be todo, in_progress or done", {"allowed": list(WORK)})
+        if body.work_status != row.work_status:
+            row.work_status, row.work_updated_at = body.work_status, now
+    if "progress_note" in f:
+        row.progress_note = (body.progress_note or "").strip() or None
+        row.progress_note_at = now if row.progress_note else None
+    t.updated_at = now
+    s.flush()
+    return serialize.task(t, _segs(s, mt.meeting_id))
 
 
 @router.delete("/meetings/{meeting_id}", status_code=204, tags=["Meetings"])
@@ -265,7 +347,7 @@ def delete_meeting(request: Request, a: MeetingAccess = Depends(access), s: Sess
     if mt.status in ("queued", "diarizing", "transcribing", "summarizing"):
         raise conflict("wait until processing has finished or failed", {"status": mt.status})
     folder = storage.meeting_dir(request.app.state.settings.data_dir, mt.meeting_id)
-    request.app.state.usage_book.add_deleted(mt)  # a deleted meeting still counts against today's quota (D16)
+    request.app.state.usage_book.add_deleted(mt)  # a deleted meeting still counts against today's quota (D18)
     s.delete(mt)
     s.commit()
     storage.remove_tree(folder)

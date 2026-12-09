@@ -68,6 +68,6 @@ def extract_tasks(transcript: dict, *, api_key: str, model: str, fallback_models
     except Exception as e:
         raise PipelineError(INTERNAL_ERROR, f"tasks failed validation: {e}") from e
     info = {"model": model, "thinking": thinking, "meeting_date": tr["meeting_date"], "issues": issues,
-            "usage": raw.get("usageMetadata") or {}, "seconds": round(time.time() - t0, 1),
+            "usage": raw.get("usageMetadata") or raw.get("usage") or {}, "seconds": round(time.time() - t0, 1),
             "n_segments": len(tr["segments"])}
     return doc, info

@@ -5,12 +5,12 @@ import { z } from "zod";
 import { useNavigate } from "react-router-dom";
 import { useUserSearch } from "@/api/auth";
 import { useServerFlags } from "@/api/meetings";
-import { ApiError } from "@/api/client";
 import type { Project, UserBrief } from "@/api/types";
 import { useCreateProject, useUpdateProject } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Field, Icon, Input, Modal, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { errorText } from "@/api/errorText";
 
 // Same limits as the backend (ProjectIn): name 1-80, description <= 500, end not before start.
 export const projectSchema = z.object({
@@ -42,7 +42,7 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
       start_date: project?.start_date ?? (edit ? "" : new Date().toLocaleDateString("sv-SE")), end_date: project?.end_date ?? "",
     },
   });
-  const fail = (e: unknown) => setErr(e instanceof ApiError ? e.message : t.common.networkError);
+  const fail = (e: unknown) => setErr(errorText(e));
   const body = (v: Form) => ({ name: v.name, description: v.description || null, start_date: v.start_date || null, end_date: v.end_date || null });
   const save = handleSubmit((v) => {
     setErr(null);
@@ -90,17 +90,17 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
               <div className="people-results">
                 {results.map((u) => (
                   <button key={u.user_id} type="button" onClick={() => { setMembers([...members, u]); setQ(""); }}>
-                    <Avatar name={u.display_name} id={u.user_id} />
+                    <Avatar name={u.display_name} id={u.user_id} src={u.avatar_url} />
                     <span className="flex-1"><b>{u.display_name}</b> <small>{u.full_name} · {u.email}</small></span>
                   </button>
                 ))}
               </div>
             )}
             <div className="chips">
-              <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} size={24} /> {me.display_name} <span className="hint">· {t.projects.form.you}</span></span>
+              <span className="person-chip"><Avatar name={me.display_name} id={me.user_id} src={me.avatar_url} size={24} /> {me.display_name} <span className="hint">· {t.projects.form.you}</span></span>
               {members.map((p) => (
                 <span key={p.user_id} className="person-chip">
-                  <Avatar name={p.display_name} id={p.user_id} size={24} /> {p.display_name}
+                  <Avatar name={p.display_name} id={p.user_id} src={p.avatar_url} size={24} /> {p.display_name}
                   <button type="button" className="x" aria-label={t.newMeeting.removePerson(p.display_name)} onClick={() => setMembers(members.filter((x) => x.user_id !== p.user_id))}>
                     <Icon name="x" size={10} />
                   </button>

@@ -1,37 +1,41 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { ApiError } from "@/api/client";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMeeting } from "@/api/meetings";
 import type { FlagReason, MyTask, TaskColumn, WorkStatus } from "@/api/types";
 import { useFlagTask, useMyTasks, useUpdateMyTask, useWithdrawFlag } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { fmtAgo } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Button, Chip, DuePill, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, type Tone, useToast } from "@/ui";
+import { Badge, Button, Chip, Menu, DuePill, Empty, ErrorBox, Modal, Select, Spinner, type Tone, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { DeadlineCalendar } from "./DeadlineCalendar";
+import { errorText } from "@/api/errorText";
 
 const COLS: TaskColumn[] = ["todo", "in_progress", "done", "flagged"];
 const WORK: WorkStatus[] = ["todo", "in_progress", "done"];
 const REASONS: FlagReason[] = ["not_my_task", "wrong_description", "wrong_deadline", "not_a_task", "blocked", "other"];
-const TONE: Record<string, Tone> = { todo: "neutral", in_progress: "info", done: "success", flagged: "danger" };
-const VIEW_KEY = "mo_tm_view";
+// One colour per status everywhere (board, pills, calendar): To do yellow, In progress blue, Done green, Flagged red.
+const TONE: Record<string, Tone> = { todo: "todo", in_progress: "info", done: "success", flagged: "danger" };
 
 /** To do / In progress / Done / Flagged, as a pill (read-only places: home, project and meeting task tables). */
 export function WorkPill({ status }: { status: string | null | undefined }) {
   if (!status) return null;
-  return <Pill tone={TONE[status] ?? "neutral"}>{t.tm.cols[status] ?? status}</Pill>;
+  return <Badge tone={TONE[status] ?? "neutral"}>{t.tm.cols[status] ?? status}</Badge>;
+}
+
+/** D17: names of the OTHER assignees who flagged this task (my own flag is `task.flag`); null when none. My own
+ *  column and status stay mine: someone else's flag does not block me. */
+export function othersFlagged(task: Pick<MyTask, "flag" | "flags">): string | null {
+  const names = (task.flags ?? []).filter((f) => f.flag_id !== task.flag?.flag_id).map((f) => f.by?.display_name ?? "?");
+  return names.length ? names.join(", ") : null;
 }
 
 const key = (x: MyTask) => `${x.meeting.meeting_id}/${x.task_id}`;
 const byDeadline = (a: MyTask, b: MyTask) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9");
 
-function readView(): "board" | "list" {
-  try {
-    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "board";
-  } catch {
-    return "board";
-  }
-}
+type View = "board" | "list" | "calendar";
+const VIEWS: View[] = ["board", "list", "calendar"];
+const asView = (v: string | null): View | null => (VIEWS.includes(v as View) ? (v as View) : null);
 
 function StatusSelect({ task, onChange }: { task: MyTask; onChange: (s: WorkStatus) => void }) {
   return (
@@ -45,13 +49,16 @@ function StatusSelect({ task, onChange }: { task: MyTask; onChange: (s: WorkStat
   );
 }
 
+/** List row actions (Figma 14): one ⋯ menu with Note / Flag / Open meeting; a flagged task keeps its Withdraw button. */
 function Actions({ task, onNote, onFlag, onWithdraw }: { task: MyTask; onNote: () => void; onFlag: () => void; onWithdraw: () => void }) {
+  const navigate = useNavigate();
   if (task.flag) return <Button variant="soft" size="sm" onClick={onWithdraw}>{t.tm.withdraw}</Button>;
   return (
-    <span style={{ display: "inline-flex", gap: 6 }}>
-      <Button variant="soft" size="sm" onClick={onNote}>{t.tm.note}</Button>
-      <Button variant="outline" size="sm" onClick={onFlag}><Icon name="flag" size={13} /> {t.tm.flag}</Button>
-    </span>
+    <Menu compact label={`${t.v3.more}: ${task.title}`} items={[
+      { label: t.tm.note, onSelect: onNote },
+      { label: t.tm.flag, danger: true, onSelect: onFlag },
+      { label: t.tm.openMeeting, onSelect: () => navigate(`/meetings/${task.meeting.meeting_id}?tab=tasks`) },
+    ]} />
   );
 }
 
@@ -68,21 +75,30 @@ function Card({ task, h, onDragStart }: { task: MyTask; h: Handlers; onDragStart
       onDragEnd={() => setDragging(false)}
       data-testid="kcard"
     >
-      <span className="kt">{task.title}</span>
+      {/* v3: status, note and flag moved from three buttons under the card into its ⋯ menu */}
+      <span className="ktop">
+        <span className="kt">{task.title}</span>
+        {!flagged && (
+          <Menu compact label={`${t.v3.more}: ${task.title}`} items={[
+            ...WORK.filter((s) => s !== (task.work_status ?? "todo")).map((s) => ({ label: `→ ${t.tm.cols[s]}`, onSelect: () => h.setStatus(task, s) })),
+            { label: t.tm.note, onSelect: () => h.note(task) },
+            { label: t.tm.flag, danger: true, onSelect: () => h.flag(task) },
+          ]} />
+        )}
+      </span>
       <span className="km">{task.project?.name ?? t.project.noProject} · {task.meeting.title || task.meeting.meeting_date}</span>
-      {task.progress_note && !flagged && <span className="kn">{t.tm.notePrefix} {task.progress_note}</span>}
+      {task.progress_note && !flagged && <span className="kn">{task.progress_note}</span>}
+      {!task.flag && othersFlagged(task) && <span className="kn bad">{t.tm.otherFlagged(othersFlagged(task)!)}</span>}
       {task.flag && (
-        <span className="kn bad">
+        <span className="kflag">
           {t.tm.reasons[task.flag.reason]}{task.flag.suggested ? ` · ${t.tm.suggested(task.flag.suggested.display_name)}` : ""} · {t.tm.waiting}
         </span>
       )}
       <span className="krow">
         <DuePill deadline={task.deadline} done={task.column === "done"} />
-        {task.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={task.meeting.meeting_id} ev={e} />)}
-      </span>
-      <span className="kact">
-        {task.flag ? <span className="hint">{t.tm.sent(fmtAgo(task.flag.created_at))}</span> : <StatusSelect task={task} onChange={(s) => h.setStatus(task, s)} />}
-        <Actions task={task} onNote={() => h.note(task)} onFlag={() => h.flag(task)} onWithdraw={() => h.withdraw(task)} />
+        {flagged
+          ? <button type="button" className="link-btn" title={t.tm.sent(fmtAgo(task.flag!.created_at))} onClick={() => h.withdraw(task)}>{t.tm.withdraw}</button>
+          : task.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={task.meeting.meeting_id} ev={e} />)}
       </span>
     </article>
   );
@@ -113,14 +129,13 @@ function Board({ items, h }: { items: MyTask[]; h: Handlers }) {
               onDragLeave={() => setOver((o) => (o === c ? null : o))}
               onDrop={(e) => { e.preventDefault(); drop(c); }}
             >
-              <div className="kcol-head">{t.tm.cols[c]}<span>{list.length}</span></div>
+              <div className="kcol-head"><span className="kch"><i className={`sdot d-${TONE[c] ?? "neutral"}`} aria-hidden="true" />{t.tm.cols[c]}</span><span>{list.length}</span></div>
               {list.length ? list.map((x) => <Card key={key(x)} task={x} h={h} onDragStart={setDragged} />)
                 : <div className="kempty">{c === "flagged" ? t.tm.dropFlag : t.tm.noTasks}</div>}
             </section>
           );
         })}
       </div>
-      <p className="hint">{t.tm.hint}</p>
     </>
   );
 }
@@ -163,7 +178,7 @@ function NoteDialog({ task, onClose }: { task: MyTask; onClose: () => void }) {
         <Button variant="outline" onClick={onClose}>{t.common.cancel}</Button>
         <Button busy={update.isPending} onClick={() => update.mutate({ task, patch: { progress_note: text.trim() || null } }, {
           onSuccess: () => { toast(t.tm.noteSaved); onClose(); },
-          onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+          onError: (e) => toast(errorText(e)),
         })}>{t.tm.saveNote}</Button>
       </>}>
       <div className="task-name">{task.title}</div>
@@ -193,7 +208,7 @@ function FlagDialog({ task, onClose }: { task: MyTask; onClose: () => void }) {
           if (!reason) return setErr(true);
           flag.mutate({ task, reason, note: note.trim() || null, suggested_user_id: sugg ? Number(sugg) : null }, {
             onSuccess: () => { toast(t.tm.flagSent); onClose(); },
-            onError: (e) => toast(e instanceof ApiError ? e.message : t.common.networkError),
+            onError: (e) => toast(errorText(e)),
           });
         }}>{t.tm.send}</Button>
       </>}>
@@ -239,15 +254,17 @@ export function TaskManagerPage() {
   const update = useUpdateMyTask();
   const withdraw = useWithdrawFlag();
   const toast = useToast();
-  const [view, setView] = useState<"board" | "list">(readView);
+  const [params, setParams] = useSearchParams();
+  // The sidebar item and every Home link open the calendar; ?view=board|list opens another view.
+  const [view, setView] = useState<View>(() => asView(params.get("view")) ?? "calendar");
   const [proj, setProj] = useState<number | "all">("all");
   const [noting, setNoting] = useState<MyTask | null>(null);
   const [flagging, setFlagging] = useState<MyTask | null>(null);
-  const pickView = (v: "board" | "list") => {
+  const pickView = (v: View) => {
     setView(v);
-    try { localStorage.setItem(VIEW_KEY, v); } catch { /* per-viewer convenience only */ }
+    if (params.has("view")) setParams({}, { replace: true });
   };
-  const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t.common.networkError);
+  const fail = (e: unknown) => toast(errorText(e));
   const h: Handlers = {
     setStatus: (x, s) => x.work_status !== s && update.mutate({ task: x, patch: { work_status: s } }, {
       onSuccess: () => toast(s === "done" ? t.tm.doneToast : t.tm.moved(t.tm.cols[s])),
@@ -264,9 +281,9 @@ export function TaskManagerPage() {
       <header className="page-head">
         <div>
           <h1 className="page-title">{t.tm.title}</h1>
-          <p>{t.tm.sub}</p>
         </div>
         <div className="segmented" role="group" aria-label={t.tm.view}>
+          <button type="button" aria-pressed={view === "calendar"} onClick={() => pickView("calendar")}>{t.tm.calendar}</button>
           <button type="button" aria-pressed={view === "board"} onClick={() => pickView("board")}>{t.tm.board}</button>
           <button type="button" aria-pressed={view === "list"} onClick={() => pickView("list")}>{t.tm.list}</button>
         </div>
@@ -280,7 +297,9 @@ export function TaskManagerPage() {
       {q.isLoading ? <Spinner label={t.common.loading} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         : !all.length ? <section className="card empty"><Empty title={t.tm.empty}>{t.tm.emptySub}</Empty></section>
-        : view === "board" ? <Board items={items} h={h} /> : <List items={items} h={h} />}
+        : view === "board" ? <Board items={items} h={h} />
+        : view === "list" ? <List items={items} h={h} />
+        : <DeadlineCalendar items={items} statusPill={(x) => <WorkPill status={x.column} />} />}
       {noting && <NoteDialog task={noting} onClose={() => setNoting(null)} />}
       {flagging && <FlagDialog task={flagging} onClose={() => setFlagging(null)} />}
     </>

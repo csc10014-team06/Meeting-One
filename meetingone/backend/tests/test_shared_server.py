@@ -1,4 +1,4 @@
-"""Shared server settings (D16): Secure cookie, sign-up switch, per-IP limits, private directory, upload quotas,
+"""Shared server settings (D18): Secure cookie, sign-up switch, per-IP limits, private directory, upload quotas,
 the admin CLI. Every limit is off by default, so the other test files cover the localhost behaviour."""
 from __future__ import annotations
 

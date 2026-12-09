@@ -1,13 +1,20 @@
 openapi: 3.1.0
 info:
   title: MeetingOne API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     API contract (localhost). Human-readable version: `api-contract.md`.
     Transcript and tasks bodies reference the agreed JSON Schemas in `schemas/` (source of truth).
     Times are milliseconds. Audio is expected to be Vietnamese (`audio.language` = `vi-VN`).
     v0.2 (technical plan 15/11, D11): accounts with a session cookie, voice samples, participants, two review
     checkpoints (name speakers, host confirm), evidence audio, "My tasks".
+    v0.3 (contract PR for the parallel round): `GET /search` (search across meetings) and
+    `POST /meetings/{meeting_id}/ask` (ask the meeting). Both answer 501 `not_implemented` until their feature merges.
+    Guests (D16): people without an account, added by name to one meeting. A guest can name a speaker and be a task's
+    assignee, but never signs in, sees the meeting, gets notifications or appears in "My tasks".
+    Multi-assignee tasks (D17): a task has 0..30 assignees (accounts and/or guests), each with their own work status
+    and progress note (`Task.assignees`). The task is done only when every assignee is done. `Task.assignee` stays
+    the first assignee (or the all-null object) for the tasks.schema.json shape. Flags are per (task, flagging user).
     Every endpoint except `/health`, `/auth/signup` and `/auth/login` needs the session cookie (401 otherwise).
     A meeting the caller does not take part in answers 404; host-only actions answer 403 for participants.
 servers:
@@ -27,6 +34,9 @@ tags:
   - name: Projects
   - name: Flags
   - name: Notifications
+  - name: Search
+  - name: Ask
+  - name: Export
 paths:
   /health:
     get:
@@ -45,8 +55,8 @@ paths:
                   ok: { type: boolean }
                   pipeline: { type: string }
                   pipeline_reason: { type: string }
-                  signup_open: { type: boolean, description: "false when the host closed sign-up (SIGNUP_OPEN=false, D16)" }
-                  private_directory: { type: boolean, description: "true when GET /users only lists your contacts (D16)" }
+                  signup_open: { type: boolean, description: "false when the host closed sign-up (SIGNUP_OPEN=false, D18)" }
+                  private_directory: { type: boolean, description: "true when GET /users only lists your contacts (D18)" }
 
   /auth/signup:
     post:
@@ -59,7 +69,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/SignupRequest" } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
-        "403": { description: "signup_closed: the host closed sign-up (D16)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "signup_closed: the host closed sign-up (D18)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         "429": { description: "rate_limited: too many new accounts from this IP (details.retry_after_s)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -76,6 +86,7 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { description: "forbidden: cross-site request refused (Origin not in the allowed list)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { $ref: "#/components/responses/Error" }
   /auth/logout:
     post:
@@ -109,7 +120,7 @@ paths:
     get:
       tags: [Users]
       summary: Search users by name or email (participant picker)
-      description: With private_directory (shared server, D16) only people who share a project or meeting with the caller are listed; anyone else is found only by their exact e-mail, which also allows adding them as a participant or project member for 24 hours.
+      description: With private_directory (shared server, D18) only people who share a project or meeting with the caller are listed; anyone else is found only by their exact e-mail, which also allows adding them as a participant or project member for 24 hours.
       operationId: searchUsers
       parameters:
         - { name: q, in: query, schema: { type: string } }
@@ -162,6 +173,42 @@ paths:
       responses:
         "200": { description: WAV, content: { audio/wav: { schema: { type: string, contentMediaType: audio/wav } } } }
         "404": { $ref: "#/components/responses/Error" }
+  /me/avatar:
+    put:
+      tags: [Users]
+      summary: Set my profile picture (PNG, JPEG or WebP, at most 2 MB; the UI crops it to a square first)
+      operationId: setAvatar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Users]
+      summary: Remove my profile picture (back to initials)
+      operationId: deleteAvatar
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+  /avatars/{name}:
+    get:
+      tags: [Users]
+      summary: A profile picture, for anyone signed in. The name changes with every new picture (avatar_url), so it is cached
+      operationId: getAvatar
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The picture, content: { image/png: { schema: { type: string, contentMediaType: image/png } }, image/jpeg: { schema: { type: string, contentMediaType: image/jpeg } }, image/webp: { schema: { type: string, contentMediaType: image/webp } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 
   /me/tasks:
     get:
@@ -195,7 +242,10 @@ paths:
       - $ref: "#/components/parameters/TaskId"
     patch:
       tags: [MyTasks]
-      summary: Update the work status and/or progress note of one of my tasks (assignee only; not while flagged)
+      summary: Update my own work status and/or progress note on one of my tasks (assignee only; not while my flag is open)
+      description: |
+        Changes only the caller's own assignee row (D17). Another assignee's open flag does not block the caller.
+        Setting `done` notifies the host (`task_done`, `params.done_all` true when every assignee is now done).
       operationId: updateMyTask
       requestBody:
         required: true
@@ -217,7 +267,8 @@ paths:
       - $ref: "#/components/parameters/TaskId"
     post:
       tags: [MyTasks]
-      summary: Flag one of my tasks for the host (the task shows as Flagged until resolved or withdrawn)
+      summary: Flag one of my tasks for the host (it shows as Flagged for me until resolved or withdrawn)
+      description: One open flag per (task, person); 409 when the caller already has an open flag on the task.
       operationId: flagMyTask
       requestBody:
         required: true
@@ -307,6 +358,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /projects/{project_id}/members/{user_id}:
     parameters:
       - $ref: "#/components/parameters/ProjectId"
@@ -359,6 +411,11 @@ paths:
     post:
       tags: [Flags]
       summary: Resolve a flag - keep (with reply), edit, reassign or remove the task; the people involved are notified
+      description: |
+        D17: `edit` changes title/deadline and resets only the flagger's own status to `todo`. `reassign` replaces the
+        flagger's assignee row with `user_id` (status `todo`, no note); if `user_id` is already an assignee, the
+        flagger's row is just removed (422 when `user_id` is the flagger). `remove` rejects the whole task and resolves
+        every other open flag on it as `removed`.
       operationId: resolveFlag
       requestBody:
         required: true
@@ -402,7 +459,7 @@ paths:
     post:
       tags: [Meetings]
       summary: Upload a meeting recording (starts processing); the caller becomes host
-      description: Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint. On the shared server (D16) per-person and server quotas apply (rolling 24 hours); deleted meetings still count.
+      description: Accepts wav, mp3, m4a, webm up to 200 MB. Returns immediately; poll the status endpoint. On the shared server (D18) per-person and server quotas apply (rolling 24 hours); deleted meetings still count.
       operationId: createMeeting
       requestBody:
         required: true
@@ -417,9 +474,20 @@ paths:
                 meeting_date: { type: string, format: date, description: "Defaults to upload date" }
                 language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
                 participant_ids: { type: string, description: "Comma-separated user ids (the host is always added); default with project_id: every project member" }
-                project_id: { type: integer, description: "Project the meeting belongs to (member, not archived)" }
+                project_id: { type: integer, description: "Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project)" }
+                guest_names:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, minLength: 1, maxLength: 60 }
+                  description: |
+                    Repeated form field, one guest (no account) per value. Names are stored Unicode NFC with whitespace
+                    collapsed; blank values are ignored. 422 (`details.field = guest_names`) for more than 20 names, a
+                    name with invisible/control characters (Unicode Cc/Cf, e.g. zero-width space) or without a letter or
+                    digit, or a name that equals (NFC + casefold) a participant's display_name, nickname or full name,
+                    or another guest (then also `details.name`).
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "403": { $ref: "#/components/responses/Error" }
         "413": { description: "file_too_large, or audio_too_long (details.max_audio_min, details.audio_min)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "415": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
@@ -466,6 +534,63 @@ paths:
         "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/guests:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    post:
+      tags: [Meetings]
+      summary: Add a guest (name only, no account and no access) to the meeting (host only, before confirm)
+      description: |
+        The name (1-60 characters, stored Unicode NFC with whitespace collapsed, at least one letter or digit, no
+        Cc/Cf characters such as zero-width space or bidi controls) must not equal (NFC + casefold) a participant's
+        display_name, nickname or full name or another guest (422, `details.field = display_name`, + `details.name`
+        on a clash). At most 20 guests.
+        409 once the meeting is confirmed.
+      operationId: addGuest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/GuestIn" } } }
+      responses:
+        "201": { description: Added, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/guests/{guest_id}:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+      - { name: guest_id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Meetings]
+      summary: Remove a guest (host only, before confirm)
+      description: |
+        409 `conflict` with `details.task_ids` / `details.speaker_ids` while the guest is one of a task's assignees or a
+        speaker is named as the guest (reassign or rename them first), and once the meeting is confirmed.
+      operationId: removeGuest
+      responses:
+        "204": { description: Removed }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/project:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    put:
+      tags: [Meetings]
+      summary: Attach the meeting to a project, or detach it with null (host only, also after confirm)
+      description: |
+        The project must be one the caller is a member of (404 otherwise) and not archived (422). Attaching gives the
+        project owner flag rights on the meeting, so the caller must own the project or the project owner must be a
+        participant of the meeting: otherwise 403 `{"error": {"code": "forbidden", "message": "the project owner must
+        take part in the meeting", "details": {"field": "project_id"}}}`. Sending the meeting's current project_id is a
+        no-op 200 (even if that project is archived). null detaches. Participants are not added to the project.
+      operationId: setMeetingProject
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MeetingProjectIn" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/status:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     get:
@@ -505,10 +630,12 @@ paths:
       tags: [Tasks]
       summary: Checkpoint 2 - host confirms the reviewed tasks (meeting becomes read-only)
       description: |
-        409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee user,
+        409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee, or
+        has an assignee that is neither a user nor a guest (an AI name nobody resolved, D17),
         or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
-        decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Approved tasks
-        then get `work_status = todo`.
+        decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Every assignee
+        row of an approved task (accounts and guests) then gets `work_status = todo`, and every account assignee gets
+        one `tasks_assigned` notification.
       operationId: confirmMeeting
       requestBody:
         required: false
@@ -524,6 +651,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/transcript:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     get:
@@ -564,6 +692,32 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Summary" } } } }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/export.md:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    get:
+      tags: [Export]
+      summary: Download the meeting minutes (biên bản) as Markdown (participants only)
+      description: >-
+        One document: header (date, host, participants, status), then the sections asked for. Rejected tasks are left
+        out, `confidence` is not exported, unknown assignee/deadline are shown as unknown. A meeting the host has not
+        confirmed carries an "AI draft" banner, demo/simulated content a demo banner. User and LLM text is escaped
+        (no raw HTML, no injected Markdown structure). Summary/tasks need status `done`, the transcript needs segments,
+        otherwise 409 `not_ready`. PDF is made in the browser (print page), not by the server.
+      operationId: exportMeetingMarkdown
+      parameters:
+        - name: include
+          in: query
+          description: Comma-separated sections, any of summary, tasks, transcript (in that fixed order).
+          schema: { type: string, default: "summary,tasks", examples: ["summary,tasks,transcript"] }
+        - { name: lang, in: query, description: Language of the labels (D14), schema: { type: string, enum: [vi, en], default: vi } }
+      responses:
+        "200":
+          description: Markdown file (Content-Disposition attachment, ASCII file name bien-ban-<title>-<meeting_id>.md)
+          content: { text/markdown: { schema: { type: string } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/tasks:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     get:
@@ -579,6 +733,7 @@ paths:
           in: query
           schema: { $ref: "#/components/schemas/TaskReviewStatus" }
         - name: assignee_speaker_id
+          description: tasks where any assignee has this speaker_id
           in: query
           schema: { type: string }
       responses:
@@ -618,6 +773,36 @@ paths:
         required: true
         content:
           application/json: { schema: { $ref: "#/components/schemas/TaskUpdate" } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/tasks/{task_id}/assignees/guest/{guest_id}:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+      - $ref: "#/components/parameters/TaskId"
+      - { name: guest_id, in: path, required: true, schema: { type: integer } }
+    patch:
+      tags: [Tasks]
+      summary: Host sets the work status and/or progress note of a guest's part of a task (D17)
+      description: |
+        Guests cannot sign in, so the host updates their row. Host only (403), only once the meeting is confirmed
+        (409 before) and the task approved (409 when removed); 404 when the guest is not an assignee of the task.
+        Account rows are changed by their owner via `/me/tasks`.
+      operationId: updateGuestWork
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                work_status: { $ref: "#/components/schemas/WorkStatus" }
+                progress_note: { type: [string, "null"], maxLength: 500 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
         "403": { $ref: "#/components/responses/Error" }
@@ -683,8 +868,12 @@ paths:
       tags: [Speakers]
       summary: Name a speaker (host only)
       description: |
-        Body `{user_id}` (must be a participant; display_name becomes that user's) or `{display_name}` (free text,
-        null clears). The server propagates the name and user to every task with this `speaker_id`.
+        Body `{user_id}` (must be a participant; display_name becomes that user's), `{guest_id}` (a guest of this
+        meeting; display_name becomes the guest's) or `{display_name}` (free text, null clears; clears user and guest;
+        stored NFC with whitespace collapsed, max 60 characters, needs a letter or digit and no Cc/Cf characters,
+        else 422 `details.field = display_name`).
+        Giving both user_id and guest_id is 422. The server propagates the name, user and guest to every task with
+        this `speaker_id`.
       operationId: nameSpeaker
       requestBody:
         required: true
@@ -693,7 +882,48 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Speaker" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  /search:
+    get:
+      tags: [Search]
+      summary: Search the transcript lines of every meeting I host or take part in
+      description: |
+        Full-text search over segment text (SQLite FTS5, diacritics ignored: "nhat" finds "Nhật").
+        Meetings the caller does not take part in are never searched and never counted in `total`.
+        Sorted by meeting date (newest first), then by `start_ms`. `q` is plain words, never FTS syntax.
+      operationId: searchSegments
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchPage" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/ask:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    post:
+      tags: [Ask]
+      summary: Ask a question about one meeting; the answer cites transcript lines
+      description: |
+        Host and participants may ask (strangers 404). 409 `not_ready` until the transcript exists.
+        Every citation is checked by the server: its `segment_id` belongs to this meeting and its `quote` is an exact
+        substring of that segment's text. No valid citation -> `found: false`, `answer: null` (never guess, rule 6).
+        Nothing is stored; an answer never creates or changes tasks (rule 1). 429 `rate_limited` over `ASK_MAX_PER_MIN`.
+      operationId: askMeeting
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AskRequest" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskAnswer" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     session:
@@ -764,6 +994,7 @@ components:
         display_name: { type: string }
         nicknames: { type: array, items: { type: string } }
         has_voice_sample: { type: boolean }
+        avatar_url: { type: [string, "null"], description: "Profile picture URL, null = show initials" }
         created_at: { type: string, format: date-time }
     UserBrief:
       type: object
@@ -774,6 +1005,7 @@ components:
         full_name: { type: string }
         email: { type: string }
         has_voice_sample: { type: boolean }
+        avatar_url: { type: [string, "null"], description: "Profile picture URL, null = show initials" }
     Participant:
       allOf:
         - $ref: "#/components/schemas/UserBrief"
@@ -804,7 +1036,7 @@ components:
       enum: [todo, in_progress, done]
     Meeting:
       type: object
-      required: [meeting_id, status, created_at, host, participants, my_role]
+      required: [meeting_id, status, created_at, host, participants, guests, my_role]
       properties:
         meeting_id: { type: string }
         title: { type: [string, "null"] }
@@ -816,6 +1048,7 @@ components:
         error: { oneOf: [{ $ref: "#/components/schemas/ErrorBody" }, { type: "null" }] }
         host: { $ref: "#/components/schemas/UserBrief" }
         participants: { type: array, items: { $ref: "#/components/schemas/Participant" } }
+        guests: { type: array, items: { $ref: "#/components/schemas/Guest" }, description: "People without an account (D16), oldest first" }
         my_role: { type: string, enum: [host, member] }
         audio:
           allOf: [{ $ref: "schemas/transcript.schema.json#/properties/audio" }]
@@ -847,6 +1080,7 @@ components:
         speaker_id: { type: string }
         display_name: { type: [string, "null"] }
         user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"] }
         named_by: { type: [string, "null"], enum: [voice_profile, reviewer, null] }
         match_score: { type: [number, "null"], description: "Cosine similarity of the voice match, display only (rule 2)" }
         talk_time_ms: { type: integer }
@@ -854,9 +1088,29 @@ components:
         sample_segment: { $ref: "#/components/schemas/EvidenceSegment" }
     SpeakerUpdate:
       type: object
+      additionalProperties: false
       properties:
         user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"] }
         display_name: { type: [string, "null"] }
+    Guest:
+      type: object
+      required: [guest_id, display_name]
+      properties:
+        guest_id: { type: integer }
+        display_name: { type: string, minLength: 1, maxLength: 60 }
+    GuestIn:
+      type: object
+      additionalProperties: false
+      required: [display_name]
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 60 }
+    MeetingProjectIn:
+      type: object
+      additionalProperties: false
+      required: [project_id]
+      properties:
+        project_id: { type: [integer, "null"], description: "null detaches the meeting from its project" }
     Summary:
       type: object
       required: [meeting_id, summary]
@@ -888,27 +1142,50 @@ components:
         speaker_id: { type: [string, "null"] }
         display_name: { type: [string, "null"] }
         user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"], description: "Set when the assignee is a guest (D16); at most one of user_id / guest_id" }
+    TaskAssignee:
+      description: "One person on a task (D17). Neither user_id nor guest_id = an AI name nobody resolved yet (blocks confirm)."
+      type: object
+      required: [speaker_id, display_name, user_id, guest_id, work_status, progress_note]
+      properties:
+        speaker_id: { type: [string, "null"], description: "Only when the person speaks as exactly one speaker" }
+        display_name: { type: [string, "null"] }
+        user_id: { type: [integer, "null"] }
+        guest_id: { type: [integer, "null"] }
+        work_status: { oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }], description: "null before confirm" }
+        progress_note: { type: [string, "null"] }
+        avatar_url: { type: [string, "null"], description: "The account's profile picture; null for guests and unresolved names" }
+    AssigneeRef:
+      type: object
+      additionalProperties: false
+      properties: { user_id: { type: [integer, "null"] }, guest_id: { type: [integer, "null"] } }
+      description: "{user_id} of a participant or {guest_id} of a guest of this meeting (exactly one)"
     Task:
       description: A task as in `schemas/tasks.schema.json` plus review fields.
       type: object
-      required: [task_id, title, assignee, deadline, evidence, confidence, status]
+      required: [task_id, title, assignee, assignees, deadline, evidence, confidence, status]
       properties:
         task_id: { type: string }
         title: { type: string }
-        assignee: { $ref: "#/components/schemas/Assignee" }
+        assignee: { $ref: "#/components/schemas/Assignee", description: "The first of `assignees`, or all null (P02)" }
+        assignees: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/TaskAssignee" }, description: "D17, in display order" }
         deadline: { type: [string, "null"], description: "Local YYYY-MM-DDTHH:MM" }
         deadline_text: { type: [string, "null"] }
         evidence: { type: array, minItems: 1, items: { $ref: "#/components/schemas/Evidence" } }
         confidence: { type: [number, "null"] }
         status: { $ref: "#/components/schemas/TaskReviewStatus" }
         source: { type: string, enum: [ai, manual] }
-        work_status: { oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }] }
-        progress_note: { type: [string, "null"] }
+        work_status:
+          oneOf: [{ $ref: "#/components/schemas/WorkStatus" }, { type: "null" }]
+          description: |
+            Task status computed from the assignees (D17): null before confirm or when not approved; done when every
+            assignee is done; in_progress once anyone is in_progress or done; else todo. In a MyTask: the caller's own.
+        progress_note: { type: [string, "null"], description: "The first assignee's note; in a MyTask the caller's own" }
         updated_at: { type: string, format: date-time }
     TaskColumn:
       type: string
       enum: [todo, in_progress, done, flagged]
-      description: "flagged = the task has an open flag (it keeps its own work_status underneath)"
+      description: "flagged = an open flag (in My tasks: the caller's own flag); the work_status stays underneath"
     FlagReason:
       type: string
       enum: [not_my_task, wrong_description, wrong_deadline, not_a_task, blocked, other]
@@ -916,7 +1193,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Task"
         - type: object
-          required: [meeting, project, flag, column]
+          required: [meeting, project, flag, flags, column]
           properties:
             meeting:
               type: object
@@ -927,12 +1204,15 @@ components:
                 meeting_date: { type: string }
                 host: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }] }
             project: { oneOf: [{ $ref: "#/components/schemas/ProjectBrief" }, { type: "null" }] }
-            flag: { oneOf: [{ $ref: "#/components/schemas/Flag" }, { type: "null" }] }
+            flag:
+              oneOf: [{ $ref: "#/components/schemas/Flag" }, { type: "null" }]
+              description: "My tasks / flags: the caller's (flagger's) own open flag; projects: the oldest open flag"
+            flags: { type: array, items: { $ref: "#/components/schemas/Flag" }, description: "Every open flag on the task (D17)" }
             column: { $ref: "#/components/schemas/TaskColumn" }
     PersonRef:
       type: object
       required: [user_id, display_name]
-      properties: { user_id: { type: integer }, display_name: { type: string } }
+      properties: { user_id: { type: integer }, display_name: { type: string }, avatar_url: { type: [string, "null"] } }
     Flag:
       type: object
       required: [flag_id, reason, by, created_at]
@@ -962,9 +1242,9 @@ components:
       properties:
         meetings: { type: integer }
         tasks: { type: integer }
-        done: { type: integer }
+        done: { type: integer, description: "every assignee done (accounts and guests) and no open flag" }
         open: { type: integer }
-        flagged: { type: integer }
+        flagged: { type: integer, description: "tasks with at least one open flag" }
         progress: { type: number, minimum: 0, maximum: 1 }
         last_meeting_date: { type: [string, "null"], format: date }
     ProjectMember:
@@ -1006,6 +1286,7 @@ components:
         end_date: { type: [string, "null"], format: date }
         archived: { type: boolean }
     MemberLoad:
+      description: "Counts of the member's own part of each task (their row and their own flag, D17)"
       allOf:
         - $ref: "#/components/schemas/ProjectMember"
         - type: object
@@ -1028,7 +1309,7 @@ components:
         can_resolve_flags: { type: boolean }
     NotificationKind:
       type: string
-      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, project_added]
+      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added]
     Notification:
       type: object
       required: [notification_id, kind, params, href, created_at, read]
@@ -1061,6 +1342,12 @@ components:
       properties:
         title: { type: string, minLength: 1 }
         assignee_user_id: { type: [integer, "null"] }
+        assignee_guest_id: { type: [integer, "null"], description: "A guest of this meeting; not together with assignee_user_id" }
+        assignees:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/AssigneeRef" }
+          description: "D17: several people, no duplicates; not together with assignee_user_id / assignee_guest_id"
         deadline: { type: [string, "null"] }
         deadline_text: { type: [string, "null"] }
         evidence:
@@ -1073,7 +1360,16 @@ components:
       minProperties: 1
       properties:
         title: { type: string, minLength: 1 }
-        assignee: { type: [object, "null"], properties: { user_id: { type: [integer, "null"] } }, description: "{user_id} of a participant; null or {user_id: null} clears" }
+        assignee:
+          type: [object, "null"]
+          additionalProperties: false
+          properties: { user_id: { type: [integer, "null"] }, guest_id: { type: [integer, "null"] } }
+          description: "Old single-assignee form = a 1-item `assignees` (both ids is 422); null or {} clears. Not with `assignees`"
+        assignees:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/AssigneeRef" }
+          description: "D17: replaces the whole list in this order; [] = nobody. Duplicates or > 30 people are 422"
         deadline: { type: [string, "null"] }
         deadline_text: { type: [string, "null"] }
         status: { $ref: "#/components/schemas/TaskReviewStatus" }
@@ -1085,13 +1381,66 @@ components:
         total: { type: integer }
         limit: { type: integer }
         offset: { type: integer }
+    SnippetPart:
+      type: object
+      required: [text, hit]
+      properties:
+        text: { type: string }
+        hit: { type: boolean, description: "true = this part matched the query (draw it highlighted)" }
+    SearchHit:
+      type: object
+      required: [meeting_id, meeting_title, meeting_date, segment_id, speaker_id, speaker_name, start_ms, end_ms, snippet]
+      properties:
+        meeting_id: { type: string }
+        meeting_title: { type: [string, "null"] }
+        meeting_date: { type: string, examples: ["2026-11-16"] }
+        segment_id: { type: string, examples: [seg_0042] }
+        speaker_id: { type: string }
+        speaker_name: { type: [string, "null"], description: "null = speaker not named yet" }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        snippet:
+          type: array
+          description: The segment text (shortened around the hits) split into parts; plain text, never HTML.
+          items: { $ref: "#/components/schemas/SnippetPart" }
+    SearchPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SearchHit" } }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    AskRequest:
+      type: object
+      required: [question]
+      additionalProperties: false
+      properties:
+        question: { type: string, minLength: 1, maxLength: 500 }
+    Citation:
+      type: object
+      required: [segment_id, quote, speaker_id, speaker_name, start_ms, end_ms]
+      properties:
+        segment_id: { type: string }
+        quote: { type: string, description: "Exact substring of the segment text (checked by the server)" }
+        speaker_id: { type: string }
+        speaker_name: { type: [string, "null"] }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+    AskAnswer:
+      type: object
+      required: [found, answer, citations]
+      properties:
+        found: { type: boolean, description: "false = the transcript does not answer the question" }
+        answer: { type: [string, "null"], description: "Short Vietnamese answer; null when found is false" }
+        citations: { type: array, items: { $ref: "#/components/schemas/Citation" }, description: "At least one when found is true" }
     ErrorBody:
       type: object
       required: [code, message]
       properties:
         code:
           type: string
-          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited]
+          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full]
         message: { type: string }
         details: { type: object, additionalProperties: true }
     Error:

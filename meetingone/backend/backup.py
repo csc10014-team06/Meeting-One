@@ -1,4 +1,4 @@
-"""Backup and restore of the shared server's data (D16). Run from meetingone/ with the server's .env:
+"""Backup and restore of the shared server's data (D18). Run from meetingone/ with the server's .env:
 
     python -m backend.backup                          dated copy into BACKUP_DIR, keep the newest BACKUP_KEEP
     python -m backend.backup --list                   list the copies

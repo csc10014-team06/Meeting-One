@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_LLM_MODEL = "gemini-4-hydrogen"
+DEFAULT_LLM_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 
 
 def load_env(path: str | Path = ".env") -> None:
@@ -34,7 +34,7 @@ class Config:
     asr_workers: int = 4
     speaker_threshold: float = 0.35
     asr_price_per_min: float | None = None
-    # LLM (Gemini)
+    # LLM (DeepInfra by default; models named gemini-* use the Gemini API)
     llm_api_key: str = ""
     llm_model: str = DEFAULT_LLM_MODEL
     llm_fallback_models: list[str] = field(default_factory=list)

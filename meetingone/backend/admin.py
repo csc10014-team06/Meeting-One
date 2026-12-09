@@ -1,4 +1,4 @@
-"""Admin tools for the host of the shared server (D16). Run from meetingone/ with the server's .env:
+"""Admin tools for the host of the shared server (D18). Run from meetingone/ with the server's .env:
 
     python -m backend.admin users            every account: meetings and audio minutes in the last 24 h, storage
     python -m backend.admin usage            server totals for the last 24 h (compare with DAILY_AUDIO_MIN_LIMIT)
@@ -6,7 +6,7 @@
     python -m backend.admin add <email> <display name> [--full-name ...] [--nickname ...]
                                              create one team account with a random one-time password (printed once)
 
-The shared server has sign-up closed (SIGNUP_OPEN=false, D16): the host creates the 7 team accounts with `add`, sends
+The shared server has sign-up closed (SIGNUP_OPEN=false, D18): the host creates the 7 team accounts with `add`, sends
 each person their one-time password privately, and they change it on the Profile page. For a team member's display
 name (Long, N.Nhật, Truyền, M.Nhật, Hân, Diệu, Vy) the full name and nicknames come from backend/seed.py.
 

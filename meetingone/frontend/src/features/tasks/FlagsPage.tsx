@@ -1,14 +1,20 @@
 import { useState } from "react";
-import { ApiError } from "@/api/client";
 import { useMeeting } from "@/api/meetings";
 import type { FlagItem } from "@/api/types";
 import { type Resolve, useFlags, useResolveFlag } from "@/api/work";
+import { useSelfName } from "@/app/AuthProvider";
 import { fmtAgo, fmtDeadline } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Modal, Pill, Select, Spinner, useToast } from "@/ui";
+import { Avatar, Button, Chip, Empty, ErrorBox, Menu, Modal, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { errorText } from "@/api/errorText";
 
 type Mode = "keep" | "edit" | "reassign" | "remove";
+
+/** Who a flag can be given to (D17): anyone in the meeting except the person who flagged it (the server refuses them).
+ *  Other assignees stay in the list: picking one just takes the flagger off the task. */
+export const reassignOptions = <P extends { user_id: number }>(participants: P[], f: Pick<FlagItem, "by">) =>
+  participants.filter((p) => p.user_id !== f.by?.user_id);
 
 function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; preset?: number; onClose: () => void }) {
   const resolve = useResolveFlag();
@@ -20,14 +26,14 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
   const [deadline, setDeadline] = useState(f.task.deadline ?? "");
   const [who, setWho] = useState(preset ? String(preset) : f.suggested ? String(f.suggested.user_id) : "");
   const [err, setErr] = useState<string | null>(null);
-  const people = (m.data?.participants ?? []).filter((p) => p.user_id !== f.task.assignee.user_id)
+  const people = reassignOptions(m.data?.participants ?? [], f)
     .map((p) => ({ value: String(p.user_id), label: p.full_name || p.display_name }));
   const submit = () => {
     let body: Resolve;
     if (mode === "edit") {
       if (!title.trim()) return setErr(t.review.errTitle);
       if (deadline && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(deadline)) return setErr(t.review.errDeadline);
-      body = { action: "edit", title: title.trim(), deadline: deadline || null };
+      body = { action: "edit", title: title.trim(), deadline: deadline || null, reply: reply.trim() || null };
     } else if (mode === "reassign") {
       if (!who) return setErr(t.flags.giveTo);
       body = { action: "reassign", user_id: Number(who), reply: reply.trim() || null };
@@ -38,7 +44,7 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
         toast(mode === "keep" ? t.flags.kept : mode === "edit" ? t.flags.edited : mode === "remove" ? t.flags.removedToast : t.flags.reassigned(String(name)));
         onClose();
       },
-      onError: (e) => setErr(e instanceof ApiError ? e.message : t.common.networkError),
+      onError: (e) => setErr(errorText(e)),
     });
   };
   const head = {
@@ -70,12 +76,10 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
           <Select className="input-sel" aria-label={t.flags.giveTo} value={who} onChange={setWho} placeholder={t.review.choosePerson} options={people} />
         </div>
       )}
-      {mode !== "edit" && (
-        <div className="field">
-          <label className="field-label" htmlFor="kMsg">{t.flags.replyTo(by)} <span className="opt">{t.tm.optional}</span></label>
-          <textarea className="input" id="kMsg" maxLength={500} placeholder={t.flags.replyPh} value={reply} onChange={(e) => setReply(e.target.value)} />
-        </div>
-      )}
+      <div className="field">
+        <label className="field-label" htmlFor="kMsg">{t.flags.replyTo(by)} <span className="opt">{t.tm.optional}</span></label>
+        <textarea className="input" id="kMsg" maxLength={500} placeholder={t.flags.replyPh} value={reply} onChange={(e) => setReply(e.target.value)} />
+      </div>
       {err && <p className="err-text" role="alert">{err}</p>}
     </Modal>
   );
@@ -83,37 +87,45 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
 
 function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: number) => void }) {
   const blocked = f.reason === "blocked";
+  const self = useSelfName();
   const tk = f.task;
   return (
     <article className="card flag-card" data-testid="flag-card">
       <div className="top">
         <div>
-          <Avatar name={f.by?.display_name} id={f.by?.user_id} size={28} /> {t.flags.flagged(f.by?.display_name ?? "?")}
-          <Pill tone={blocked ? "warning" : "danger"}>{t.tm.reasons[f.reason]}</Pill>
+          <Avatar name={f.by?.display_name} id={f.by?.user_id} src={f.by?.avatar_url} size={28} /> {t.flags.flagged(self(f.by?.user_id, f.by?.display_name) ?? "?")}
+          <span className={`reason-pill ${blocked ? "warning" : "danger"}`}>{t.tm.reasons[f.reason]}</span>
         </div>
         <span className="hint">{fmtAgo(f.created_at)}</span>
       </div>
       <div className="tbox">
         <b>{tk.title}</b>
-        <div>
+        <span className="meta">
           {tk.project?.name ?? t.project.noProject} · {tk.meeting.title || tk.meeting.meeting_date}
-          {" · "}{t.flags.assignedTo(tk.assignee.display_name ?? t.flags.nobody)}
-          {" · "}{t.flags.due(fmtDeadline(tk.deadline))}
-          {tk.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={tk.meeting.meeting_id} ev={e} />)}
-        </div>
+          {" · "}{t.flags.assignedTo(tk.assignees.map((a) => self(a.user_id, a.display_name, true)).filter(Boolean).join(", ") || t.flags.nobody)}
+          {" · "}{tk.deadline ? t.flags.due(fmtDeadline(tk.deadline)) : t.myTasks.noDate}
+        </span>
+        {tk.evidence.slice(0, 1).map((e) => <span key={e.segment_id + e.quote}><EvidenceChip meetingId={tk.meeting.meeting_id} ev={e} /></span>)}
       </div>
       {f.note && <p className="note">“{f.note}”</p>}
       {f.suggested && (
-        <p style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700, fontSize: 13 }}>
-          {t.flags.suggested} {f.suggested.display_name} <Avatar name={f.suggested.display_name} id={f.suggested.user_id} size={20} />
+        <p className="sugg">
+          {t.flags.suggested} {self(f.suggested.user_id, f.suggested.display_name)} <Avatar name={f.suggested.display_name} id={f.suggested.user_id} src={f.suggested.avatar_url} size={20} />
         </p>
       )}
-      <div className="actions" style={{ justifyContent: "flex-start", display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {f.suggested && <Button onClick={() => onAct("reassign", f.suggested!.user_id)}>{t.flags.reassignTo(f.suggested.display_name)}</Button>}
-        <Button variant="outline" onClick={() => onAct("keep")}>{blocked ? t.flags.keepReply : t.flags.keep}</Button>
-        <Button variant="outline" onClick={() => onAct("edit")}>{t.flags.edit}</Button>
-        <Button variant="outline" onClick={() => onAct("reassign")}>{t.flags.reassign}</Button>
-        <Button variant="danger-outline" onClick={() => onAct("remove")}><Icon name="trash" size={14} /> {t.flags.remove}</Button>
+      {/* v3: one recommended action + one secondary, the rest in ⋯ (edit · assign someone else · remove) */}
+      <div className="actions">
+        {f.suggested
+          ? <Button onClick={() => onAct("reassign", f.suggested!.user_id)}>{t.flags.reassignTo(self(f.suggested.user_id, f.suggested.display_name, true))}</Button>
+          : <Button onClick={() => onAct("keep")}>{blocked ? t.flags.keepReply : t.flags.keep}</Button>}
+        {f.suggested
+          ? <Button variant="outline" onClick={() => onAct("keep")}>{blocked ? t.flags.keepReply : t.flags.keep}</Button>
+          : <Button variant="outline" onClick={() => onAct("edit")}>{blocked ? t.v3.editDeadline : t.flags.edit}</Button>}
+        <Menu label={`${t.v3.more}: ${tk.title}`} items={[
+          f.suggested ? { label: t.flags.edit, onSelect: () => onAct("edit") } : null,
+          { label: t.flags.reassign, onSelect: () => onAct("reassign") },
+          { label: t.flags.remove, danger: true, onSelect: () => onAct("remove") },
+        ]} />
       </div>
     </article>
   );
