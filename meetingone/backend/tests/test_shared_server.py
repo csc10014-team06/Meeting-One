@@ -156,6 +156,17 @@ def test_meetings_per_day_survives_delete(make):
     assert upload(other).status_code == 202            # the quota is per person
 
 
+def test_meetings_per_day_exempt_email(make):
+    _, c = make(quota_meetings_per_day=1, quota_exempt_emails=frozenset({"a@b.vn"}))
+    exempt, other = c(), c()
+    signup(exempt, "A@B.VN", "An")   # exemption matches case-insensitively
+    signup(other, "b@b.vn", "Bo")
+    assert upload(exempt).status_code == 202
+    assert upload(exempt).status_code == 202     # the exempt account is not limited
+    assert upload(other).status_code == 202
+    assert upload(other).status_code == 429 and err(upload(other))["details"]["quota"] == "meetings_per_day"
+
+
 def test_audio_minutes_per_person_and_server(make):
     app, c = make(quota_audio_min_per_day=1, daily_audio_min_limit=2)
     a, b = c(), c()
@@ -205,6 +216,7 @@ def test_storage_and_disk(make):
 
 def test_settings_from_env(tmp_path, monkeypatch):
     for k, v in {"COOKIE_SECURE": "true", "SIGNUP_OPEN": "no", "PRIVATE_DIRECTORY": "1", "QUOTA_MEETINGS_PER_DAY": "3",
+                 "QUOTA_EXEMPT_EMAILS": " A@b.vn ,C@d.vn,",
                  "QUOTA_AUDIO_MIN_PER_DAY": "60", "DAILY_AUDIO_MIN_LIMIT": "300", "MAX_AUDIO_MIN": "90",
                  "USER_STORAGE_MB": "1024", "MIN_FREE_DISK_GB": "10", "SIGNUP_PER_IP_PER_HOUR": "5",
                  "LOGIN_IP_MAX_FAILURES": "30",
@@ -213,6 +225,7 @@ def test_settings_from_env(tmp_path, monkeypatch):
     s = Settings.from_env(tmp_path / "missing.env")
     assert (s.cookie_secure, s.signup_open, s.private_directory) == (True, False, True)
     assert (s.quota_meetings_per_day, s.quota_audio_min_per_day, s.daily_audio_min_limit, s.max_audio_min) == (3, 60, 300, 90)
+    assert s.quota_exempt_emails == {"a@b.vn", "c@d.vn"}
     assert (s.user_storage_mb, s.min_free_disk_gb, s.signup_per_ip_per_hour, s.login_ip_max_failures) == (1024, 10, 5, 30)
     assert s.allowed_origins == ["https://h.t.ts.net", "http://127.0.0.1:8000"] and s.quotas_on
     monkeypatch.setenv("COOKIE_SECURE", "maybe")

@@ -1,4 +1,5 @@
 """Upload quotas for the shared server (D18). All limits are 0 = off, so localhost behaves as before.
+QUOTA_EXEMPT_EMAILS (host .env) lets specific accounts skip quota_meetings_per_day only; other quotas still apply.
 
 Windows are rolling 24 hours (no time-zone question). Deleting a meeting must not give the quota back, otherwise a
 stranger could upload, delete and upload again on the team's API bill: deletions inside the window are kept in an
@@ -129,7 +130,7 @@ def before_upload(s: Session, cfg: Settings, ledger: UsageBook, user: m.User) ->
 
 
 def _before(s: Session, cfg: Settings, ledger: UsageBook, user: m.User) -> None:
-    if cfg.quota_meetings_per_day:
+    if cfg.quota_meetings_per_day and user.email.lower() not in cfg.quota_exempt_emails:
         mine = sorted(u.created_at for u in _window(s, ledger) if u.host_user_id == user.user_id)
         if len(mine) >= cfg.quota_meetings_per_day:
             raise _exceeded("meetings_per_day", cfg.quota_meetings_per_day, len(mine), mine[0],
