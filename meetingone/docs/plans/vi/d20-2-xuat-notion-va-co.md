@@ -2,7 +2,7 @@
 
 > Bản tiếng Việt của `docs/plans/d20-2-notion-export-and-flags.md`. Nếu hai bản khác nhau, **bản tiếng Anh là bản chính**.
 
-Quyết định: `docs/decisions.md` D20 (2) và (3). Trạng thái: kế hoạch, chưa làm. Phần contract (API) cần M.Nhật + Hân thống nhất trước khi code.
+Quyết định: `docs/decisions.md` D20 (2) và (3). Trạng thái: kế hoạch, chưa làm. Một người làm (cài đặt Notion + backend); người làm kế hoạch 3 xem lại phần contract.
 
 ## Mục tiêu
 Sau khi chủ trì xác nhận cuộc họp, mọi việc đã duyệt được gửi **một lần, một chiều** sang database Notion của nhóm.
@@ -28,7 +28,7 @@ Vòng đời: `draft -> (chủ trì xem/sửa, D13) -> confirmed -> exported (ch
    "Đã xử lý trong Notion" kèm trả lời (không bắt buộc). Người gắn cờ nhận thông báo chuông kèm câu trả lời.
 8. Việc chưa chuyển sang Notion thì không gắn cờ được (trước khi xác nhận, chủ trì sửa trực tiếp như hiện nay).
 
-## Cài đặt Notion (một lần, Long hoặc người làm 2A)
+## Cài đặt Notion (một lần)
 - Tạo một internal integration trong workspace của nhóm; lấy token. Tạo database như bên dưới và chia sẻ nó cho
   integration (mục "Connections"). Workspace phải riêng tư cho nhóm (D06: trích dẫn là dữ liệu cá nhân).
 - Các khóa trong `.env` (tên ghi trong `.env.example`, giá trị không bao giờ commit): `NOTION_TOKEN`,
@@ -122,18 +122,17 @@ Nội dung trang lặp lại mỗi bằng chứng dưới dạng khối trích d
 - Cờ: gắn cờ trước khi chuyển -> 409; người không được giao gắn cờ -> 404; khách không gắn cờ được; xử lý kèm trả lời
   có gửi thông báo; các hành động cũ bị từ chối (422).
 - Sửa `test_review.py`, `test_projects.py`, `test_e2e_flow.py`, `test_contract.py` vì bỏ trạng thái làm việc.
-- Thủ công (Vy, Notion thật, một lần): xác nhận cuộc họp demo, kiểm tra trang và thuộc tính trên Notion, gắn cờ bằng
+- Thủ công (Notion thật, một lần): xác nhận cuộc họp demo, kiểm tra trang và thuộc tính trên Notion, gắn cờ bằng
   tài khoản thành viên, xử lý bằng tài khoản chủ trì.
 
-## Chia việc (đề xuất; Long phân công)
-| Phần | Ai | Kết quả |
-|---|---|---|
-| 2A Workspace Notion, integration, database với các thuộc tính trên, `.env` trên máy host | Truyền | link database trong sheet của nhóm |
-| 2B `services/notion.py` + `services/export_notion.py` + job + endpoint thử lại | Truyền | PR backend + test |
-| 2C Luật chỉ xem, bỏ endpoint trạng thái/bảng việc, `/me/tasks`, đổi cờ, tổng quan dự án | M.Nhật | PR backend + test |
-| 2D Frontend cho các trạng thái này | Hân (kế hoạch 3) | PR frontend |
-| 2E Test case, chạy thủ công với Notion thật | Vy | các mục trong checklist |
-Thứ tự: contract -> 2A và 2C song song -> 2B (dùng database của 2A để kiểm tra thủ công) -> 2D với `VITE_MOCK` -> 2E.
+## Các bước (một người làm)
+Kế hoạch này do một người làm: cài đặt Notion, backend và test. Màn hình nằm ở kế hoạch 3.
+1. Viết phần thay đổi contract (`openapi.yaml`, `api-contract.md`); người làm kế hoạch 3 xem lại trước khi code.
+2. Workspace Notion, integration và database với các thuộc tính ở trên; `.env` trên máy host.
+3. Luật chỉ xem, bỏ các endpoint trạng thái/bảng việc, `/me/tasks` mới, đổi cờ, tổng quan dự án; sửa các test cũ.
+4. `services/notion.py` + `services/export_notion.py` + job + endpoint thử lại, kèm `test_notion_export.py`.
+5. Chạy thủ công với Notion thật; ghi kết quả vào `docs/test-checklist.md`.
+Kết quả: một PR backend, `python -m pytest -q` chạy qua.
 
 ## An toàn khi demo
 - `NOTION_MODE=fake` khi tập dượt không có mạng; UI ghi rõ. Trước buổi demo thật: chạy một lần chuyển thật trên server

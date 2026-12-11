@@ -1,6 +1,6 @@
 # D20 plan 1 — Planned meetings (Google Calendar event + Meet link)
 
-Decision: `docs/decisions.md` D20 (1). Status: plan, not started. Contract changes need M.Nhật + Hân to agree first.
+Decision: `docs/decisions.md` D20 (1). Status: plan, not started. One owner (Google setup + backend); the plan 3 owner reviews the contract changes.
 
 ## Goal
 A member plans a meeting in MeetingOne. The app creates a Google Calendar event with a Google Meet link and the
@@ -109,18 +109,17 @@ Guests (D16) have no e-mail, so they cannot be invited; they are still added to 
 - `GoogleCalendarClient` unit test with a mocked httpx transport: request body has `conferenceDataVersion=1`,
   `sendUpdates=all`, `hangoutsMeet`, attendee e-mails; a 401 becomes `CalendarError` without the token in the message.
 - `test_migrations.py`: 0008 up/down.
-- Manual (Vy, real account, once): create a plan with 2 teammates, check both got the invitation e-mail with the
+- Manual (real account, once): create a plan with 2 teammates, check both got the invitation e-mail with the
   Meet link, edit the time, cancel. Record the result in `docs/test-checklist.md`.
 
-## Work split (suggested; Long assigns)
-| Part | Who | Output |
-|---|---|---|
-| 1A Google Cloud project, OAuth client, team account, `google-auth` helper, runbook note | Long | `.env` on the host, doc lines |
-| 1B Migration, models, `plans.py` router, upload `plan_id`, notifications | M.Nhật | backend PR + tests |
-| 1C `services/calendar.py` (Google + fake clients) | N.Nhật | service + mocked-httpx tests |
-| 1D Screens (form, plan page, upcoming list, upload link) | Hân, from plan 3 Figma | frontend PR |
-| 1E Test cases + manual check with real invites | Vy | checklist entries |
-Order: contract (1B+1D agree) -> 1B/1C in parallel (1B uses the fake client) -> 1D with `VITE_MOCK` -> 1E.
+## Steps (one owner)
+This plan is one person's job: Google setup, backend and tests. The screens are in plan 3.
+1. Write the contract changes (`openapi.yaml`, `api-contract.md`); the plan 3 owner reviews them before coding.
+2. Google Cloud project, OAuth client, team Google account, `google-auth` helper, note in `docs/demo-runbook.md`.
+3. `services/calendar.py` (Google + fake clients) with the mocked-httpx tests.
+4. Migration, models, `plans.py` router, upload `plan_id`, notifications, with `test_plans.py`.
+5. Manual check with real invitations; add the result to `docs/test-checklist.md`.
+Output: one backend PR, `python -m pytest -q` passing.
 
 ## Out of scope
 App-sent e-mails, per-user Google sign-in, recurring meetings, reading attendees' availability, joining or recording

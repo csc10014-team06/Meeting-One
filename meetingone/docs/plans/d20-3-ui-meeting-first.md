@@ -1,11 +1,11 @@
 # D20 plan 3 — UI/UX for the meeting-first app
 
-Decision: `docs/decisions.md` D20. Status: plan, not started. Depends on the contracts of plans 1 and 2.
+Decision: `docs/decisions.md` D20. Status: plan, not started. One owner (design + frontend). Depends on the contracts of plans 1 and 2.
 
 ## Goal
 The app should read as a **meeting** tool: plan the meeting, hold it on Google Meet, upload the recording, review
 the transcript, minutes and tasks, send the tasks to Notion. The instructor also asked for a better UI overall, so
-this plan covers both the screens D20 changes and a short polish pass. Diệu designs first in Figma; Hân builds from
+this plan covers both the screens D20 changes and a short polish pass. Design first in Figma, then build from
 the approved frames.
 
 ## Navigation (sidebar)
@@ -52,7 +52,7 @@ read-only list (`TaskManagerPage` replaced by `MyTasksPage`); `/my-tasks` still 
 11. **Lịch họp** list: tabs Sắp tới / Đã qua; each row links to the plan page.
 
 ## Polish pass (instructor: "improve the UI")
-Diệu lists the issues on the current screens first (one Figma page "D20 audit"), then fixes the ones the team agrees on.
+List the issues on the current screens first (one Figma page "D20 audit"), then fixes the ones the team agrees on.
 Check at least: consistent spacing/typography with the v3 tokens, loading/empty/error states on every list,
 long Vietnamese names and titles not breaking layouts, button labels that say the result ("Chuyển sang Notion",
 not "OK"), and one primary action per screen.
@@ -78,14 +78,14 @@ not "OK"), and one primary action per screen.
   fake / cancelled), my-tasks flag + withdraw, flags page resolve with reply, meeting export states, upload with plan.
 - `npm run typecheck`, `npm test`, `npm run build` must pass.
 
-## Work split (suggested; Long assigns)
-| Part | Who | Output |
-|---|---|---|
-| 3A D20 audit + Figma frames for screens 1-11 (desktop + mobile) | Diệu | Figma page "D20", reviewed by Long + Hân |
-| 3B Navigation, Home, Lịch họp, plan form/page, upload picker | Hân | frontend PR 1 (needs plan 1 contract) |
-| 3C Meeting tasks tab, review confirm, Việc của tôi, Cần xử lý, project page, delete dialog | Hân (+ Long if time is short) | frontend PR 2 (needs plan 2 contract) |
-| 3D Vietnamese/English copy review, UI test checklist on desktop + mobile | Vy | checklist entries |
-Order: 3A audit + frames -> review -> 3B and 3C against `VITE_MOCK` -> switch to the real backend -> 3D.
+## Steps (one owner)
+This plan is one person's job: design and frontend.
+1. "D20 audit" Figma page and frames for screens 1-11 (desktop + mobile); the team reviews them.
+2. Review the contract changes of plans 1 and 2 before their owners start coding.
+3. Navigation, Home, Lịch họp, plan form/page and upload picker, against `VITE_MOCK`.
+4. Meeting tasks tab, review confirm, Việc của tôi, Cần xử lý, project page and delete dialog, against `VITE_MOCK`.
+5. Switch to the real backend when plans 1 and 2 are merged; check both languages on desktop + mobile.
+Output: frontend PR(s) with screenshots, `npm run typecheck`, `npm test`, `npm run build` passing.
 
 ## Done when
 All 11 screens match the approved frames on desktop and mobile, both languages, the flows "plan -> upload -> review

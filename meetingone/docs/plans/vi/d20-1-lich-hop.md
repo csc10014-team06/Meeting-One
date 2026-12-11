@@ -2,7 +2,7 @@
 
 > Bản tiếng Việt của `docs/plans/d20-1-planned-meetings.md`. Nếu hai bản khác nhau, **bản tiếng Anh là bản chính**.
 
-Quyết định: `docs/decisions.md` D20 (1). Trạng thái: kế hoạch, chưa làm. Phần contract (API) cần M.Nhật + Hân thống nhất trước khi code.
+Quyết định: `docs/decisions.md` D20 (1). Trạng thái: kế hoạch, chưa làm. Một người làm (cài đặt Google + backend); người làm kế hoạch 3 xem lại phần contract.
 
 ## Mục tiêu
 Thành viên lên lịch một cuộc họp trong MeetingOne. App tạo một sự kiện trên Google Calendar, có link Google Meet và
@@ -112,18 +112,17 @@ Khách (D16) không có e-mail nên không mời qua Calendar được; họ v�
 - Unit test `GoogleCalendarClient` với httpx giả lập: request có `conferenceDataVersion=1`, `sendUpdates=all`,
   `hangoutsMeet`, e-mail người tham dự; lỗi 401 thành `CalendarError` và thông báo không chứa token.
 - `test_migrations.py`: 0008 lên/xuống.
-- Thủ công (Vy, tài khoản thật, một lần): tạo lịch với 2 bạn, kiểm tra cả hai nhận e-mail mời có link Meet, đổi giờ,
+- Thủ công (tài khoản thật, một lần): tạo lịch với 2 bạn, kiểm tra cả hai nhận e-mail mời có link Meet, đổi giờ,
   hủy. Ghi kết quả vào `docs/test-checklist.md`.
 
-## Chia việc (đề xuất; Long phân công)
-| Phần | Ai | Kết quả |
-|---|---|---|
-| 1A Project Google Cloud, OAuth client, tài khoản chung, lệnh `google-auth`, ghi chú runbook | Long | `.env` trên máy host, vài dòng tài liệu |
-| 1B Migration, models, router `plans.py`, `plan_id` khi tải lên, thông báo | M.Nhật | PR backend + test |
-| 1C `services/calendar.py` (client Google + client giả) | N.Nhật | service + test với httpx giả lập |
-| 1D Màn hình (form, trang lịch họp, danh sách sắp tới, gắn khi tải lên) | Hân, theo Figma của kế hoạch 3 | PR frontend |
-| 1E Test case + kiểm tra thủ công với lời mời thật | Vy | các mục trong checklist |
-Thứ tự: contract (1B + 1D thống nhất) -> 1B/1C làm song song (1B dùng client giả) -> 1D với `VITE_MOCK` -> 1E.
+## Các bước (một người làm)
+Kế hoạch này do một người làm: cài đặt Google, backend và test. Màn hình nằm ở kế hoạch 3.
+1. Viết phần thay đổi contract (`openapi.yaml`, `api-contract.md`); người làm kế hoạch 3 xem lại trước khi code.
+2. Project Google Cloud, OAuth client, tài khoản Google chung, lệnh `google-auth`, ghi chú trong `docs/demo-runbook.md`.
+3. `services/calendar.py` (client Google + client giả) kèm test với httpx giả lập.
+4. Migration, models, router `plans.py`, `plan_id` khi tải lên, thông báo, kèm `test_plans.py`.
+5. Kiểm tra thủ công với lời mời thật; ghi kết quả vào `docs/test-checklist.md`.
+Kết quả: một PR backend, `python -m pytest -q` chạy qua.
 
 ## Ngoài phạm vi
 App tự gửi e-mail, đăng nhập Google cho từng người, họp định kỳ, xem lịch rảnh của người tham dự, vào hoặc ghi âm

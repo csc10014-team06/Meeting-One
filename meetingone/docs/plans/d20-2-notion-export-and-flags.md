@@ -1,6 +1,6 @@
 # D20 plan 2 — Export confirmed tasks to Notion; flags after export
 
-Decision: `docs/decisions.md` D20 (2) and (3). Status: plan, not started. Contract changes need M.Nhật + Hân to agree first.
+Decision: `docs/decisions.md` D20 (2) and (3). Status: plan, not started. One owner (Notion setup + backend); the plan 3 owner reviews the contract changes.
 
 ## Goal
 After the host confirms a meeting, every approved task is sent **once, one-way** to the team's Notion database.
@@ -25,7 +25,7 @@ Lifecycle: `draft -> (host reviews/edits, D13) -> confirmed -> exported (read-on
    "Đã xử lý trong Notion" with an optional reply. The flagger gets a bell notification with the reply.
 8. A task that is not exported yet cannot be flagged (before confirm the host edits it directly, as today).
 
-## Notion setup (once, Long or 2A owner)
+## Notion setup (once)
 - Create an internal integration in the team workspace; copy its token. Create the database below and share it with
   the integration ("Connections"). The workspace must be private to the team (D06: quotes are personal data).
 - `.env` keys (names in `.env.example`, values never committed): `NOTION_TOKEN`, `NOTION_DATABASE_ID`,
@@ -117,18 +117,18 @@ The page body repeats each evidence as a quote block (`seg_xxxx` + quote) so it 
 - Flags: flag before export -> 409; flag by non-assignee -> 404; guest cannot flag; resolve with reply notifies;
   old actions rejected (422).
 - Update `test_review.py`, `test_projects.py`, `test_e2e_flow.py`, `test_contract.py` for the removed work status.
-- Manual (Vy, real Notion, once): confirm the demo meeting, check pages and properties in Notion, flag as a member,
+- Manual (real Notion, once): confirm the demo meeting, check pages and properties in Notion, flag as a member,
   resolve as host.
 
-## Work split (suggested; Long assigns)
-| Part | Who | Output |
-|---|---|---|
-| 2A Notion workspace, integration, database with the properties above, `.env` on the host | Truyền | database link in the team sheet |
-| 2B `services/notion.py` + `services/export_notion.py` + job + retry endpoint | Truyền | backend PR + tests |
-| 2C Read-only rules, remove work status/board endpoints, `/me/tasks`, flags change, project overview | M.Nhật | backend PR + tests |
-| 2D Frontend for these states | Hân (plan 3) | frontend PR |
-| 2E Test cases, manual run on real Notion | Vy | checklist entries |
-Order: contract -> 2A and 2C in parallel -> 2B (uses 2A's database for the manual check) -> 2D with `VITE_MOCK` -> 2E.
+## Steps (one owner)
+This plan is one person's job: Notion setup, backend and tests. The screens are in plan 3.
+1. Write the contract changes (`openapi.yaml`, `api-contract.md`); the plan 3 owner reviews them before coding.
+2. Notion workspace, integration and database with the properties above; `.env` on the host.
+3. Read-only rules, remove the work-status/board endpoints, new `/me/tasks`, flags change, project overview;
+   update the existing tests.
+4. `services/notion.py` + `services/export_notion.py` + job + retry endpoint, with `test_notion_export.py`.
+5. Manual run on real Notion; add the result to `docs/test-checklist.md`.
+Output: one backend PR, `python -m pytest -q` passing.
 
 ## Demo safety
 - `NOTION_MODE=fake` for rehearsal without network; the UI labels it. Before the real demo: run one real export on

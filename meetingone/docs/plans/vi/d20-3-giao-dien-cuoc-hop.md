@@ -2,12 +2,12 @@
 
 > Bản tiếng Việt của `docs/plans/d20-3-ui-meeting-first.md`. Nếu hai bản khác nhau, **bản tiếng Anh là bản chính**.
 
-Quyết định: `docs/decisions.md` D20. Trạng thái: kế hoạch, chưa làm. Phụ thuộc vào contract của kế hoạch 1 và 2.
+Quyết định: `docs/decisions.md` D20. Trạng thái: kế hoạch, chưa làm. Một người làm (thiết kế + frontend). Phụ thuộc vào contract của kế hoạch 1 và 2.
 
 ## Mục tiêu
 App phải cho thấy đây là công cụ **quản lý cuộc họp**: lên lịch họp, họp trên Google Meet, tải bản ghi lên, duyệt
 transcript, biên bản và các việc, rồi chuyển việc sang Notion. Thầy cũng yêu cầu cải thiện giao diện nói chung, nên kế
-hoạch này gồm cả các màn hình D20 thay đổi và một đợt chỉnh sửa ngắn. Diệu thiết kế trước trên Figma; Hân code theo các
+hoạch này gồm cả các màn hình D20 thay đổi và một đợt chỉnh sửa ngắn. Thiết kế trước trên Figma, rồi code theo các
 frame đã được duyệt.
 
 ## Điều hướng (thanh bên)
@@ -54,7 +54,7 @@ xem (`TaskManagerPage` được thay bằng `MyTasksPage`); `/my-tasks` vẫn ch
 11. Danh sách **Lịch họp**: tab Sắp tới / Đã qua; mỗi dòng mở trang lịch họp.
 
 ## Đợt chỉnh giao diện (thầy yêu cầu "cải thiện UI")
-Diệu liệt kê các vấn đề trên màn hình hiện tại trước (một trang Figma "D20 audit"), rồi sửa những điểm cả nhóm đồng ý.
+Liệt kê các vấn đề trên màn hình hiện tại trước (một trang Figma "D20 audit"), rồi sửa những điểm cả nhóm đồng ý.
 Kiểm tra ít nhất: khoảng cách/kiểu chữ thống nhất với token v3, trạng thái đang tải/trống/lỗi trên mọi danh sách,
 tên và tiêu đề tiếng Việt dài không làm vỡ bố cục, chữ trên nút nói rõ kết quả ("Chuyển sang Notion", không phải "OK"),
 và mỗi màn hình chỉ có một hành động chính.
@@ -81,14 +81,14 @@ và mỗi màn hình chỉ có một hành động chính.
   chuyển Notion của cuộc họp, tải lên kèm lịch họp.
 - `npm run typecheck`, `npm test`, `npm run build` phải chạy qua.
 
-## Chia việc (đề xuất; Long phân công)
-| Phần | Ai | Kết quả |
-|---|---|---|
-| 3A D20 audit + frame Figma cho màn hình 1-11 (máy tính + điện thoại) | Diệu | trang Figma "D20", Long + Hân duyệt |
-| 3B Điều hướng, Trang chủ, Lịch họp, form/trang lịch họp, ô chọn khi tải lên | Hân | PR frontend 1 (cần contract kế hoạch 1) |
-| 3C Tab việc của cuộc họp, xác nhận ở trang duyệt, Việc của tôi, Cần xử lý, trang dự án, hộp thoại xóa | Hân (+ Long nếu thiếu thời gian) | PR frontend 2 (cần contract kế hoạch 2) |
-| 3D Rà chữ tiếng Việt/tiếng Anh, checklist test UI trên máy tính + điện thoại | Vy | các mục trong checklist |
-Thứ tự: 3A audit + frame -> duyệt -> 3B và 3C với `VITE_MOCK` -> chuyển sang backend thật -> 3D.
+## Các bước (một người làm)
+Kế hoạch này do một người làm: thiết kế và frontend.
+1. Trang Figma "D20 audit" và frame cho màn hình 1-11 (máy tính + điện thoại); cả nhóm duyệt.
+2. Xem lại phần thay đổi contract của kế hoạch 1 và 2 trước khi hai người đó code.
+3. Điều hướng, Trang chủ, Lịch họp, form/trang lịch họp và ô chọn khi tải lên, chạy với `VITE_MOCK`.
+4. Tab việc của cuộc họp, xác nhận ở trang duyệt, Việc của tôi, Cần xử lý, trang dự án và hộp thoại xóa, chạy với `VITE_MOCK`.
+5. Chuyển sang backend thật khi kế hoạch 1 và 2 đã merge; kiểm tra hai ngôn ngữ trên máy tính + điện thoại.
+Kết quả: PR frontend kèm ảnh chụp màn hình, `npm run typecheck`, `npm test`, `npm run build` chạy qua.
 
 ## Xong khi
 Cả 11 màn hình khớp frame đã duyệt trên máy tính và điện thoại, đủ hai ngôn ngữ, luồng "lên lịch -> tải lên -> duyệt
