@@ -88,8 +88,9 @@ export function ProjectRow({ project, meetings, open, onToggle }: {
 
 const MAX_PROJECTS = 8;
 
-/** 01 · Home (meeting-first, D20): greeting, meetings to confirm / processing, recent projects (each opens its
- *  meetings in place, the name opens the project page) and a month calendar of meetings. The FAQ is at /help. */
+/** 01 · Home (meeting-first, D20): greeting; on the left the meetings to confirm / processing cards and recent projects
+ *  (each opens its meetings in place, the name opens the project page); on the right, from the top, a month calendar
+ *  of meetings. The FAQ is at /help. */
 export function HomePage() {
   const me = useUser();
   const view = useViewAs();
@@ -118,31 +119,33 @@ export function HomePage() {
         </div>
       </header>
 
-      <section className="kpis" aria-label={t.home.myMeetings}>
-        {view === "host" && (
-          <Kpi label={t.home.toConfirm} value={toConfirm.length} tone="info" to={first ? meetingLink(first) : undefined}
-               note={first ? t.v3.reviewNext(meetingName(first)) : t.v3.noReview} />
-        )}
-        <Kpi label={t.home2.processingN} value={processing} tone="warning" note={t.home2.autoUpdate} />
-      </section>
-
       <div className="home-grid">
-        <section className="card box" aria-labelledby="hp">
-          <h2 id="hp">{t.home3.recentProjects} <Link className="lnk" to="/projects">{t.home2.allProjects}</Link></h2>
-          {projects.isLoading || meetings.isLoading ? <Spinner label={t.common.loading} />
-            : projects.isError ? <ErrorBox error={projects.error} onRetry={() => projects.refetch()} />
-            : meetings.isError ? <ErrorBox error={meetings.error} onRetry={() => meetings.refetch()} />
-            : !projs.length && !loose.length ? <Empty title={t.home2.noProjects}>{t.home2.noProjectsSub}</Empty>
-            : (
-              <div className="hp-projects">
-                {projs.map((p) => (
-                  <ProjectRow key={p.project_id} project={p} meetings={inProject(p.project_id)}
-                              open={open.has(p.project_id)} onToggle={() => toggle(p.project_id)} />
-                ))}
-                {loose.length > 0 && <ProjectRow project={null} meetings={loose} open={open.has("none")} onToggle={() => toggle("none")} />}
-              </div>
+        <div className="home-main">
+          <section className="kpis" aria-label={t.home.myMeetings}>
+            {view === "host" && (
+              <Kpi label={t.home.toConfirm} value={toConfirm.length} tone="info" to={first ? meetingLink(first) : undefined}
+                   note={first ? t.v3.reviewNext(meetingName(first)) : t.v3.noReview} />
             )}
-        </section>
+            <Kpi label={t.home2.processingN} value={processing} tone="warning" note={t.home2.autoUpdate} />
+          </section>
+
+          <section className="card box" aria-labelledby="hp">
+            <h2 id="hp">{t.home3.recentProjects} <Link className="lnk" to="/projects">{t.home2.allProjects}</Link></h2>
+            {projects.isLoading || meetings.isLoading ? <Spinner label={t.common.loading} />
+              : projects.isError ? <ErrorBox error={projects.error} onRetry={() => projects.refetch()} />
+              : meetings.isError ? <ErrorBox error={meetings.error} onRetry={() => meetings.refetch()} />
+              : !projs.length && !loose.length ? <Empty title={t.home2.noProjects}>{t.home2.noProjectsSub}</Empty>
+              : (
+                <div className="hp-projects">
+                  {projs.map((p) => (
+                    <ProjectRow key={p.project_id} project={p} meetings={inProject(p.project_id)}
+                                open={open.has(p.project_id)} onToggle={() => toggle(p.project_id)} />
+                  ))}
+                  {loose.length > 0 && <ProjectRow project={null} meetings={loose} open={open.has("none")} onToggle={() => toggle("none")} />}
+                </div>
+              )}
+          </section>
+        </div>
         <MeetingCalendar items={cal} />
       </div>
     </>
