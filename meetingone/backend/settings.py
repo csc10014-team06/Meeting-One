@@ -75,6 +75,7 @@ class Settings:
     login_ip_max_failures: int = 0  # failed sign-ins per client IP within login_window_s, then that IP waits
     signup_per_ip_per_hour: int = 0
     quota_meetings_per_day: int = 0     # per person, rolling 24 hours
+    quota_exempt_emails: frozenset[str] = frozenset()  # these e-mails skip quota_meetings_per_day (host allowlist)
     quota_audio_min_per_day: int = 0    # per person, rolling 24 hours
     daily_audio_min_limit: int = 0      # whole server, rolling 24 hours
     max_audio_min: int = 0              # one file
@@ -118,6 +119,8 @@ class Settings:
             login_ip_max_failures=_int("LOGIN_IP_MAX_FAILURES", 0),
             signup_per_ip_per_hour=_int("SIGNUP_PER_IP_PER_HOUR", 0),
             quota_meetings_per_day=_int("QUOTA_MEETINGS_PER_DAY", 0),
+            quota_exempt_emails=frozenset(x.strip().lower() for x in e.get("QUOTA_EXEMPT_EMAILS", "").split(",")
+                                          if x.strip()),
             quota_audio_min_per_day=_int("QUOTA_AUDIO_MIN_PER_DAY", 0),
             daily_audio_min_limit=_int("DAILY_AUDIO_MIN_LIMIT", 0),
             max_audio_min=_int("MAX_AUDIO_MIN", 0),
