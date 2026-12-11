@@ -124,7 +124,6 @@ a.kpi:hover { border-color: var(--ink-400); }
 .proj-card .top span { font-size: 12px; font-weight: 600; color: var(--ink-600); white-space: nowrap; }
 .proj-card small { font-size: 12px; color: var(--ink-600); }
 .proj-card .prow { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
-.pbar { height: 6px; }
 .strip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .strip-head h2 { font-size: 15px; font-weight: 700; }
 @media (max-width: 1080px) {
@@ -198,22 +197,6 @@ a.kpi:hover { border-color: var(--ink-400); }
 .confirm-bar.ok { border-color: var(--border-default); }
 .sticky-bar { box-shadow: none; }
 /* kanban (04) */
-.board { gap: 16px; }
-.kcol { background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 14px 12px; gap: 12px; }
-.kcol-head, .kcol.flagged .kcol-head, .kcol.todo .kcol-head, .kcol.in_progress .kcol-head, .kcol.done .kcol-head { color: var(--ink-900); font-size: 13.5px; font-weight: 700; padding: 0 4px; }
-.kcol-head .kch { display: inline-flex; align-items: center; gap: 8px; }
-.kcol-head .kch .sdot { width: 8px; height: 8px; }
-.kcol-head > span:last-child { font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--ink-600); }
-.kcard, .kcol.todo .kcard, .kcol.in_progress .kcard, .kcol.done .kcard, .kcol.flagged .kcard { border: 1px solid var(--border-default); border-radius: 13px; padding: 14px; gap: 10px; }
-.kcard.flag, .kcol.flagged .kcard.flag { border-color: var(--danger); }
-.kcard.done { opacity: .72; }
-.kcard.done .kt { color: var(--ink-900); text-decoration: none; }
-.kcard .ktop { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.kcard .kt { font-size: 13.5px; font-weight: 600; line-height: 19px; }
-.kcard .km, .kcard .kn { font-size: 12px; color: var(--ink-600); line-height: 17px; }
-.kcard .kflag { background: var(--danger-tint); color: var(--danger); border-radius: 8px; padding: 5px 8px; font-size: 11.5px; font-weight: 500; line-height: 16px; }
-.kcard .krow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 2px; }
-.kcard .krow .link-btn { font-size: 12px; font-weight: 600; color: var(--ink-700); }
 .page-head .segmented { background: var(--bg-sunken); border-radius: 12px; padding: 4px; }
 .page-head .segmented button { padding: 7px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600; }
 /* flag triage (05) */
@@ -272,38 +255,6 @@ a.kpi:hover { border-color: var(--ink-400); }
 }
 
 /* ---------- 15 Deadline calendar: month grid + the picked day's tasks on the right ---------- */
-.cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
-.cal-side { display: flex; flex-direction: column; gap: 16px; }
-.cal { padding: 20px 24px 16px; }
-.cal .cal-head { justify-content: space-between; margin-bottom: 12px; }
-.cal .cal-head h2 { flex: none; text-align: left; font-size: 15px; font-weight: 700; padding: 0; }
-.cal-nav { display: inline-flex; gap: 6px; }
-.cal-grid { border-spacing: 0; border-top: 1px solid var(--border-subtle); border-left: 1px solid var(--border-subtle); }
-.cal-grid th { text-align: left; padding: 6px 8px; font-weight: 600; color: var(--ink-600); border-right: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle); }
-.cal-grid td { border-right: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
-.cal-grid td.cal-out { background: var(--bg-subtle); }
-.cal-day, .cal-day.has-due { min-height: 72px; gap: 6px; padding: 6px 8px; border-radius: 0; background: #fff !important;
-  border: 1px solid transparent !important; }
-.cal-day:hover { background: var(--bg-subtle) !important; }
-.cal-num { font-size: 12.5px; font-weight: 500; color: var(--ink-700); }
-.cal-day.today .cal-num { color: var(--rec-strong); font-weight: 700; }
-.cal-day.today { outline: 0; }
-.cal-day.picked { border-color: var(--ink-900) !important; box-shadow: none; border-radius: 8px; }
-.cal-count { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
-  background: #fff; border: 1px solid var(--border-default); font-size: 11px; font-weight: 600; color: var(--ink-700); white-space: nowrap; }
-.cal-count .sdot { width: 6px; height: 6px; }
-.cal .hint { margin-top: 12px; font-size: 12px; }
-.cal-day-list { padding: 18px 20px 10px; }
-.cal-day-list h2 { font-size: 15px; padding-bottom: 2px; }
-.cal-day-sub { display: block; font-size: 12px; color: var(--ink-600); padding-bottom: 8px; }
-.cal-item { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--border-subtle); text-decoration: none; color: inherit; }
-.cal-item b { font-size: 13.5px; font-weight: 600; }
-.cal-item:hover b { text-decoration: underline; }
-.cal-item .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.cal-nodate { padding: 14px 18px; font-size: 12.5px; color: var(--ink-600); }
-@media (max-width: 1080px) { .cal-layout { grid-template-columns: 1fr; } }
-@media (max-width: 640px) { .cal-count { font-size: 0; padding: 3px; gap: 0; } }
 
 /* ---------- 12 Projects: quiet cards (dot + name, members · meetings, progress, avatars) ---------- */
 .pcard { padding: 18px 20px; gap: 14px; border-radius: 16px; color: inherit; }
@@ -313,7 +264,6 @@ a.kpi:hover { border-color: var(--ink-400); }
 .pcard .desc { font-size: 12px; color: var(--ink-600); }
 .pc-prog { display: flex; flex-direction: column; gap: 6px; }
 .pc-prog-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-600); }
-.pc-prog .pbar i { background: var(--success); }
 .pc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pc-foot .avs { gap: 4px; }
 .dashed-card { border-radius: 16px; background: transparent; }

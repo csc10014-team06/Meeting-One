@@ -6,9 +6,8 @@ import type { MyTask } from "@/api/types";
 import { useUser } from "@/app/AuthProvider";
 import { useViewAs } from "@/app/viewAs";
 import { daysUntil, fmtDeadline, fmtLongDate, todayIso } from "@/lib/time";
-import { Empty, ErrorBox, Spinner, type Tone } from "@/ui";
+import { Badge, Empty, ErrorBox, Spinner, type Tone } from "@/ui";
 import { t } from "@/i18n";
-import { Pbar } from "@/features/projects/ProjectsPage";
 import { meetingLink } from "./common";
 import { MeetingRow } from "./MeetingsPage";
 
@@ -26,23 +25,20 @@ function Kpi({ label, value, note, tone, to }: { label: string; value: number; n
   return to ? <Link className="kpi" to={to}>{body}</Link> : <div className="kpi">{body}</div>;
 }
 
-const DUE_TONE: Record<string, Tone> = { todo: "warning", in_progress: "info", flagged: "danger", done: "success" };
-
-/** One "due soon" row: dot by status, title over project, due text on the right (amber today, red overdue). */
+/** One "due soon" row: dot (red when I flagged it, amber when due today), title over project, due text on the right. */
 function DueRow({ x }: { x: MyTask }) {
   const d = x.deadline ? daysUntil(x.deadline) : null;
-  const late = x.column !== "flagged" && d !== null && d < 0;
   const when = !x.deadline ? t.myTasks.noDate
-    : d === 0 ? `${t.cal.today}${x.deadline.endsWith("23:59") ? "" : ` · ${x.deadline.slice(11, 16)}`}`
-    : late ? `${fmtDeadline(x.deadline)} · ${t.home2.overdue}` : fmtDeadline(x.deadline);
+    : d === 0 ? `${t.myTasks.today}${x.deadline.endsWith("23:59") ? "" : ` · ${x.deadline.slice(11, 16)}`}`
+    : fmtDeadline(x.deadline);
   return (
     <Link className="due-row" to="/tasks">
-      <i className={`sdot d-${d === 0 ? "warning" : DUE_TONE[x.column] ?? "neutral"}`} aria-hidden="true" />
+      <i className={`sdot d-${x.flag ? "danger" : d === 0 ? "warning" : "info"}`} aria-hidden="true" />
       <span className="main-t">
         <b>{x.title}</b>
         <small>{x.project?.name ?? x.meeting.title ?? x.meeting.meeting_id}</small>
       </span>
-      <span className={`when ${late ? "late" : d === 0 ? "soon" : ""}`}>{when}</span>
+      <span className={`when ${d === 0 ? "soon" : ""}`}>{when}</span>
     </Link>
   );
 }
@@ -59,14 +55,16 @@ export function HomePage() {
   const flags = useFlags();
   const all = meetings.data?.items ?? [];
   const mine = tasks.data?.items ?? [];
-  const open = mine.filter((x) => x.column === "todo" || x.column === "in_progress");
-  const dueWeek = open.filter((x) => x.deadline && daysUntil(x.deadline) <= 7).length;
-  const dueToday = open.filter((x) => x.deadline && daysUntil(x.deadline) === 0).length;
-  const soon = [...mine.filter((x) => x.column !== "done")].sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")).slice(0, 4);
+  // No work status since D20 (tasks are tracked in Notion): "due soon" = deadlines from today on, past ones drop out.
+  const upcoming = mine.filter((x) => x.deadline && daysUntil(x.deadline) >= 0)
+    .sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""));
+  const dueWeek = upcoming.filter((x) => daysUntil(x.deadline!) <= 7).length;
+  const dueToday = upcoming.filter((x) => daysUntil(x.deadline!) === 0).length;
+  const soon = upcoming.slice(0, 4);
   const toConfirm = all.filter((m) => m.my_role === "host" && (m.status === "awaiting_speakers" || m.review_state === "in_review"));
   const host = view === "host";
   const nFlags = flags.data?.items.length ?? 0;
-  const myFlags = tasks.data?.counts.flagged ?? 0;
+  const myFlags = tasks.data?.flagged ?? 0;
   const processing = all.filter((m) => PROCESSING.includes(m.status)).length;
   const projs = projects.data?.items ?? [];
   const recent = all.slice(0, 4);
@@ -96,7 +94,7 @@ export function HomePage() {
 
       <div className="core-grid">
         <section className="card box" aria-labelledby="hd">
-          <h2 id="hd">{t.home.dueSoon} <Link className="lnk" to="/tasks">{t.home2.taskManager}</Link></h2>
+          <h2 id="hd">{t.home.dueSoon} <Link className="lnk" to="/tasks">{t.home2.myTasks}</Link></h2>
           {tasks.isLoading ? <Spinner label={t.common.loading} />
             : soon.length ? soon.map((x) => <DueRow key={`${x.meeting.meeting_id}/${x.task_id}`} x={x} />)
             : <Empty title={t.home2.nothingDue}>{t.home2.caughtUp}</Empty>}
@@ -119,9 +117,9 @@ export function HomePage() {
             <div className="proj-strip">
               {projs.slice(0, 3).map((p) => (
                 <Link key={p.project_id} className="proj-card" to={`/projects/${p.project_id}`}>
-                  <span className="top"><b>{p.name}</b><span>{t.v3.openN(p.stats.open)}</span></span>
+                  <span className="top"><b>{p.name}</b><span>{t.project.tasksN(p.stats.tasks)}</span></span>
                   <small>{t.v3.membersMeetings(p.members.length, p.stats.meetings)}</small>
-                  <span className="prow"><Pbar pct={p.stats.progress} /> {Math.round(p.stats.progress * 100)}%</span>
+                  {p.stats.flagged > 0 && <span className="prow"><Badge tone="danger">{t.projects.flags(p.stats.flagged)}</Badge></span>}
                 </Link>
               ))}
             </div>

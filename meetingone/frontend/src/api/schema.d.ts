@@ -191,7 +191,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Task manager - my approved tasks from confirmed meetings, with board column (sorted by deadline, nulls last) */
+        /** My tasks - my approved tasks from confirmed meetings, read-only (sorted by deadline, nulls last) */
         get: operations["listMyTasks"];
         put?: never;
         post?: never;
@@ -199,30 +199,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/me/tasks/{meeting_id}/{task_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                meeting_id: components["parameters"]["MeetingId"];
-                task_id: components["parameters"]["TaskId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Update my own work status and/or progress note on one of my tasks (assignee only; not while my flag is open)
-         * @description Changes only the caller's own assignee row (D17). Another assignee's open flag does not block the caller.
-         *     Setting `done` notifies the host (`task_done`, `params.done_all` true when every assignee is now done).
-         */
-        patch: operations["updateMyTask"];
         trace?: never;
     };
     "/me/tasks/{meeting_id}/{task_id}/flag": {
@@ -611,9 +587,8 @@ export interface paths {
          * @description 409 `conflict` with `details.unassigned_task_ids` while a kept task (draft or approved) has no assignee, or
          *     has an assignee that is neither a user nor a guest (an AI name nobody resolved, D17),
          *     or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
-         *     decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Every assignee
-         *     row of an approved task (accounts and guests) then gets `work_status = todo`, and every account assignee gets
-         *     one `tasks_assigned` notification.
+         *     decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Every account
+         *     assignee of an approved task then gets one `tasks_assigned` notification.
          */
         post: operations["confirmMeeting"];
         delete?: never;
@@ -755,32 +730,6 @@ export interface paths {
          * @description Partial update. `evidence` and `confidence` are read-only. Returns the full task.
          */
         patch: operations["updateTask"];
-        trace?: never;
-    };
-    "/meetings/{meeting_id}/tasks/{task_id}/assignees/guest/{guest_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                meeting_id: components["parameters"]["MeetingId"];
-                task_id: components["parameters"]["TaskId"];
-                guest_id: number;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Host sets the work status and/or progress note of a guest's part of a task (D17)
-         * @description Guests cannot sign in, so the host updates their row. Host only (403), only once the meeting is confirmed
-         *     (409 before) and the task approved (409 when removed); 404 when the guest is not an assignee of the task.
-         *     Account rows are changed by their owner via `/me/tasks`.
-         */
-        patch: operations["updateGuestWork"];
         trace?: never;
     };
     "/meetings/{meeting_id}/speakers": {
@@ -986,8 +935,6 @@ export interface components {
          * @enum {string}
          */
         TaskReviewStatus: "draft" | "approved" | "rejected";
-        /** @enum {string} */
-        WorkStatus: "todo" | "in_progress" | "done";
         Meeting: {
             meeting_id: string;
             title?: string | null;
@@ -1102,9 +1049,6 @@ export interface components {
             display_name: string | null;
             user_id: number | null;
             guest_id: number | null;
-            /** @description null before confirm */
-            work_status: components["schemas"]["WorkStatus"] | null;
-            progress_note: string | null;
             /** @description The account's profile picture; null for guests and unresolved names */
             avatar_url?: string | null;
         };
@@ -1129,21 +1073,9 @@ export interface components {
             status: components["schemas"]["TaskReviewStatus"];
             /** @enum {string} */
             source?: "ai" | "manual";
-            /**
-             * @description Task status computed from the assignees (D17): null before confirm or when not approved; done when every
-             *     assignee is done; in_progress once anyone is in_progress or done; else todo. In a MyTask: the caller's own.
-             */
-            work_status?: components["schemas"]["WorkStatus"] | null;
-            /** @description The first assignee's note; in a MyTask the caller's own */
-            progress_note?: string | null;
             /** Format: date-time */
             updated_at?: string;
         };
-        /**
-         * @description flagged = an open flag (in My tasks: the caller's own flag); the work_status stays underneath
-         * @enum {string}
-         */
-        TaskColumn: "todo" | "in_progress" | "done" | "flagged";
         /** @enum {string} */
         FlagReason: "not_my_task" | "wrong_description" | "wrong_deadline" | "not_a_task" | "blocked" | "other";
         MyTask: components["schemas"]["Task"] & {
@@ -1158,7 +1090,6 @@ export interface components {
             flag: components["schemas"]["Flag"] | null;
             /** @description Every open flag on the task (D17) */
             flags: components["schemas"]["Flag"][];
-            column: components["schemas"]["TaskColumn"];
         };
         PersonRef: {
             user_id: number;
@@ -1189,13 +1120,10 @@ export interface components {
         };
         ProjectStats: {
             meetings: number;
+            /** @description approved tasks of confirmed meetings */
             tasks: number;
-            /** @description every assignee done (accounts and guests) and no open flag */
-            done: number;
-            open: number;
             /** @description tasks with at least one open flag */
             flagged: number;
-            progress: number;
             /** Format: date */
             last_meeting_date: string | null;
         };
@@ -1238,11 +1166,9 @@ export interface components {
             end_date?: string | null;
             archived?: boolean;
         };
-        /** @description Counts of the member's own part of each task (their row and their own flag, D17) */
+        /** @description total = tasks the member is one of the assignees of; flagged = those with the member's own open flag (D17) */
         MemberLoad: components["schemas"]["ProjectMember"] & {
             total: number;
-            done: number;
-            open: number;
             flagged: number;
         };
         ProjectOverview: {
@@ -1258,7 +1184,10 @@ export interface components {
             }[];
             can_resolve_flags: boolean;
         };
-        /** @enum {string} */
+        /**
+         * @description task_done is no longer created (D20) but older notifications can still have it
+         * @enum {string}
+         */
         NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "task_edited" | "project_added";
         Notification: {
             notification_id: number;
@@ -1806,8 +1735,6 @@ export interface operations {
     listMyTasks: {
         parameters: {
             query?: {
-                /** @description board column */
-                status?: components["schemas"]["TaskColumn"];
                 project_id?: number;
             };
             header?: never;
@@ -1824,50 +1751,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["MyTask"][];
-                        counts: {
-                            todo?: number;
-                            in_progress?: number;
-                            done?: number;
-                            flagged?: number;
-                        };
+                        /** @description how many of the items carry my own open flag */
+                        flagged: number;
                         /** @description projects that have my tasks */
                         projects: components["schemas"]["ProjectBrief"][];
                     };
                 };
             };
-            422: components["responses"]["Error"];
-        };
-    };
-    updateMyTask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                meeting_id: components["parameters"]["MeetingId"];
-                task_id: components["parameters"]["TaskId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    work_status?: components["schemas"]["WorkStatus"];
-                    progress_note?: string | null;
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MyTask"];
-                };
-            };
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
@@ -2785,41 +2675,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TaskUpdate"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-            422: components["responses"]["Error"];
-        };
-    };
-    updateGuestWork: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                meeting_id: components["parameters"]["MeetingId"];
-                task_id: components["parameters"]["TaskId"];
-                guest_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    work_status?: components["schemas"]["WorkStatus"];
-                    progress_note?: string | null;
-                };
             };
         };
         responses: {

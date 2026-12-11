@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 const me = { user_id: 4, display_name: "M.Nhật", full_name: "Đặng Minh Nhật", email: "m@x.vn", nicknames: [],
   has_voice_sample: false, avatar_url: null } as User;
 const row = (user_id: number | null, display_name: string): TaskAssignee => ({ speaker_id: null, display_name, user_id,
-  guest_id: null, work_status: "todo", progress_note: null, avatar_url: null });
+  guest_id: null, avatar_url: null });
 
 test("my own name shows as the pronoun, other people keep their names", () => {
   render(<UserProvider value={me}><AssigneeList rows={[row(4, "M.Nhật"), row(2, "Long")]} /></UserProvider>);

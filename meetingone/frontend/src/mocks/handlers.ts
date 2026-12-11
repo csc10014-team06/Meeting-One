@@ -2,7 +2,7 @@
 import { http, HttpResponse, delay } from "msw";
 import transcript001 from "../../../data/samples/meetingone_demo_001.transcript.json";
 import tasks001 from "../../../data/samples/meetingone_demo_001.tasks.json";
-import type { Guest, Meeting, ProjectBrief, Task, TaskAssignee, Transcript, User, WorkStatus } from "@/api/types";
+import type { Guest, Meeting, ProjectBrief, Task, TaskAssignee, Transcript, User } from "@/api/types";
 // v0.3 contract: each feature owns its own mock file; this file only spreads them in.
 import { askHandlers } from "./ask";
 import { searchHandlers } from "./search";
@@ -38,7 +38,7 @@ const userByName = (n: string | null) => users.find((u) => u.display_name === n)
 const brief = (u: MockUser) => ({ user_id: u.user_id, display_name: u.display_name, full_name: u.full_name, email: u.email, has_voice_sample: u.has_voice_sample });
 const seg = (id: string) => tr.segments.find((s) => s.segment_id === id)!;
 const row = (x: Partial<TaskAssignee>): TaskAssignee =>
-  ({ speaker_id: null, display_name: null, user_id: null, guest_id: null, work_status: null, progress_note: null, ...x });
+  ({ speaker_id: null, display_name: null, user_id: null, guest_id: null, ...x });
 const tasks: Task[] = (tasks001 as any).tasks.map((t: any, i: number) => ({
   ...t,
   assignee: { ...t.assignee, user_id: userByName(t.assignee.display_name)?.user_id ?? null, guest_id: null },
@@ -49,16 +49,8 @@ const tasks: Task[] = (tasks001 as any).tasks.map((t: any, i: number) => ({
   evidence: t.evidence.map((e: any) => ({ ...e, start_ms: seg(e.segment_id).start_ms, end_ms: seg(e.segment_id).end_ms, speaker_id: seg(e.segment_id).speaker_id, text: seg(e.segment_id).text })),
   status: i < 3 ? "approved" : "draft",
   source: "ai",
-  work_status: null,
   updated_at: now(),
 }));
-
-/** Task status computed from every person's own status (D17). */
-const taskWork = (rows: TaskAssignee[]): WorkStatus | null => {
-  const st = rows.map((r) => r.work_status);
-  if (!st.length || st.some((x) => x === null)) return null;
-  return st.every((x) => x === "done") ? "done" : st.some((x) => x === "in_progress" || x === "done") ? "in_progress" : "todo";
-};
 
 function meeting(): Meeting {
   const host = users[4];
@@ -154,20 +146,6 @@ export const handlers = [
     Object.assign(t, b, { updated_at: now() });
     return HttpResponse.json(t);
   }),
-  // D17: the host sets a guest's part of a task (only after confirm; the mock meeting stays in review, so this is for
-  // component work and checks the shape only)
-  http.patch(`${A}/meetings/:id/tasks/:taskId/assignees/guest/:guestId`, async ({ params, request }) => {
-    const t = tasks.find((x) => x.task_id === params.taskId);
-    if (!t) return err(404, "not_found", "task not found");
-    const r = t.assignees.find((a) => a.guest_id === Number(params.guestId));
-    if (!r) return err(404, "not_found", "the guest is not an assignee of this task");
-    const b = (await request.json()) as { work_status?: WorkStatus; progress_note?: string | null };
-    if (b.work_status === undefined && b.progress_note === undefined) return err(422, "invalid_request", "nothing to change");
-    if (b.work_status !== undefined) r.work_status = b.work_status;
-    if (b.progress_note !== undefined) r.progress_note = b.progress_note;
-    t.work_status = taskWork(t.assignees);
-    return HttpResponse.json(t);
-  }),
   http.post(`${A}/meetings/:id/guests`, async ({ request }) => {
     const name = clean(((await request.json()) as { display_name: string }).display_name);
     if (badName(name)) return err(422, "invalid_request", "invalid guest name", { field: "display_name" });
@@ -194,16 +172,11 @@ export const handlers = [
     return HttpResponse.json(meeting());
   }),
   http.get(`${A}/me/tasks`, () => {
-    const items = tasks.filter((t) => t.assignees.some((a) => a.user_id === me?.user_id) && t.status === "approved").map((t) => {
-      const mine = t.assignees.find((a) => a.user_id === me?.user_id)!;
-      return {
-        ...t, work_status: mine.work_status ?? "todo", column: mine.work_status ?? "todo", flag: null, flags: [], project: null, progress_note: mine.progress_note,
-        meeting: { meeting_id: tr.meeting_id, title: meeting().title, meeting_date: tr.meeting_date, host: null },
-      };
-    });
-    const counts = { todo: 0, in_progress: 0, done: 0, flagged: 0 } as Record<string, number>;
-    items.forEach((x) => { counts[x.column] += 1; });
-    return HttpResponse.json({ items, counts, projects: [] });
+    const items = tasks.filter((t) => t.assignees.some((a) => a.user_id === me?.user_id) && t.status === "approved").map((t) => ({
+      ...t, flag: null, flags: [], project: null,
+      meeting: { meeting_id: tr.meeting_id, title: meeting().title, meeting_date: tr.meeting_date, host: null },
+    }));
+    return HttpResponse.json({ items, flagged: 0, projects: [] });
   }),
   // projects, flags and the bell are not mocked in detail: empty lists keep VITE_MOCK screens working
   http.get(`${A}/projects`, () => HttpResponse.json({ items: [], active: 0, archived: 0 })),

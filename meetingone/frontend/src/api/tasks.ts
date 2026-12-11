@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { keys } from "./meetings";
-import type { Meeting, Task, TasksDocument, WorkStatus } from "./types";
+import type { Meeting, Task, TasksDocument } from "./types";
 
 /** A participant (account) or a guest of the meeting (D16); one entry of a task's assignee list (D17). */
 export type Person = { user_id: number } | { guest_id: number };
@@ -61,20 +61,6 @@ export type TaskCreate = {
 export function useCreateTask(id: string) {
   const update = useTaskCacheUpdate(id);
   return useMutation({ mutationFn: (b: TaskCreate) => api<Task>(`/meetings/${id}/tasks`, { json: b }), onSuccess: update });
-}
-
-/** Host sets the work status / note of a guest's part of a task (D17: guests cannot sign in). After confirm only. */
-export function useUpdateGuestWork(id: string) {
-  const update = useTaskCacheUpdate(id);
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ taskId, guestId, patch }: { taskId: string; guestId: number; patch: { work_status?: WorkStatus; progress_note?: string | null } }) =>
-      api<Task>(`/meetings/${id}/tasks/${taskId}/assignees/guest/${guestId}`, { method: "PATCH", json: patch }),
-    onSuccess: (t) => {
-      update(t);
-      for (const k of [["projects"], ["project"], ["my-tasks"]]) qc.invalidateQueries({ queryKey: k });
-    },
-  });
 }
 
 export function useConfirmMeeting(id: string) {

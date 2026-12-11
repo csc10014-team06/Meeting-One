@@ -100,7 +100,7 @@ Khách (D16) không có e-mail nên không mời qua Calendar được; họ v�
 - Không bao giờ log token hay toàn bộ phản hồi của Google; chỉ log id lịch họp và mã HTTP.
 
 ### Contract
-- `docs/openapi.yaml` 0.3.0 -> 0.4.0 (chung với kế hoạch 2): `MeetingPlan`, `MeetingPlanIn`, các endpoint trên,
+- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (chung với kế hoạch 2): `MeetingPlan`, `MeetingPlanIn`, các endpoint trên,
   `plan_id` trong form tải lên, các loại thông báo mới. Sau đó chạy `npm run gen:api` trong `frontend/`.
 - `docs/api-contract.md`: thêm một mục "Planned meetings". Cả hai file cần người review (contract giữa các thành viên).
 
@@ -122,7 +122,8 @@ Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung
    đã merge (mục tiêu: ngày 1). Phần Figma của kế hoạch 3 không cần chờ.
 2. **Một nhánh tích hợp `d20`.** Mọi kế hoạch merge vào `d20`, không merge vào nhánh chính. `d20` chỉ vào nhánh chính khi
    cả ba kế hoạch đã xong và luồng "lên lịch -> tải lên -> duyệt -> xác nhận -> Notion -> gắn cờ -> xử lý" chạy được.
-   Lý do: kế hoạch 2 bỏ các endpoint mà bảng việc hiện tại đang dùng, nên có kế hoạch 2 mà thiếu kế hoạch 3 thì app bị lỗi.
+   Lý do: kế hoạch 2 khóa các việc đã chuyển sang Notion và đổi body xử lý cờ mà trang Cần xử lý hiện tại đang dùng,
+   nên có kế hoạch 2 mà thiếu kế hoạch 3 thì app bị lỗi.
 3. **Migration:** kế hoạch 1 là `0008`, kế hoạch 2 là `0009`. Ai merge sau thì đặt `down_revision` của mình trỏ tới
    revision của người kia, để chỉ có một head (`test_migrations.py` kiểm tra điều này).
 4. **File dùng chung** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):

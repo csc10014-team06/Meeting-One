@@ -43,8 +43,7 @@ answers `404`; host-only actions answer `403 forbidden` to participants. New err
 | GET | `/users?q=` | Participant picker: `user_id`, `display_name`, `full_name`, `has_voice_sample`. Shared server (`private_directory`): only people you share a project/meeting with, or the exact e-mail typed in `q` |
 | POST, GET, DELETE | `/me/voice-sample` | Multipart `file` + `consent=true`; 16 kHz mono WAV; `422` if shorter than 20 s |
 | GET | `/me/voice-sample/audio` | Listen back to my own sample |
-| GET | `/me/tasks?status=` | My approved tasks of confirmed meetings, sorted by deadline |
-| PATCH | `/me/tasks/{meeting_id}/{task_id}` | `{work_status: todo|in_progress|done, progress_note}`, assignees only; changes only the caller's own part (D17) |
+| GET | `/me/tasks` | My approved tasks of confirmed meetings, sorted by deadline; read-only since v0.3.1 (D20) |
 | DELETE | `/meetings/{id}` | Host only; removes rows and files |
 
 ### Shared server (D18, proposed)
@@ -71,7 +70,7 @@ Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and 
 Changes: `POST /meetings` takes `participant_ids` (comma-separated, caller = host); `GET /meetings` lists only my
 meetings; status gains `awaiting_speakers` (between `transcribing` and `summarizing`, `review_state = naming_speakers`);
 `PUT /speakers/{speaker_id}` takes `{user_id}` or `{display_name}`; tasks gain `assignee.user_id`, `source`,
-`work_status` (computed from the assignees since D17), and each evidence item gains `start_ms`, `end_ms`, `speaker_id`, `text`.
+and each evidence item gains `start_ms`, `end_ms`, `speaker_id`, `text`.
 
 Lifecycle: `queued -> diarizing -> transcribing -> awaiting_speakers` (host names speakers) `-> summarizing -> done`
 (`review_state = in_review`, host approves/rejects/edits) `-> confirm` (`review_state = confirmed`, read-only, approved
@@ -145,20 +144,13 @@ but gives **no access** (no login, no "My tasks", no notifications, no flags). G
   archived); `null` detaches. Participants are **not** added to the project automatically.
 
 ## Several assignees per task (D17)
-A task has **0-30 assignees** (participant accounts and/or guests of the meeting). Each person has their **own**
-work status (`todo | in_progress | done`) and progress note; the task is done only when **all** of them (guests
-included) are done. Flags are per person. The AI output is unchanged (`tasks.schema.json` 2.0.0: 0 or 1 assignee per
+A task has **0-30 assignees** (participant accounts and/or guests of the meeting). Flags are per person. (The
+per-person work status and progress note of v0.3 were removed in v0.3.1, see below.) The AI output is unchanged (`tasks.schema.json` 2.0.0: 0 or 1 assignee per
 task); P02 holds: no assignee = empty list.
 
-| Method | Path | Does |
-|---|---|---|
-| PATCH | `/meetings/{id}/tasks/{task_id}/assignees/guest/{guest_id}` | `{work_status?, progress_note?}`; the host sets a guest's part, `200` + Task |
-
-- Task gains `assignees: [{speaker_id, display_name, user_id, guest_id, work_status, progress_note}]`, in display
+- Task gains `assignees: [{speaker_id, display_name, user_id, guest_id}]`, in display
   order (`[]` = nobody). Both ids `null` = an AI name nobody resolved yet. `assignee` = the first entry (or the all-null
-  object) so the task still has the schema shape; `progress_note` = the first entry's note.
-- Task `work_status` is **computed**: `null` before confirm (or when the task is not approved); `done` when every
-  assignee is done; `in_progress` once anyone is `in_progress` or `done`; else `todo`.
+  object) so the task still has the schema shape.
 - `PATCH /meetings/{id}/tasks/{task_id}` takes `assignees: [{user_id} | {guest_id}, ...]`, which **replaces** the list
   (`[]` clears it). `422 invalid_request` (`details.field = "assignees"`) for: the same person twice, more than 30
   people, an item with both or neither id, a user who is not a participant, a guest of another meeting. The old
@@ -168,26 +160,25 @@ task); P02 holds: no assignee = empty list.
 - `?assignee_speaker_id=` on `GET /meetings/{id}/tasks` matches any assignee row with that speaker. Naming a speaker
   renames every assignee row with that `speaker_id`; a row that would become a person the task already has is dropped.
 - Confirm: `details.unassigned_task_ids` lists kept tasks with no assignee **or** with an unresolved row. On confirm
-  every assignee row (accounts and guests) gets `work_status = todo`, and every account assignee gets
-  `tasks_assigned`.
-- Guest status endpoint: guests cannot sign in, so the host sets their part. Host only (`403`); `409 conflict` before
-  confirm or when the task was removed (`details.status`); `404` when the guest is not an assignee of the task; `422`
-  for an empty body, a bad `work_status` or a note over 500 characters. Account rows are changed only by their owner
-  (`/me/tasks`).
-- My tasks (`GET /me/tasks`, MyTask): one item per (task, me). `work_status`, `progress_note`, `flag` and `column` are
-  the **caller's own**; new `flags: Flag[]` lists every open flag of the task (other people's flags without `note` and
-  `suggested`: those are for the host). `PATCH /me/tasks/...` changes only my
-  row; only **my** open flag blocks a status change (`409`). Every assignee may flag the task once: `409` only when I
-  already have an open flag; withdraw removes only my flag.
-- `task_done` notification (to the host, when my part becomes `done`) gains `params.done_all: bool` = the whole task is
-  now done. The guest status endpoint sends no notification (the host made the change).
-- Flags resolve (`/flags`): items show the task from the flagger's point of view. `edit` resets only the flagger's row
-  to `todo`, and the other account assignees get a `task_edited` notification `{task_title, by}`; `reassign` with `user_id` replaces the flagger's row with that person (`todo`, no note); if the person is
-  already an assignee only the flagger's row is removed; `user_id` = the flagger -> `422` (the UI leaves the flagger out
-  of the picker). `remove` rejects the whole task and resolves **all** its open flags (`resolution = removed`).
-- Projects: in the overview a task's `flag` = its oldest open flag and `column` = `flagged` if anyone flagged, else the
-  computed status. `stats.done` counts tasks where every assignee is done and no flag is open; `flagged` = tasks with at
-  least one open flag. `by_member` counts each member's own row and own flag.
+  every account assignee gets `tasks_assigned`.
+- My tasks (`GET /me/tasks`, MyTask): one item per (task, me). `flag` is the **caller's own** open flag; `flags: Flag[]`
+  lists every open flag of the task (other people's flags without `note` and `suggested`: those are for the host).
+  Every assignee may flag the task once: `409` only when I already have an open flag; withdraw removes only my flag.
+- Flags resolve (`/flags`): items show the task from the flagger's point of view. `edit` changes the task, and the other
+  account assignees get a `task_edited` notification `{task_title, by}`; `reassign` with `user_id` replaces the
+  flagger's row with that person; if the person is already an assignee only the flagger's row is removed; `user_id` =
+  the flagger -> `422` (the UI leaves the flagger out of the picker). `remove` rejects the whole task and resolves
+  **all** its open flags (`resolution = removed`). (D20 plan 2 moves the fixing to Notion.)
+- Projects: in the overview a task's `flag` = its oldest open flag. `stats.flagged` = tasks with at least one open
+  flag; `by_member` = `{total, flagged}`: the member's tasks and whether they have an open flag on them.
+
+## v0.3.1: in-app task management removed (D20)
+Tasks are tracked outside the app (Notion export, D20 plan 2). Removed: `PATCH /me/tasks/{meeting_id}/{task_id}`,
+`PATCH /meetings/{id}/tasks/{task_id}/assignees/guest/{guest_id}`, the `?status=` filter of `GET /me/tasks`, the
+`WorkStatus` and `TaskColumn` schemas, `work_status` / `progress_note` on Task and TaskAssignee, `column` on MyTask,
+`counts` on `GET /me/tasks` (now `flagged` = how many of my flags are open), `progress`, `done` and `open` in project
+`stats`, `done` in `by_member`. No new `task_done` notifications are sent; old ones stay readable. The database columns
+from migration 0005 stay but are no longer used (no migration).
 
 ## Profile pictures
 | Method | Path | Notes |
@@ -276,8 +267,7 @@ Based on `data/samples/meetingone_demo_001.*`.
   "tasks": [ { "task_id": "task_0001",
     "title": "So sánh hai API speech-to-text trên ba file tiếng Việt, báo cáo lỗi diarization và thời gian xử lý",
     "assignee": { "speaker_id": "spk_02", "display_name": "N.Nhật", "user_id": null, "guest_id": null },
-    "assignees": [ { "speaker_id": "spk_02", "display_name": "N.Nhật", "user_id": null, "guest_id": null,
-                     "work_status": null, "progress_note": null } ],
+    "assignees": [ { "speaker_id": "spk_02", "display_name": "N.Nhật", "user_id": null, "guest_id": null } ],
     "deadline": "2026-10-26T23:59", "deadline_text": "trước ngày 26/10",
     "evidence": [ { "segment_id": "seg_0002", "quote": "Mình sẽ kiểm thử trên ba file tiếng Việt và gửi bảng kết quả trước ngày 26/10." } ],
     "confidence": 0.97, "status": "draft", "updated_at": "2026-10-24T09:03:10+07:00" } ] }

@@ -84,14 +84,10 @@ def stats(s: Session, p: m.Project, user: m.User) -> dict:
         m.Meeting.project_id == p.project_id, m.Meeting.meeting_id.in_(vis))).scalar_one()
     rows = s.execute(work.live_tasks().where(m.Meeting.project_id == p.project_id,
                                              m.Meeting.meeting_id.in_(vis))).all()  # same rows as overview()
-    flags = work.open_flags(s, [(t.meeting_id, t.task_id) for t, _ in rows])
-    # D17: done = every assignee (accounts and guests) is done and nobody has an open flag; flagged = >= 1 open flag
-    done = sum(1 for t, _ in rows if t.work_status == "done" and (t.meeting_id, t.task_id) not in flags)
+    flags = work.open_flags(s, [(t.meeting_id, t.task_id) for t, _ in rows])  # flagged = >= 1 open flag
     last = s.execute(select(func.max(m.Meeting.meeting_date)).where(
         m.Meeting.project_id == p.project_id, m.Meeting.meeting_id.in_(vis))).scalar_one()
-    return {"meetings": n_meet, "tasks": len(rows), "done": done, "open": len(rows) - done - len(flags),
-            "flagged": len(flags), "progress": round(done / len(rows), 3) if rows else 0.0,
-            "last_meeting_date": last}
+    return {"meetings": n_meet, "tasks": len(rows), "flagged": len(flags), "last_meeting_date": last}
 
 
 def _hidden(request: Request, s: Session, user: m.User, ids: list[int]) -> list[int]:
@@ -199,7 +195,7 @@ def remove_member(project_id: int, user_id: int, s: Session = Depends(db), user:
 
 @router.get("/projects/{project_id}/overview")
 def overview(project_id: int, s: Session = Depends(db), user: m.User = Depends(current_user)):
-    """Everything the project page shows: progress, tasks by member, task list, meetings, latest summaries."""
+    """Everything the project page shows: tasks by member, task list, meetings, latest summaries."""
     p = member_project(s, project_id, user)
     vis = work.visible_meetings(user)
     meetings = s.execute(select(m.Meeting).where(m.Meeting.project_id == p.project_id, m.Meeting.meeting_id.in_(vis))
@@ -210,13 +206,11 @@ def overview(project_id: int, s: Session = Depends(db), user: m.User = Depends(c
     cache: dict = {}
     tasks = sorted((work.work_item(s, t, mt, flags.get((t.meeting_id, t.task_id), []), cache) for t, mt in rows),
                    key=work.sort_key)
-    by_member = []  # D17: each member's own part of each task (their row, their flag)
+    by_member = []  # D17: a member counts every task they are one of the assignees of; flagged = their own flag
     for x in sorted(p.members, key=lambda x: (x.role != "owner", x.user.display_name.lower())):
-        cols = [work.column(t, flags.get((t.meeting_id, t.task_id), []), x.user_id)
-                for t, _ in rows if any(a.user_id == x.user_id for a in t.assignees)]
-        by_member.append({**serialize.user_brief(x.user), "role": x.role, "total": len(cols),
-                          "done": cols.count("done"), "open": cols.count("todo") + cols.count("in_progress"),
-                          "flagged": cols.count("flagged")})
+        theirs = [t for t, _ in rows if any(a.user_id == x.user_id for a in t.assignees)]
+        flagged = sum(1 for t in theirs if work.my_flag(flags.get((t.meeting_id, t.task_id), []), x.user_id))
+        by_member.append({**serialize.user_brief(x.user), "role": x.role, "total": len(theirs), "flagged": flagged})
     summaries = [{"meeting_id": mt.meeting_id, "title": mt.title, "meeting_date": mt.meeting_date,
                   "summary": mt.summary} for mt in meetings if mt.review_state == "confirmed" and mt.summary][:3]
     return {"project": _out(s, p, user), "by_member": by_member, "tasks": tasks,

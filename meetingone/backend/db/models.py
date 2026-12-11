@@ -175,23 +175,12 @@ class Task(Base):
                                                            order_by="TaskAssignee.position", lazy="selectin",
                                                            passive_deletes=True)
 
-    @property
-    def work_status(self) -> str | None:
-        """Task-level status (D17), computed from the assignee rows: null before confirm (or when not approved);
-        done only when every assignee (accounts and guests) is done; in_progress once anyone started; else todo."""
-        if self.review_status != "approved":
-            return None
-        states = [a.work_status for a in self.assignees]
-        if not any(states):
-            return None
-        if all(x == "done" for x in states):
-            return "done"
-        return "in_progress" if any(x in ("in_progress", "done") for x in states) else "todo"
-
 
 class TaskAssignee(Base):
-    """One person on a task (D17): an account or a guest of the meeting, with their own work status and note.
-    Neither user_id nor guest_id = an AI name nobody resolved yet (blocks confirm). No assignee = no rows (P02)."""
+    """One person on a task (D17): an account or a guest of the meeting.
+    Neither user_id nor guest_id = an AI name nobody resolved yet (blocks confirm). No assignee = no rows (P02).
+    The table still has work_status / work_updated_at / progress_note / progress_note_at from migration 0005; they
+    are not mapped since D20 (work is tracked in Notion), and no code reads or writes them."""
     __tablename__ = "task_assignees"
     __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
                                            ondelete="CASCADE"),
@@ -203,10 +192,6 @@ class TaskAssignee(Base):
     guest_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_guests.guest_id", ondelete="SET NULL"))
     speaker_id: Mapped[str | None] = mapped_column(String)
     display_name: Mapped[str | None] = mapped_column(String)
-    work_status: Mapped[str | None] = mapped_column(String)
-    work_updated_at: Mapped[str | None] = mapped_column(String)
-    progress_note: Mapped[str | None] = mapped_column(Text)
-    progress_note_at: Mapped[str | None] = mapped_column(String)
     user: Mapped[User | None] = relationship(lazy="selectin", viewonly=True)
 
     @property

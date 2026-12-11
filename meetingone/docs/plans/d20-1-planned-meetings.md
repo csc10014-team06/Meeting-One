@@ -97,7 +97,7 @@ Guests (D16) have no e-mail, so they cannot be invited; they are still added to 
 - Never log tokens or the full Google response; log the plan id and the HTTP status only.
 
 ### Contract
-- `docs/openapi.yaml` 0.3.0 -> 0.4.0 (shared with plan 2): `MeetingPlan`, `MeetingPlanIn`, the endpoints above,
+- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (shared with plan 2): `MeetingPlan`, `MeetingPlanIn`, the endpoints above,
   `plan_id` on the upload form, the new notification kinds. Then `npm run gen:api` in `frontend/`.
 - `docs/api-contract.md`: one section "Planned meetings". Both files need a reviewer (contract between teammates).
 
@@ -119,7 +119,8 @@ The three plans run at the same time, one owner each. Shared rules (same text in
    merged (aim: day 1). The Figma work of plan 3 does not wait for it.
 2. **One integration branch `d20`.** Every plan merges into `d20`, not into the main branch. `d20` goes to the main
    branch only when all three plans are in and the flow "plan -> upload -> review -> confirm -> Notion -> flag ->
-   resolve" works. Reason: plan 2 removes endpoints the current task board uses, so plan 2 without plan 3 breaks the app.
+   resolve" works. Reason: plan 2 makes exported tasks read-only and changes the flag-resolve body the current flags
+   page uses, so plan 2 without plan 3 breaks the app.
 3. **Migrations:** plan 1 is `0008`, plan 2 is `0009`. Whoever merges second sets their `down_revision` to the other
    one's revision, so there is only one head (`test_migrations.py` checks it).
 4. **Shared files** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):

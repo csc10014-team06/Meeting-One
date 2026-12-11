@@ -1,10 +1,10 @@
-// D17: several assignees per task - picker logic, the picker itself, and the per-person status list.
+// D17: several assignees per task - picker logic, the picker itself, and the per-person flag pill.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import type { Flag, MyTask, TaskAssignee } from "@/api/types";
 import { t } from "@/i18n";
-import { AssigneeList, personStatus } from "@/features/tasks/AssigneeStatus";
-import { hasAssignee, openFor } from "@/features/projects/ProjectPage";
+import { AssigneeList, personFlagged } from "@/features/tasks/AssigneeStatus";
+import { hasAssignee, tasksFor } from "@/features/projects/ProjectPage";
 import { reassignOptions } from "@/features/tasks/FlagsPage";
 import {
   AssigneePicker, MAX_ASSIGNEES, type Picked, addEveryone, addPicked, assigneesPayload, availableOptions, needsPerson,
@@ -20,7 +20,7 @@ const m = {
 };
 const opts = personOptions(m);
 const row = (x: Partial<TaskAssignee>): TaskAssignee =>
-  ({ speaker_id: null, display_name: null, user_id: null, guest_id: null, work_status: null, progress_note: null, ...x });
+  ({ speaker_id: null, display_name: null, user_id: null, guest_id: null, ...x });
 
 describe("assignee picker logic", () => {
   it("adds a person once, with the plain name (no Guest tag) on the chip", () => {
@@ -104,52 +104,43 @@ const flag = (uid: number, resolved = false): Flag => ({
   created_at: "", resolved_at: resolved ? "2026-12-01T00:00:00Z" : null, resolution: null, reply: null,
 });
 
-describe("per-person status (D17)", () => {
-  it("each assignee gets their own pill; a person with an open flag shows Flagged", () => {
+describe("per-person flag (D17, no work status since D20)", () => {
+  it("each assignee is listed; only a person with an open flag shows Flagged", () => {
     const rows = [
-      row({ user_id: 3, display_name: "N.Nhật", work_status: "done" }),
-      row({ user_id: 4, display_name: "M.Nhật", work_status: "in_progress" }),
-      row({ guest_id: 7, display_name: "Chị Lan", work_status: "todo" }),
+      row({ user_id: 3, display_name: "N.Nhật" }),
+      row({ user_id: 4, display_name: "M.Nhật" }),
+      row({ guest_id: 7, display_name: "Chị Lan" }),
     ];
-    render(<AssigneeList rows={rows} flags={[flag(4)]} />);
+    render(<AssigneeList rows={rows} flags={[flag(4), flag(3, true)]} />);
     const items = screen.getAllByTestId("assignee");
     expect(items).toHaveLength(3);
-    expect(within(items[0]).getByText(t.tm.cols.done).querySelector(".sdot")).toHaveClass("d-success");
-    expect(within(items[1]).getByText(t.tm.cols.flagged).querySelector(".sdot")).toHaveClass("d-danger");
-    expect(within(items[2]).getByText(t.tm.cols.todo).querySelector(".sdot")).toHaveClass("d-todo");
+    expect(within(items[0]).queryByText(t.tm.flagged)).toBeNull(); // 3's flag is resolved
+    expect(within(items[1]).getByText(t.tm.flagged)).toBeInTheDocument();
+    expect(within(items[2]).queryByText(t.tm.flagged)).toBeNull();
     expect(items[2]).toHaveTextContent(t.guests.tag);
   });
 
-  it("before confirm there is no pill, and an unresolved name is marked (?)", () => {
-    render(<AssigneeList rows={[row({ display_name: "Lan" })]} showStatus={false} />);
+  it("an unresolved name is marked (?)", () => {
+    render(<AssigneeList rows={[row({ display_name: "Lan" })]} />);
     expect(screen.getByTestId("assignee")).toHaveTextContent("Lan (?)");
-    expect(screen.queryByText(t.tm.cols.todo)).toBeNull();
   });
 
-  it("a custom control replaces the pill (host select for a guest row)", () => {
-    render(<AssigneeList rows={[row({ guest_id: 7, display_name: "Chị Lan", work_status: "todo" }), row({ user_id: 3, display_name: "N.Nhật", work_status: "todo" })]}
-                         status={(a) => (a.guest_id ? <button type="button">set</button> : undefined)} />);
-    const [g, u] = screen.getAllByTestId("assignee");
-    expect(within(g).getByRole("button", { name: "set" })).toBeInTheDocument();
-    expect(within(u).getByText(t.tm.cols.todo)).toBeInTheDocument();
+  it("personFlagged ignores resolved flags, other people's flags and guests", () => {
+    expect(personFlagged({ user_id: 3 }, [flag(3, true), flag(4)])).toBe(false);
+    expect(personFlagged({ user_id: 3 }, [flag(3)])).toBe(true);
+    expect(personFlagged({ user_id: null }, [flag(3)])).toBe(false);
   });
 
-  it("personStatus ignores resolved flags and other people's flags", () => {
-    expect(personStatus({ user_id: 3, work_status: "todo" }, [flag(3, true), flag(4)])).toBe("todo");
-    expect(personStatus({ user_id: 3, work_status: "todo" }, [flag(3)])).toBe("flagged");
-    expect(personStatus({ user_id: null, work_status: "done" }, [flag(3)])).toBe("done");
-  });
-
-  it("project filter matches any assignee; open counts use each member's own row", () => {
+  it("project filter and member task counts match any assignee", () => {
     const mk = (rows: TaskAssignee[], flags: Flag[] = []) => ({ assignees: rows, flags }) as unknown as MyTask;
     const tasks = [
-      mk([row({ user_id: 3, work_status: "todo" }), row({ user_id: 4, work_status: "done" })]),
-      mk([row({ user_id: 4, work_status: "in_progress" }), row({ user_id: 3, work_status: "in_progress" })], [flag(3)]),
-      mk([row({ guest_id: 7, work_status: "todo" })]),
+      mk([row({ user_id: 3 }), row({ user_id: 4 })]),
+      mk([row({ user_id: 4 }), row({ user_id: 3 })], [flag(3)]),
+      mk([row({ guest_id: 7 })]),
     ];
     expect(tasks.filter((x) => hasAssignee(x, 4))).toHaveLength(2);
-    expect(openFor(tasks, 3)).toBe(1); // the second task is flagged by 3
-    expect(openFor(tasks, 4)).toBe(1); // done on the first
+    expect(tasksFor(tasks, 3)).toBe(2);
+    expect(tasksFor(tasks, 5)).toBe(0);
   });
 
   it("the flags reassign picker leaves out the flagger, not the other assignees", () => {

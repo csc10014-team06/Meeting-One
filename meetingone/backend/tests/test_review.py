@@ -42,7 +42,7 @@ def test_tasks_document_follows_the_schemas(done):
     jsonschema.validate(tr, json.loads((SCHEMAS / "transcript.schema.json").read_text(encoding="utf-8")))
     seg = {g["segment_id"]: g for g in tr["segments"]}
     for t in doc["tasks"]:
-        assert t["status"] == "draft" and t["work_status"] is None and t["evidence"]
+        assert t["status"] == "draft" and "work_status" not in t and t["evidence"]
         for e in t["evidence"]:  # start/end for the player, quote is an exact substring
             assert e["start_ms"] == seg[e["segment_id"]]["start_ms"] and e["quote"] in seg[e["segment_id"]]["text"]
     assert host.get(f"{A}/meetings/{mid}/summary").json()["summary"]
@@ -92,15 +92,12 @@ def test_review_confirm_and_my_tasks(done):
 
     mine = vy.get(f"{A}/me/tasks").json()["items"]
     assert {t["task_id"] for t in mine} == {ids[0], ids[1], manual_id}
-    assert all(t["work_status"] == "todo" and t["meeting"]["meeting_id"] == mid for t in mine)
+    assert all(t["flag"] is None and t["meeting"]["meeting_id"] == mid for t in mine)
     assert mine[0]["deadline"] == "2026-11-20T23:59" or mine[0]["deadline"] < "2026-11-20T23:59"  # sorted, nulls last
     assert host.get(f"{A}/me/tasks").json()["items"] == []
     assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 409  # already confirmed
-    assert host.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "done"}).status_code == 404  # not assignee
-    r = vy.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "in_progress"})
-    assert r.status_code == 200 and r.json()["work_status"] == "in_progress"
-    assert [t["task_id"] for t in vy.get(f"{A}/me/tasks", params={"status": "in_progress"}).json()["items"]] == [ids[0]]
-    assert vy.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "blocked"}).status_code == 422
+    # D20: no work status in the app; My tasks is read-only
+    assert vy.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "in_progress"}).status_code in (404, 405)
 
 
 def test_tasks_not_ready_before_done(app, client):
@@ -138,8 +135,8 @@ def test_confirm_approves_kept_drafts(done):
     r = host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True})
     assert r.status_code == 200 and r.json()["review_state"] == "confirmed"
     after = {t["task_id"]: t for t in tasks(host, mid)["tasks"]}
-    assert after[ids[0]]["status"] == "rejected" and after[ids[0]]["work_status"] is None
-    assert all(after[t]["status"] == "approved" and after[t]["work_status"] == "todo" for t in ids[1:])
+    assert after[ids[0]]["status"] == "rejected"
+    assert all(after[t]["status"] == "approved" for t in ids[1:])
     assert {t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]} == set(ids[1:])
 
 
@@ -252,9 +249,9 @@ def test_ai_names_map_to_guests_but_stay_drafts(app, client):
         s.rollback()
 
 
-def test_multi_assignees_review_confirm_and_guest_status(done):
+def test_multi_assignees_review_and_confirm(done):
     """D17: several assignees per task (accounts + guests), the "everyone" list, confirm blockers, notifications to
-    every account assignee, each person's own status, and the host setting a guest's status."""
+    every account assignee, My tasks per person. D20: no work status, so nothing to set for a guest after confirm."""
     host, vy, mid, vy_id, app = done["host"], done["vy"], done["mid"], done["vy_id"], done["app"]
     host_id = host.get(f"{A}/me").json()["user_id"]
     mt = host.post(f"{A}/meetings/{mid}/guests", json={"display_name": "Cô Hoa"}).json()
@@ -268,7 +265,7 @@ def test_multi_assignees_review_confirm_and_guest_status(done):
     assert r.status_code == 200, r.text
     got = r.json()
     assert [(a["user_id"], a["guest_id"]) for a in got["assignees"]] == [(host_id, None), (vy_id, None), (None, gid)]
-    assert got["assignees"][2]["display_name"] == "Cô Hoa" and all(a["work_status"] is None for a in got["assignees"])
+    assert got["assignees"][2]["display_name"] == "Cô Hoa" and all("work_status" not in a for a in got["assignees"])
     assert got["assignee"] == {k: got["assignees"][0][k] for k in ("speaker_id", "display_name", "user_id", "guest_id")}
     # remove one person: the list is replaced
     r = host.patch(f"{url}/{ids[0]}", json={"assignees": [{"user_id": vy_id}, {"guest_id": gid}]})
@@ -295,8 +292,6 @@ def test_multi_assignees_review_confirm_and_guest_status(done):
     jsonschema.validate(tasks(host, mid), json.loads((SCHEMAS / "tasks.schema.json").read_text(encoding="utf-8")))
     # the guest is on two tasks: it cannot be removed
     assert host.delete(f"{A}/meetings/{mid}/guests/{gid}").json()["error"]["details"]["task_ids"] == [ids[0], manual]
-    # the host's guest-status endpoint only works after confirm
-    assert host.patch(f"{url}/{ids[0]}/assignees/guest/{gid}", json={"work_status": "done"}).status_code == 409
 
     # confirm blockers: no assignee, or an AI name nobody resolved (a row without account or guest)
     from backend.db import models as m
@@ -313,39 +308,14 @@ def test_multi_assignees_review_confirm_and_guest_status(done):
     assert r.status_code == 200, r.text
 
     after = {t["task_id"]: t for t in tasks(host, mid)["tasks"]}
-    assert all(a["work_status"] == "todo" for tid in (ids[0], ids[1], ids[2], manual) for a in after[tid]["assignees"])
-    assert after[ids[0]]["work_status"] == "todo" and after[ids[3]]["work_status"] is None
+    assert after[ids[0]]["status"] == "approved" and after[ids[3]]["status"] == "rejected"
     # every account assignee gets one tasks_assigned with their own count (the host confirmed: no self-notification)
     assert [n["params"]["count"] for n in vy.get(f"{A}/me/notifications").json()["items"]
             if n["kind"] == "tasks_assigned"] == [3]
     assert "tasks_assigned" not in [n["kind"] for n in host.get(f"{A}/me/notifications").json()["items"]]
 
-    # My tasks: one item per (task, me), with my own status
+    # My tasks: one item per (task, me), read-only (D20: the old status endpoints are gone)
     assert {t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]} == {ids[0], ids[1], ids[2]}
     assert {t["task_id"] for t in host.get(f"{A}/me/tasks").json()["items"]} == {ids[1], manual}
-    r = vy.patch(f"{A}/me/tasks/{mid}/{ids[1]}", json={"work_status": "done", "progress_note": "xong phần em"})
-    assert r.status_code == 200 and r.json()["work_status"] == "done" and r.json()["column"] == "done"
-    assert r.json()["progress_note"] == "xong phần em"
-    mine_host = next(t for t in host.get(f"{A}/me/tasks").json()["items"] if t["task_id"] == ids[1])
-    assert mine_host["work_status"] == "todo" and mine_host["column"] == "todo" and mine_host["progress_note"] is None
-    t1 = next(t for t in tasks(host, mid)["tasks"] if t["task_id"] == ids[1])
-    assert t1["work_status"] == "in_progress" and [a["work_status"] for a in t1["assignees"]] == ["done", "todo"]
-    done_n = [n["params"] for n in host.get(f"{A}/me/notifications").json()["items"] if n["kind"] == "task_done"]
-    assert done_n == [{"task_title": t1["title"], "by": "Vy", "done_all": False}]
-
-    # the host sets the guest's part; guest rows only, host only
-    gurl = f"{url}/{ids[0]}/assignees/guest/{gid}"
-    assert vy.patch(gurl, json={"work_status": "done"}).status_code == 403
-    assert host.patch(f"{url}/{ids[1]}/assignees/guest/{gid}", json={"work_status": "done"}).status_code == 404
-    assert host.patch(gurl, json={"work_status": "late"}).status_code == 422
-    assert host.patch(gurl, json={}).status_code == 422
-    assert host.patch(f"{url}/{ids[3]}/assignees/guest/{gid}", json={"work_status": "done"}).status_code == 409  # removed
-    r = host.patch(gurl, json={"work_status": "done", "progress_note": " đã gửi "})
-    assert r.status_code == 200
-    assert [(a["guest_id"], a["work_status"], a["progress_note"]) for a in r.json()["assignees"]] == \
-        [(None, "todo", None), (gid, "done", "đã gửi")]
-    assert r.json()["work_status"] == "in_progress"  # Vy is not done yet
-    vy.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "done"})
-    assert next(t for t in tasks(host, mid)["tasks"] if t["task_id"] == ids[0])["work_status"] == "done"
-    assert [n["params"]["done_all"] for n in host.get(f"{A}/me/notifications").json()["items"]
-            if n["kind"] == "task_done"][0] is True
+    assert vy.patch(f"{A}/me/tasks/{mid}/{ids[1]}", json={"work_status": "done"}).status_code in (404, 405)
+    assert host.patch(f"{url}/{ids[0]}/assignees/guest/{gid}", json={"work_status": "done"}).status_code in (404, 405)

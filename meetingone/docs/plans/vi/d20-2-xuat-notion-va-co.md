@@ -57,8 +57,8 @@ Nội dung trang lặp lại mỗi bằng chứng dưới dạng khối trích d
 ### Dữ liệu (migration `0009_notion_export`, xem "Làm song song")
 - `tasks`: thêm `notion_page_id TEXT NULL`, `notion_url TEXT NULL`, `exported_at TEXT NULL`, `export_error TEXT NULL`.
 - `meetings`: thêm `export_state TEXT NULL` — `null` (chưa xác nhận) | `pending` | `done` | `partial` | `failed` | `fake`.
-- Các cột `task_assignees.work_status / progress_note` vẫn giữ trong bảng (không xóa cột SQLite cho đỡ rủi ro) nhưng
-  không đọc/ghi nữa. Các kết quả xử lý cờ cũ (`kept`, `edited`, …) giữ làm lịch sử; kết quả mới dùng `resolved`.
+- Các cột `task_assignees.work_status / progress_note` vẫn giữ trong bảng (không xóa cột SQLite cho đỡ rủi ro); từ đợt
+  dọn dẹp v0.3.1 chúng không còn được map, đọc hay ghi nữa. Các kết quả xử lý cờ cũ (`kept`, `edited`, …) giữ làm lịch sử; kết quả mới dùng `resolved`.
 
 ### Job chuyển sang Notion
 - `backend/services/notion.py`: protocol `NotionClient` (`find_page(external_id)`, `create_page(props, children)`);
@@ -83,15 +83,14 @@ Nội dung trang lặp lại mỗi bằng chứng dưới dạng khối trích d
 - Vẫn cho sửa chữ trong transcript sau khi xác nhận, nhưng không thay đổi gì trên Notion (không đồng bộ, D20).
 - `POST /meetings/{id}/tasks` (thêm việc) sau khi xác nhận: bị từ chối (409); việc bị sót thì thêm trên Notion.
 
-### Bỏ phần quản lý việc trong app (bảng việc của D15, trạng thái làm việc của D17)
-- Bỏ `PATCH /me/tasks/{meeting_id}/{task_id}` (trạng thái/ghi chú tiến độ) và
-  `PATCH /meetings/{id}/tasks/{task_id}/assignees/guest/{guest_id}`; bỏ thông báo `task_done`; xác nhận không còn đặt
-  `work_status = todo`.
-- `GET /me/tasks`: bỏ các cột/đếm theo trạng thái; trả về các việc đã duyệt của tôi kèm `notion_url`, `exported_at`,
-  cờ đang mở của tôi, cuộc họp và dự án; lọc theo `project_id`, `flag=open`.
-- `backend/api/work.py`: bỏ `column()` / logic trạng thái làm việc; giữ `open_flags()` và hàm tạo item.
-- `GET /projects/{id}/overview`: thay số đếm cần làm/xong theo thành viên bằng: số việc theo thành viên (tổng, đã
-  chuyển, cờ đang mở), các cuộc họp, lịch họp sắp tới (kế hoạch 1), các biên bản mới nhất. Giữ `can_resolve_flags`.
+### Việc của tôi và tổng quan dự án
+**Đã làm xong** trước khi bắt đầu D20 (contract v0.3.1, đã ở nhánh chính): các endpoint trạng thái làm việc
+(`PATCH /me/tasks/...`, endpoint trạng thái của khách), thông báo `task_done`, `column`/`counts` của `/me/tasks`,
+`column()` trong `backend/api/work.py`, và tiến độ dự án (`stats.done/progress/open`, `by_member.done`). `GET /me/tasks`
+đã trả về các việc đã duyệt của tôi kèm cờ đang mở của tôi, cuộc họp, dự án và `flagged`; `by_member` là
+`{total, flagged}`. Kế hoạch này chỉ thêm:
+- `GET /me/tasks`: `notion_url`, `exported_at` trên mỗi item; lọc theo `project_id`, `flag=open`.
+- `GET /projects/{id}/overview`: `exported` theo thành viên và trong `stats`, lịch họp sắp tới (kế hoạch 1). Giữ `can_resolve_flags`.
 
 ### Cờ (thay đổi)
 - `POST /me/tasks/{m}/{t}/flag`: chỉ khi việc đã chuyển và tôi là người phụ trách có tài khoản; nếu không thì 409 / 404.
@@ -104,11 +103,11 @@ Nội dung trang lặp lại mỗi bằng chứng dưới dạng khối trích d
 - Khách không gắn cờ được (D16, không đổi). Nhiều người phụ trách đều có thể gắn cờ riêng (D17, không đổi).
 
 ### Contract
-- `docs/openapi.yaml` 0.3.0 -> 0.4.0 (chung với kế hoạch 1): các trường của task `notion_url`, `exported_at`,
+- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (chung với kế hoạch 1): các trường của task `notion_url`, `exported_at`,
   `export_error`; `export_state` của meeting; endpoint thử lại; dạng mới của `/me/tasks`; body mới khi xử lý cờ;
   các endpoint bị bỏ.
 - `docs/api-contract.md` mục "Tasks after confirm". `tasks.schema.json` (đầu ra AI) **không** đổi.
-- Docstring `backend/services/notify.py`: bỏ `task_done`, `task_reassigned`, `task_edited`; cập nhật `flag_resolved`.
+- Docstring `backend/services/notify.py`: bỏ `task_reassigned`, `task_edited` (`task_done` đã bỏ rồi); cập nhật `flag_resolved`.
 
 ## Kiểm thử (offline, không cần khóa Notion)
 - `backend/tests/test_notion_export.py` dùng `FakeNotionClient` và một client có kịch bản:
@@ -121,7 +120,6 @@ Nội dung trang lặp lại mỗi bằng chứng dưới dạng khối trích d
 - Chỉ xem: sửa/thêm/xóa/đổi người phụ trách trên việc đã chuyển -> 409.
 - Cờ: gắn cờ trước khi chuyển -> 409; người không được giao gắn cờ -> 404; khách không gắn cờ được; xử lý kèm trả lời
   có gửi thông báo; các hành động cũ bị từ chối (422).
-- Sửa `test_review.py`, `test_projects.py`, `test_e2e_flow.py`, `test_contract.py` vì bỏ trạng thái làm việc.
 - Thủ công (Notion thật, một lần): xác nhận cuộc họp demo, kiểm tra trang và thuộc tính trên Notion, gắn cờ bằng
   tài khoản thành viên, xử lý bằng tài khoản chủ trì.
 
@@ -132,7 +130,8 @@ Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung
    đã merge (mục tiêu: ngày 1). Phần Figma của kế hoạch 3 không cần chờ.
 2. **Một nhánh tích hợp `d20`.** Mọi kế hoạch merge vào `d20`, không merge vào nhánh chính. `d20` chỉ vào nhánh chính khi
    cả ba kế hoạch đã xong và luồng "lên lịch -> tải lên -> duyệt -> xác nhận -> Notion -> gắn cờ -> xử lý" chạy được.
-   Lý do: kế hoạch 2 bỏ các endpoint mà bảng việc hiện tại đang dùng, nên có kế hoạch 2 mà thiếu kế hoạch 3 thì app bị lỗi.
+   Lý do: kế hoạch 2 khóa các việc đã chuyển sang Notion và đổi body xử lý cờ mà trang Cần xử lý hiện tại đang dùng,
+   nên có kế hoạch 2 mà thiếu kế hoạch 3 thì app bị lỗi.
 3. **Migration:** kế hoạch 1 là `0008`, kế hoạch 2 là `0009`. Ai merge sau thì đặt `down_revision` của mình trỏ tới
    revision của người kia, để chỉ có một head (`test_migrations.py` kiểm tra điều này).
 4. **File dùng chung** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
@@ -144,7 +143,7 @@ Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung
 Kế hoạch này do một người làm: cài đặt Notion, backend và test. Màn hình nằm ở kế hoạch 3.
 1. Viết phần thay đổi contract (`openapi.yaml`, `api-contract.md`); người làm kế hoạch 3 xem lại trước khi code.
 2. Workspace Notion, integration và database với các thuộc tính ở trên; `.env` trên máy host.
-3. Luật chỉ xem, bỏ các endpoint trạng thái/bảng việc, `/me/tasks` mới, đổi cờ, tổng quan dự án; sửa các test cũ.
+3. Luật chỉ xem, các trường mới của `/me/tasks`, đổi cờ, tổng quan dự án; sửa các test cũ.
 4. `services/notion.py` + `services/export_notion.py` + job + endpoint thử lại, kèm `test_notion_export.py`.
 5. Chạy thủ công với Notion thật; ghi kết quả vào `docs/test-checklist.md`.
 Kết quả: một PR backend vào `d20`, `python -m pytest -q` chạy qua.

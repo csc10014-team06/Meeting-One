@@ -54,8 +54,8 @@ The page body repeats each evidence as a quote block (`seg_xxxx` + quote) so it 
 ### Data model (migration `0009_notion_export`, see "Working in parallel")
 - `tasks`: add `notion_page_id TEXT NULL`, `notion_url TEXT NULL`, `exported_at TEXT NULL`, `export_error TEXT NULL`.
 - `meetings`: add `export_state TEXT NULL` — `null` (not confirmed) | `pending` | `done` | `partial` | `failed` | `fake`.
-- `task_assignees.work_status / progress_note` columns stay in the table (no risky SQLite column drop) but are no
-  longer read or written. Old flag resolutions (`kept`, `edited`, …) stay as history; new ones use `resolved`.
+- `task_assignees.work_status / progress_note` columns stay in the table (no risky SQLite column drop); since the
+  v0.3.1 cleanup they are no longer mapped, read or written. Old flag resolutions (`kept`, `edited`, …) stay as history; new ones use `resolved`.
 
 ### Export job
 - `backend/services/notion.py`: `NotionClient` protocol (`find_page(external_id)`, `create_page(props, children)`);
@@ -80,15 +80,14 @@ The page body repeats each evidence as a quote block (`seg_xxxx` + quote) so it 
 - Segment text edits after confirm stay allowed (transcript fixes), but do not change Notion (no sync, D20).
 - `POST /meetings/{id}/tasks` (add task) after confirm: refused (409); missed work is added in Notion.
 
-### Remove the in-app task manager (D15 board, D17 work status)
-- Remove `PATCH /me/tasks/{meeting_id}/{task_id}` (work status/progress note) and
-  `PATCH /meetings/{id}/tasks/{task_id}/assignees/guest/{guest_id}`; remove the `task_done` notification; confirm no
-  longer sets `work_status = todo`.
-- `GET /me/tasks`: drop `status` columns/counts; return my approved tasks with `notion_url`, `exported_at`, my open
-  flag, meeting and project; filters `project_id`, `flag=open`.
-- `backend/api/work.py`: remove `column()` / work-status logic; keep `open_flags()` and the item builder.
-- `GET /projects/{id}/overview`: replace per-member todo/done counts with: tasks per member (total, exported,
-  open flags), meetings, upcoming plans (plan 1), latest summaries. `can_resolve_flags` stays.
+### My tasks and project overview
+**Already done** before D20 work started (contract v0.3.1, on the main branch): the work-status endpoints
+(`PATCH /me/tasks/...`, the guest status endpoint), the `task_done` notification, `column`/`counts` on `/me/tasks`,
+`column()` in `backend/api/work.py`, and project progress (`stats.done/progress/open`, `by_member.done`). `GET /me/tasks`
+already returns my approved tasks with my open flag, meeting and project, plus `flagged`; `by_member` is
+`{total, flagged}`. This plan only adds:
+- `GET /me/tasks`: `notion_url`, `exported_at` on each item; filters `project_id`, `flag=open`.
+- `GET /projects/{id}/overview`: `exported` per member and in `stats`, upcoming plans (plan 1). `can_resolve_flags` stays.
 
 ### Flags (changed)
 - `POST /me/tasks/{m}/{t}/flag`: only when the task is exported and I am an account assignee; else 409 / 404.
@@ -101,10 +100,11 @@ The page body repeats each evidence as a quote block (`seg_xxxx` + quote) so it 
 - Guests cannot flag (D16, unchanged). Several assignees can each flag (D17, unchanged).
 
 ### Contract
-- `docs/openapi.yaml` 0.3.0 -> 0.4.0 (shared with plan 1): task fields `notion_url`, `exported_at`, `export_error`;
+- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (shared with plan 1): task fields `notion_url`, `exported_at`, `export_error`;
   meeting `export_state`; the retry endpoint; new `/me/tasks` shape; new resolve body; removed endpoints.
 - `docs/api-contract.md` "Tasks after confirm" section. `tasks.schema.json` (AI output) does **not** change.
-- `backend/services/notify.py` docstring: remove `task_done`, `task_reassigned`, `task_edited`; update `flag_resolved`.
+- `backend/services/notify.py` docstring: remove `task_reassigned`, `task_edited` (`task_done` is already gone); update
+  `flag_resolved`.
 
 ## Tests (offline, no Notion key)
 - `backend/tests/test_notion_export.py` with `FakeNotionClient` and a scripted client:
@@ -116,7 +116,6 @@ The page body repeats each evidence as a quote block (`seg_xxxx` + quote) so it 
 - Read-only: edit/add/delete/assignee change on an exported task -> 409.
 - Flags: flag before export -> 409; flag by non-assignee -> 404; guest cannot flag; resolve with reply notifies;
   old actions rejected (422).
-- Update `test_review.py`, `test_projects.py`, `test_e2e_flow.py`, `test_contract.py` for the removed work status.
 - Manual (real Notion, once): confirm the demo meeting, check pages and properties in Notion, flag as a member,
   resolve as host.
 
@@ -127,7 +126,8 @@ The three plans run at the same time, one owner each. Shared rules (same text in
    merged (aim: day 1). The Figma work of plan 3 does not wait for it.
 2. **One integration branch `d20`.** Every plan merges into `d20`, not into the main branch. `d20` goes to the main
    branch only when all three plans are in and the flow "plan -> upload -> review -> confirm -> Notion -> flag ->
-   resolve" works. Reason: plan 2 removes endpoints the current task board uses, so plan 2 without plan 3 breaks the app.
+   resolve" works. Reason: plan 2 makes exported tasks read-only and changes the flag-resolve body the current flags
+   page uses, so plan 2 without plan 3 breaks the app.
 3. **Migrations:** plan 1 is `0008`, plan 2 is `0009`. Whoever merges second sets their `down_revision` to the other
    one's revision, so there is only one head (`test_migrations.py` checks it).
 4. **Shared files** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
@@ -139,8 +139,7 @@ The three plans run at the same time, one owner each. Shared rules (same text in
 This plan is one person's job: Notion setup, backend and tests. The screens are in plan 3.
 1. Write the contract changes (`openapi.yaml`, `api-contract.md`); the plan 3 owner reviews them before coding.
 2. Notion workspace, integration and database with the properties above; `.env` on the host.
-3. Read-only rules, remove the work-status/board endpoints, new `/me/tasks`, flags change, project overview;
-   update the existing tests.
+3. Read-only rules, the new `/me/tasks` fields, flags change, project overview; update the existing tests.
 4. `services/notion.py` + `services/export_notion.py` + job + retry endpoint, with `test_notion_export.py`.
 5. Manual run on real Notion; add the result to `docs/test-checklist.md`.
 Output: one backend PR into `d20`, `python -m pytest -q` passing.

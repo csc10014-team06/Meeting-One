@@ -1,8 +1,9 @@
 """/flags (v2 screen 17, D15): the host of the meeting (or the owner of its project) resolves the flags members sent
 from their task manager: keep as is (with a reply), edit, reassign or remove the task. Every action notifies the
 people involved. A resolved flag is kept as history.
-D17: a task can have several assignees and each can flag it; a flag only concerns its flagger's own part of the task
-(edit resets the flagger's status, reassign replaces the flagger), except remove, which rejects the whole task."""
+D17: a task can have several assignees and each can flag it; reassign replaces only the flagger, remove rejects the
+whole task. D20 will move the fixing to Notion (docs/plans/d20-2-notion-export-and-flags.md); until then the host
+fixes the task here."""
 from __future__ import annotations
 
 import re
@@ -101,8 +102,6 @@ def resolve(flag_id: int, body: ResolveIn, s: Session = Depends(db), user: m.Use
             if body.deadline is not None and not DEADLINE.match(body.deadline):
                 raise invalid("deadline must be local YYYY-MM-DDTHH:MM", {"field": "deadline"})
             t.deadline = body.deadline
-        if mine is not None:  # only the flagger's part starts again
-            mine.work_status, mine.work_updated_at = "todo", now
         t.updated_at = now
         notify(s, flagger, "flag_resolved", {"task_title": t.title, "by": by, "action": "edited", "reply": reply},
                "/tasks", skip=user.user_id)
@@ -123,14 +122,10 @@ def resolve(flag_id: int, body: ResolveIn, s: Session = Depends(db), user: m.Use
             t.assignees.remove(mine)
             s.flush()
             if not already:
-                new = repo.assignee_row(s, mt, t.task_id, pos, user_id=u.user_id)
-                new.work_status, new.work_updated_at = "todo", now
-                t.assignees.append(new)
+                t.assignees.append(repo.assignee_row(s, mt, t.task_id, pos, user_id=u.user_id))
         elif not already:
-            new = repo.assignee_row(s, mt, t.task_id, max((x.position for x in rows), default=0) + 1,
-                                    user_id=u.user_id)
-            new.work_status, new.work_updated_at = "todo", now
-            t.assignees.append(new)
+            t.assignees.append(repo.assignee_row(s, mt, t.task_id, max((x.position for x in rows), default=0) + 1,
+                                                 user_id=u.user_id))
         t.updated_at = now
         if not already:
             notify(s, u.user_id, "task_reassigned", {"task_title": t.title, "by": by}, "/tasks", skip=user.user_id)
@@ -140,8 +135,6 @@ def resolve(flag_id: int, body: ResolveIn, s: Session = Depends(db), user: m.Use
     elif body.action == "remove":
         t.review_status, t.updated_at = "rejected", now
         t.reviewed_by_user_id, t.reviewed_by, t.reviewed_at = user.user_id, user.display_name, now
-        for x in rows:
-            x.work_status, x.work_updated_at = None, now
         others = [o for o in work.open_flags(s, [(t.meeting_id, t.task_id)]).get((t.meeting_id, t.task_id), [])
                   if o.flag_id != f.flag_id]
         for o in others:  # the task is gone: every open flag on it is answered

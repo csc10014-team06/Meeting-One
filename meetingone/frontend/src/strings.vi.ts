@@ -279,7 +279,7 @@ export const vi = {
     confirmedByHost: "Chủ trì đã xác nhận",
     aiDraft: "Bản nháp AI",
     readOnly: "Chỉ xem",
-    tasksLive: "Trạng thái cập nhật khi mọi người làm việc trong “Việc của tôi”.",
+    tasksLive: "Đã xác nhận: mỗi người thấy việc của mình trong “Việc của tôi” và có thể gắn cờ việc sai cho chủ trì.",
   },
   export: {
     button: "Xuất",
@@ -312,7 +312,6 @@ export const vi = {
     confidence: (p: number) => `AI tự tin ${p}%`,
     manual: "Thêm tay",
     none: "Chưa có việc nào.",
-    work: { todo: "Cần làm", in_progress: "Đang làm", done: "Xong" } as Record<string, string>,
   },
   review: {
     title: "Duyệt & xác nhận",
@@ -365,8 +364,6 @@ export const vi = {
     unresolved: "Chưa rõ người",
     unresolvedHint: (n: string) => `AI nghe được “${n}” nhưng chưa khớp với ai trong cuộc họp. Bỏ tên này và chọn đúng người.`,
     noOneLeft: "Đã thêm hết mọi người",
-    guestStatus: (n: string, task: string) => `Trạng thái phần việc của ${n}: ${task}`,
-    guestSaved: (n: string) => `Đã cập nhật phần việc của ${n}`,
   },
   myTasks: {
     title: "Việc của tôi",
@@ -498,7 +495,7 @@ export const vi = {
       { q: "“Độ tin cậy” của AI dùng để làm gì?", a: "Chỉ để tham khảo khi duyệt. Ứng dụng không bao giờ dựa vào nó để tự duyệt, tự giao việc hay gửi gì đi." },
       { q: "Nếu cuộc họp không nói rõ hạn hoặc người làm?", a: "AI để trống, không đoán. Lời gốc về hạn (ví dụ “cuối tuần”) được giữ lại để bạn điền. Việc chưa có người phụ trách thì phải giao người hoặc bỏ đi trước khi xác nhận." },
       { q: "Khách là ai?", a: "Người dự họp nhưng không có tài khoản. Khách chỉ là một cái tên để gán người nói và giao việc: khách không đăng nhập, không xem được cuộc họp và không nhận thông báo. Chủ trì thêm hoặc bỏ khách trước khi xác nhận." },
-      { q: "Dự án dùng để làm gì? Gắn cuộc họp có sẵn vào dự án thế nào?", a: "Dự án gom các cuộc họp của một nhóm. Trong trang dự án, mỗi thành viên chỉ thấy những cuộc họp mình đã tham gia, và tiến độ dự án tính theo các cuộc họp đó. Chỉ chủ trì cuộc họp mới gắn được cuộc họp vào dự án (chưa lưu trữ), và chỉ khi chủ trì là chủ dự án hoặc chủ dự án đã tham gia cuộc họp; chủ trì cũng gỡ ra được, kể cả sau khi xác nhận. Người tham gia cuộc họp không tự được thêm vào dự án." },
+      { q: "Dự án dùng để làm gì? Gắn cuộc họp có sẵn vào dự án thế nào?", a: "Dự án gom các cuộc họp của một nhóm. Trong trang dự án, mỗi thành viên chỉ thấy những cuộc họp mình đã tham gia, và số việc của dự án tính theo các cuộc họp đó. Chỉ chủ trì cuộc họp mới gắn được cuộc họp vào dự án (chưa lưu trữ), và chỉ khi chủ trì là chủ dự án hoặc chủ dự án đã tham gia cuộc họp; chủ trì cũng gỡ ra được, kể cả sau khi xác nhận. Người tham gia cuộc họp không tự được thêm vào dự án." },
       { q: "Mẫu giọng của tôi được dùng thế nào?", a: "Mẫu giọng chỉ được lưu khi bạn đồng ý, và chỉ dùng để gợi ý tên người nói trong các cuộc họp bạn tham gia. Bạn xóa được bất cứ lúc nào trong Hồ sơ. Chỉ DeepInfra nhận âm thanh (nhận dạng giọng nói); Google Gemini chỉ nhận bản ghi chữ (tóm tắt, tách việc)." },
       { q: "Ai xem được một cuộc họp?", a: "Chỉ chủ trì và những người tham gia. Khách và người ngoài không mở được, kể cả thành viên khác của dự án chứa cuộc họp: trong trang dự án, mỗi người chỉ thấy những cuộc họp mình đã tham gia." },
       { q: "Đổi ngôn ngữ ở đâu?", a: "Trong Hồ sơ (hoặc ở trang đăng nhập), chọn Tiếng Việt hoặc English." },
