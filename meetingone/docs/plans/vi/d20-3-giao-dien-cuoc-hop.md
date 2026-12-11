@@ -25,9 +25,11 @@ xem (đã là `MyTasksPage` từ đợt dọn dẹp v0.3.1); `/my-tasks` vẫn c
 
 ## Các màn hình
 ### Thay đổi
-1. **Trang chủ** (`HomePage`): trên cùng: "Sắp diễn ra" (3 lịch họp gần nhất với giờ, link Meet, người tham dự);
-   giữa: các cuộc họp đang chờ tôi (đặt tên người nói / duyệt / đang xử lý); dưới: các cuộc họp gần đây có xem trước
-   biên bản. Không còn bộ đếm việc theo trạng thái làm việc.
+1. **Trang chủ** (`HomePage`): **bố cục đã làm xong** (Long yêu cầu, 11/12): thẻ cuộc họp chờ xác nhận và đang xử lý;
+   "Dự án gần đây" (dự án theo cuộc họp mới nhất; mũi tên mở danh sách cuộc họp của dự án, bấm tên thì sang trang dự
+   án; có nhóm cuộc họp không thuộc dự án); lịch tháng các cuộc họp (`MeetingCalendar`, bắt đầu từ thứ Hai) với mục
+   "Sắp tới" bên dưới. Kế hoạch này thêm các lịch họp của kế hoạch 1 vào lịch (item `CalMeeting` có giờ và link Meet)
+   và vào "Sắp tới".
 2. **Trang cuộc họp** (`MeetingPage`, tab việc): mỗi việc đã duyệt hiện người phụ trách, hạn chót (+ "nói là: …"
    lời gốc về hạn), bằng chứng (như cũ), và link "Mở trong Notion" khi đã chuyển. Phần đầu trang hiện trạng thái chuyển:
    Đang chuyển / Đã chuyển N việc / K việc lỗi + Thử lại (chỉ chủ trì) / nhãn "Xuất thử" khi ở chế độ giả.
