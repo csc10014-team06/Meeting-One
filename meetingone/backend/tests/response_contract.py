@@ -10,7 +10,8 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -26,7 +27,7 @@ DOC = ROOT / "docs" / "openapi.yaml"
 
 def _retrieve(uri: str) -> Resource:
     """Load an external $ref such as schemas/transcript.schema.json (resolved next to openapi.yaml)."""
-    path = Path(unquote(urlparse(uri).path).lstrip("/"))
+    path = Path(url2pathname(urlparse(uri).path))  # "/home/x" on Linux/macOS, "/C:/x" -> "C:\\x" on Windows
     return Resource.from_contents(json.loads(path.read_text(encoding="utf-8")), default_specification=DRAFT202012)
 
 
