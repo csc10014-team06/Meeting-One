@@ -45,7 +45,7 @@ danh sách người tham dự. Google tự gửi e-mail mời. Sau buổi họp,
   (cảnh báo "chưa xác minh" vẫn ổn với 7 người), hoặc chạy lại `google-auth` trước mỗi buổi demo. Ghi điều này vào
   `docs/demo-runbook.md`.
 
-### Dữ liệu (migration `0008_meeting_plans`; thống nhất số thứ tự với kế hoạch 2)
+### Dữ liệu (migration `0008_meeting_plans`, xem "Làm song song")
 ```
 meeting_plans
   plan_id            INTEGER PK
@@ -115,6 +115,21 @@ Khách (D16) không có e-mail nên không mời qua Calendar được; họ v�
 - Thủ công (tài khoản thật, một lần): tạo lịch với 2 bạn, kiểm tra cả hai nhận e-mail mời có link Meet, đổi giờ,
   hủy. Ghi kết quả vào `docs/test-checklist.md`.
 
+## Làm song song
+Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung (giống nhau ở cả ba kế hoạch):
+1. **Contract trước, trong một PR.** Người làm kế hoạch 1 và 2 viết cả hai phần thay đổi contract (`docs/openapi.yaml`
+   0.4.0, `docs/api-contract.md`) trong một PR; người làm kế hoạch 3 xem lại. Code backend và frontend bắt đầu khi PR này
+   đã merge (mục tiêu: ngày 1). Phần Figma của kế hoạch 3 không cần chờ.
+2. **Một nhánh tích hợp `d20`.** Mọi kế hoạch merge vào `d20`, không merge vào nhánh chính. `d20` chỉ vào nhánh chính khi
+   cả ba kế hoạch đã xong và luồng "lên lịch -> tải lên -> duyệt -> xác nhận -> Notion -> gắn cờ -> xử lý" chạy được.
+   Lý do: kế hoạch 2 bỏ các endpoint mà bảng việc hiện tại đang dùng, nên có kế hoạch 2 mà thiếu kế hoạch 3 thì app bị lỗi.
+3. **Migration:** kế hoạch 1 là `0008`, kế hoạch 2 là `0009`. Ai merge sau thì đặt `down_revision` của mình trỏ tới
+   revision của người kia, để chỉ có một head (`test_migrations.py` kiểm tra điều này).
+4. **File dùng chung** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
+   chỉ thêm dòng; không sắp xếp lại hay format lại, để merge cho dễ.
+5. **Phần liên quan hai kế hoạch:** "lịch họp sắp tới" trên trang tổng quan dự án cần bảng của kế hoạch 1. Kế hoạch 2 tạm
+   bỏ qua phần này; ai merge vào `d20` sau cùng thì thêm vào.
+
 ## Các bước (một người làm)
 Kế hoạch này do một người làm: cài đặt Google, backend và test. Màn hình nằm ở kế hoạch 3.
 1. Viết phần thay đổi contract (`openapi.yaml`, `api-contract.md`); người làm kế hoạch 3 xem lại trước khi code.
@@ -122,7 +137,7 @@ Kế hoạch này do một người làm: cài đặt Google, backend và test. 
 3. `services/calendar.py` (client Google + client giả) kèm test với httpx giả lập.
 4. Migration, models, router `plans.py`, `plan_id` khi tải lên, thông báo, kèm `test_plans.py`.
 5. Kiểm tra thủ công với lời mời thật; ghi kết quả vào `docs/test-checklist.md`.
-Kết quả: một PR backend, `python -m pytest -q` chạy qua.
+Kết quả: một PR backend vào `d20`, `python -m pytest -q` chạy qua.
 
 ## Ngoài phạm vi
 App tự gửi e-mail, đăng nhập Google cho từng người, họp định kỳ, xem lịch rảnh của người tham dự, vào hoặc ghi âm

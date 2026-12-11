@@ -54,7 +54,7 @@ Vòng đời: `draft -> (chủ trì xem/sửa, D13) -> confirmed -> exported (ch
 Nội dung trang lặp lại mỗi bằng chứng dưới dạng khối trích dẫn (`seg_xxxx` + câu trích) để đọc được mà không cần mở app.
 
 ## Thiết kế
-### Dữ liệu (migration `0009_notion_export`; thống nhất số thứ tự với kế hoạch 1)
+### Dữ liệu (migration `0009_notion_export`, xem "Làm song song")
 - `tasks`: thêm `notion_page_id TEXT NULL`, `notion_url TEXT NULL`, `exported_at TEXT NULL`, `export_error TEXT NULL`.
 - `meetings`: thêm `export_state TEXT NULL` — `null` (chưa xác nhận) | `pending` | `done` | `partial` | `failed` | `fake`.
 - Các cột `task_assignees.work_status / progress_note` vẫn giữ trong bảng (không xóa cột SQLite cho đỡ rủi ro) nhưng
@@ -125,6 +125,21 @@ Nội dung trang lặp lại mỗi bằng chứng dưới dạng khối trích d
 - Thủ công (Notion thật, một lần): xác nhận cuộc họp demo, kiểm tra trang và thuộc tính trên Notion, gắn cờ bằng
   tài khoản thành viên, xử lý bằng tài khoản chủ trì.
 
+## Làm song song
+Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung (giống nhau ở cả ba kế hoạch):
+1. **Contract trước, trong một PR.** Người làm kế hoạch 1 và 2 viết cả hai phần thay đổi contract (`docs/openapi.yaml`
+   0.4.0, `docs/api-contract.md`) trong một PR; người làm kế hoạch 3 xem lại. Code backend và frontend bắt đầu khi PR này
+   đã merge (mục tiêu: ngày 1). Phần Figma của kế hoạch 3 không cần chờ.
+2. **Một nhánh tích hợp `d20`.** Mọi kế hoạch merge vào `d20`, không merge vào nhánh chính. `d20` chỉ vào nhánh chính khi
+   cả ba kế hoạch đã xong và luồng "lên lịch -> tải lên -> duyệt -> xác nhận -> Notion -> gắn cờ -> xử lý" chạy được.
+   Lý do: kế hoạch 2 bỏ các endpoint mà bảng việc hiện tại đang dùng, nên có kế hoạch 2 mà thiếu kế hoạch 3 thì app bị lỗi.
+3. **Migration:** kế hoạch 1 là `0008`, kế hoạch 2 là `0009`. Ai merge sau thì đặt `down_revision` của mình trỏ tới
+   revision của người kia, để chỉ có một head (`test_migrations.py` kiểm tra điều này).
+4. **File dùng chung** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
+   chỉ thêm dòng; không sắp xếp lại hay format lại, để merge cho dễ.
+5. **Phần liên quan hai kế hoạch:** "lịch họp sắp tới" trên trang tổng quan dự án cần bảng của kế hoạch 1. Kế hoạch 2 tạm
+   bỏ qua phần này; ai merge vào `d20` sau cùng thì thêm vào.
+
 ## Các bước (một người làm)
 Kế hoạch này do một người làm: cài đặt Notion, backend và test. Màn hình nằm ở kế hoạch 3.
 1. Viết phần thay đổi contract (`openapi.yaml`, `api-contract.md`); người làm kế hoạch 3 xem lại trước khi code.
@@ -132,7 +147,7 @@ Kế hoạch này do một người làm: cài đặt Notion, backend và test. 
 3. Luật chỉ xem, bỏ các endpoint trạng thái/bảng việc, `/me/tasks` mới, đổi cờ, tổng quan dự án; sửa các test cũ.
 4. `services/notion.py` + `services/export_notion.py` + job + endpoint thử lại, kèm `test_notion_export.py`.
 5. Chạy thủ công với Notion thật; ghi kết quả vào `docs/test-checklist.md`.
-Kết quả: một PR backend, `python -m pytest -q` chạy qua.
+Kết quả: một PR backend vào `d20`, `python -m pytest -q` chạy qua.
 
 ## An toàn khi demo
 - `NOTION_MODE=fake` khi tập dượt không có mạng; UI ghi rõ. Trước buổi demo thật: chạy một lần chuyển thật trên server

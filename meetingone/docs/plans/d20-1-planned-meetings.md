@@ -42,7 +42,7 @@ so the plan, the recording, the minutes and the tasks stay together.
 - Risk: while the Google OAuth app is in "Testing" status, refresh tokens expire after **7 days**. Either publish the
   app (unverified warning is fine for 7 users) or re-run `google-auth` before every demo. Put this in `docs/demo-runbook.md`.
 
-### Data model (migration `0008_meeting_plans`; coordinate the number with plan 2)
+### Data model (migration `0008_meeting_plans`, see "Working in parallel")
 ```
 meeting_plans
   plan_id            INTEGER PK
@@ -112,6 +112,21 @@ Guests (D16) have no e-mail, so they cannot be invited; they are still added to 
 - Manual (real account, once): create a plan with 2 teammates, check both got the invitation e-mail with the
   Meet link, edit the time, cancel. Record the result in `docs/test-checklist.md`.
 
+## Working in parallel
+The three plans run at the same time, one owner each. Shared rules (same text in all three plans):
+1. **Contract first, in one PR.** The plan 1 and plan 2 owners write both contract changes (`docs/openapi.yaml`
+   0.4.0, `docs/api-contract.md`) in one PR; the plan 3 owner reviews it. Backend and frontend coding start when it is
+   merged (aim: day 1). The Figma work of plan 3 does not wait for it.
+2. **One integration branch `d20`.** Every plan merges into `d20`, not into the main branch. `d20` goes to the main
+   branch only when all three plans are in and the flow "plan -> upload -> review -> confirm -> Notion -> flag ->
+   resolve" works. Reason: plan 2 removes endpoints the current task board uses, so plan 2 without plan 3 breaks the app.
+3. **Migrations:** plan 1 is `0008`, plan 2 is `0009`. Whoever merges second sets their `down_revision` to the other
+   one's revision, so there is only one head (`test_migrations.py` checks it).
+4. **Shared files** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
+   only add lines; do not reorder or reformat them, so merges stay simple.
+5. **Cross-plan piece:** "upcoming planned meetings" on the project overview needs plan 1's table. Plan 2 leaves it
+   out; whoever merges into `d20` last adds it.
+
 ## Steps (one owner)
 This plan is one person's job: Google setup, backend and tests. The screens are in plan 3.
 1. Write the contract changes (`openapi.yaml`, `api-contract.md`); the plan 3 owner reviews them before coding.
@@ -119,7 +134,7 @@ This plan is one person's job: Google setup, backend and tests. The screens are 
 3. `services/calendar.py` (Google + fake clients) with the mocked-httpx tests.
 4. Migration, models, `plans.py` router, upload `plan_id`, notifications, with `test_plans.py`.
 5. Manual check with real invitations; add the result to `docs/test-checklist.md`.
-Output: one backend PR, `python -m pytest -q` passing.
+Output: one backend PR into `d20`, `python -m pytest -q` passing.
 
 ## Out of scope
 App-sent e-mails, per-user Google sign-in, recurring meetings, reading attendees' availability, joining or recording

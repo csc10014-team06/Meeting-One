@@ -51,7 +51,7 @@ Lifecycle: `draft -> (host reviews/edits, D13) -> confirmed -> exported (read-on
 The page body repeats each evidence as a quote block (`seg_xxxx` + quote) so it is readable without opening the app.
 
 ## Design
-### Data model (migration `0009_notion_export`; coordinate the number with plan 1)
+### Data model (migration `0009_notion_export`, see "Working in parallel")
 - `tasks`: add `notion_page_id TEXT NULL`, `notion_url TEXT NULL`, `exported_at TEXT NULL`, `export_error TEXT NULL`.
 - `meetings`: add `export_state TEXT NULL` — `null` (not confirmed) | `pending` | `done` | `partial` | `failed` | `fake`.
 - `task_assignees.work_status / progress_note` columns stay in the table (no risky SQLite column drop) but are no
@@ -120,6 +120,21 @@ The page body repeats each evidence as a quote block (`seg_xxxx` + quote) so it 
 - Manual (real Notion, once): confirm the demo meeting, check pages and properties in Notion, flag as a member,
   resolve as host.
 
+## Working in parallel
+The three plans run at the same time, one owner each. Shared rules (same text in all three plans):
+1. **Contract first, in one PR.** The plan 1 and plan 2 owners write both contract changes (`docs/openapi.yaml`
+   0.4.0, `docs/api-contract.md`) in one PR; the plan 3 owner reviews it. Backend and frontend coding start when it is
+   merged (aim: day 1). The Figma work of plan 3 does not wait for it.
+2. **One integration branch `d20`.** Every plan merges into `d20`, not into the main branch. `d20` goes to the main
+   branch only when all three plans are in and the flow "plan -> upload -> review -> confirm -> Notion -> flag ->
+   resolve" works. Reason: plan 2 removes endpoints the current task board uses, so plan 2 without plan 3 breaks the app.
+3. **Migrations:** plan 1 is `0008`, plan 2 is `0009`. Whoever merges second sets their `down_revision` to the other
+   one's revision, so there is only one head (`test_migrations.py` checks it).
+4. **Shared files** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
+   only add lines; do not reorder or reformat them, so merges stay simple.
+5. **Cross-plan piece:** "upcoming planned meetings" on the project overview needs plan 1's table. Plan 2 leaves it
+   out; whoever merges into `d20` last adds it.
+
 ## Steps (one owner)
 This plan is one person's job: Notion setup, backend and tests. The screens are in plan 3.
 1. Write the contract changes (`openapi.yaml`, `api-contract.md`); the plan 3 owner reviews them before coding.
@@ -128,7 +143,7 @@ This plan is one person's job: Notion setup, backend and tests. The screens are 
    update the existing tests.
 4. `services/notion.py` + `services/export_notion.py` + job + retry endpoint, with `test_notion_export.py`.
 5. Manual run on real Notion; add the result to `docs/test-checklist.md`.
-Output: one backend PR, `python -m pytest -q` passing.
+Output: one backend PR into `d20`, `python -m pytest -q` passing.
 
 ## Demo safety
 - `NOTION_MODE=fake` for rehearsal without network; the UI labels it. Before the real demo: run one real export on

@@ -78,14 +78,29 @@ not "OK"), and one primary action per screen.
   fake / cancelled), my-tasks flag + withdraw, flags page resolve with reply, meeting export states, upload with plan.
 - `npm run typecheck`, `npm test`, `npm run build` must pass.
 
+## Working in parallel
+The three plans run at the same time, one owner each. Shared rules (same text in all three plans):
+1. **Contract first, in one PR.** The plan 1 and plan 2 owners write both contract changes (`docs/openapi.yaml`
+   0.4.0, `docs/api-contract.md`) in one PR; the plan 3 owner reviews it. Backend and frontend coding start when it is
+   merged (aim: day 1). The Figma work of plan 3 does not wait for it.
+2. **One integration branch `d20`.** Every plan merges into `d20`, not into the main branch. `d20` goes to the main
+   branch only when all three plans are in and the flow "plan -> upload -> review -> confirm -> Notion -> flag ->
+   resolve" works. Reason: plan 2 removes endpoints the current task board uses, so plan 2 without plan 3 breaks the app.
+3. **Migrations:** plan 1 is `0008`, plan 2 is `0009`. Whoever merges second sets their `down_revision` to the other
+   one's revision, so there is only one head (`test_migrations.py` checks it).
+4. **Shared files** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
+   only add lines; do not reorder or reformat them, so merges stay simple.
+5. **Cross-plan piece:** "upcoming planned meetings" on the project overview needs plan 1's table. Plan 2 leaves it
+   out; whoever merges into `d20` last adds it.
+
 ## Steps (one owner)
 This plan is one person's job: design and frontend.
 1. "D20 audit" Figma page and frames for screens 1-11 (desktop + mobile); the team reviews them.
 2. Review the contract changes of plans 1 and 2 before their owners start coding.
 3. Navigation, Home, Lịch họp, plan form/page and upload picker, against `VITE_MOCK`.
 4. Meeting tasks tab, review confirm, Việc của tôi, Cần xử lý, project page and delete dialog, against `VITE_MOCK`.
-5. Switch to the real backend when plans 1 and 2 are merged; check both languages on desktop + mobile.
-Output: frontend PR(s) with screenshots, `npm run typecheck`, `npm test`, `npm run build` passing.
+5. Switch to the real backend when plans 1 and 2 are merged into `d20`; check both languages on desktop + mobile.
+Output: frontend PR(s) into `d20` with screenshots, `npm run typecheck`, `npm test`, `npm run build` passing.
 
 ## Done when
 All 11 screens match the approved frames on desktop and mobile, both languages, the flows "plan -> upload -> review

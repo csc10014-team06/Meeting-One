@@ -81,14 +81,29 @@ và mỗi màn hình chỉ có một hành động chính.
   chuyển Notion của cuộc họp, tải lên kèm lịch họp.
 - `npm run typecheck`, `npm test`, `npm run build` phải chạy qua.
 
+## Làm song song
+Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung (giống nhau ở cả ba kế hoạch):
+1. **Contract trước, trong một PR.** Người làm kế hoạch 1 và 2 viết cả hai phần thay đổi contract (`docs/openapi.yaml`
+   0.4.0, `docs/api-contract.md`) trong một PR; người làm kế hoạch 3 xem lại. Code backend và frontend bắt đầu khi PR này
+   đã merge (mục tiêu: ngày 1). Phần Figma của kế hoạch 3 không cần chờ.
+2. **Một nhánh tích hợp `d20`.** Mọi kế hoạch merge vào `d20`, không merge vào nhánh chính. `d20` chỉ vào nhánh chính khi
+   cả ba kế hoạch đã xong và luồng "lên lịch -> tải lên -> duyệt -> xác nhận -> Notion -> gắn cờ -> xử lý" chạy được.
+   Lý do: kế hoạch 2 bỏ các endpoint mà bảng việc hiện tại đang dùng, nên có kế hoạch 2 mà thiếu kế hoạch 3 thì app bị lỗi.
+3. **Migration:** kế hoạch 1 là `0008`, kế hoạch 2 là `0009`. Ai merge sau thì đặt `down_revision` của mình trỏ tới
+   revision của người kia, để chỉ có một head (`test_migrations.py` kiểm tra điều này).
+4. **File dùng chung** (`backend/services/notify.py`, `backend/settings.py`, `.env.example`, `docs/test-checklist.md`):
+   chỉ thêm dòng; không sắp xếp lại hay format lại, để merge cho dễ.
+5. **Phần liên quan hai kế hoạch:** "lịch họp sắp tới" trên trang tổng quan dự án cần bảng của kế hoạch 1. Kế hoạch 2 tạm
+   bỏ qua phần này; ai merge vào `d20` sau cùng thì thêm vào.
+
 ## Các bước (một người làm)
 Kế hoạch này do một người làm: thiết kế và frontend.
 1. Trang Figma "D20 audit" và frame cho màn hình 1-11 (máy tính + điện thoại); cả nhóm duyệt.
 2. Xem lại phần thay đổi contract của kế hoạch 1 và 2 trước khi hai người đó code.
 3. Điều hướng, Trang chủ, Lịch họp, form/trang lịch họp và ô chọn khi tải lên, chạy với `VITE_MOCK`.
 4. Tab việc của cuộc họp, xác nhận ở trang duyệt, Việc của tôi, Cần xử lý, trang dự án và hộp thoại xóa, chạy với `VITE_MOCK`.
-5. Chuyển sang backend thật khi kế hoạch 1 và 2 đã merge; kiểm tra hai ngôn ngữ trên máy tính + điện thoại.
-Kết quả: PR frontend kèm ảnh chụp màn hình, `npm run typecheck`, `npm test`, `npm run build` chạy qua.
+5. Chuyển sang backend thật khi kế hoạch 1 và 2 đã merge vào `d20`; kiểm tra hai ngôn ngữ trên máy tính + điện thoại.
+Kết quả: PR frontend vào `d20` kèm ảnh chụp màn hình, `npm run typecheck`, `npm test`, `npm run build` chạy qua.
 
 ## Xong khi
 Cả 11 màn hình khớp frame đã duyệt trên máy tính và điện thoại, đủ hai ngôn ngữ, luồng "lên lịch -> tải lên -> duyệt
