@@ -22,11 +22,9 @@ read-only list (already `MyTasksPage` since the v0.3.1 cleanup); `/my-tasks` sti
 
 ## Screens
 ### Changed
-1. **Home** (`HomePage`): **layout already built** (Long's request, 11/12): cards for meetings to confirm and
-   processing; "Dự án gần đây" (projects by latest meeting; the arrow opens the project's meetings, the name opens the
-   project page; a group for meetings without a project); a month calendar of meetings (`MeetingCalendar`, Monday
-   first) with "Sắp tới" below. This plan adds the planned meetings of plan 1 to the calendar (`CalMeeting` items with
-   time and Meet link) and to "Sắp tới".
+1. **Home** (`HomePage`): top: "Sắp diễn ra" (next 3 plans with time, Meet link, attendees); middle: meetings
+   waiting for me (name speakers / review / processing); bottom: recent meetings with summary preview.
+   No task counters by work status.
 2. **Meeting page** (`MeetingPage`, tasks tab): each approved task shows assignees, deadline (+ "nói là: …"
    deadline text), evidence (unchanged), and a "Mở trong Notion" link once exported. Meeting header shows export
    state: Đang chuyển / Đã chuyển N việc / K việc lỗi + Retry (host only) / "Xuất thử" label in fake mode.
