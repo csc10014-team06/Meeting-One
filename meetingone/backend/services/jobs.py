@@ -4,7 +4,9 @@ Two phases (the host names speakers in between, so task extraction knows who sai
     speech: playback copy -> transcribe -> status awaiting_speakers (75 %)
     llm:    extract summary + tasks -> status done (100 %), review_state in_review
 A PipelineError marks the meeting failed (failed_stage tells Retry which phase to re-run, with reuse_raw).
-At startup, meetings left in a processing status are marked failed ("server restarted")."""
+At startup, meetings left in a processing status are marked failed ("server restarted").
+The Notion export of a confirmed meeting (D20) runs on its own thread, so it never waits behind a long recording and a
+slow Notion never holds up a transcription; see export_notion.py."""
 from __future__ import annotations
 
 import json
@@ -22,8 +24,9 @@ from ..db import models as m
 from ..db import repo
 from ..db.session import Database
 from ..settings import Settings
-from . import storage
+from . import export_notion, storage
 from .notify import notify
+from .notion import make_client
 from .pipeline_adapter import PipelineAdapter
 
 log = logging.getLogger("meetingone.jobs")
@@ -35,13 +38,22 @@ class JobRunner:
     def __init__(self, db: Database, adapter: PipelineAdapter, settings: Settings):
         self.db, self.adapter, self.settings = db, adapter, settings
         self.pool = ThreadPoolExecutor(max_workers=max(1, settings.job_workers), thread_name_prefix="meetingone-job")
+        self.export_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meetingone-notion")
+        self.notion = make_client(settings)  # None: NOTION_MODE=off
         self._futures: list[Future] = []
         self._lock = threading.Lock()
+        export_notion.install(db, self, settings)
 
     # ---- public ----
     def submit(self, meeting_id: str, stage: str, reuse_raw: bool = False) -> Future:
         fn = self._speech if stage == "speech" else self._llm
-        f = self.pool.submit(self._guard, fn, meeting_id, reuse_raw)
+        return self._track(self.pool.submit(self._guard, fn, meeting_id, reuse_raw))
+
+    def submit_export(self, meeting_id: str) -> Future:
+        """Send the approved tasks of a confirmed meeting to Notion in the background."""
+        return self._track(self.export_pool.submit(self._guard, self._export, meeting_id, False))
+
+    def _track(self, f: Future) -> Future:
         with self._lock:
             self._futures = [x for x in self._futures if not x.done()] + [f]
         return f
@@ -61,10 +73,24 @@ class JobRunner:
                                  "llm" if mt.status == "summarizing" else "speech")
         if stale:
             log.warning("marked %d interrupted meeting(s) as failed", len(stale))
+        self._recover_exports()
         return len(stale)
+
+    def _recover_exports(self) -> None:
+        """Exports interrupted by the restart go on: pages that already exist are found again, not created twice."""
+        if self.notion is None:
+            return
+        log.warning("Notion export: %s", "FAKE (nothing is sent)" if self.notion.fake else "REAL")
+        if not self.notion.fake and self.settings.signup_open and not self.settings.notion_export_emails:
+            log.warning("sign-up is open and NOTION_EXPORT_EMAILS is empty: anyone can write to the team's Notion")
+        with self.db.session() as s:
+            waiting = export_notion.pending_meetings(s)
+        for meeting_id in waiting:
+            self.submit_export(meeting_id)
 
     def shutdown(self) -> None:
         self.pool.shutdown(wait=False, cancel_futures=True)
+        self.export_pool.shutdown(wait=False, cancel_futures=True)  # still "pending": recover() queues it again
 
     # ---- internals ----
     def _guard(self, fn, meeting_id: str, reuse_raw: bool) -> None:
@@ -195,3 +221,12 @@ class JobRunner:
         except Exception as e:
             log.exception("llm job failed")
             self._fail(meeting_id, {"code": INTERNAL_ERROR, "message": str(e)[:500]}, "llm", started)
+
+    def _export(self, meeting_id: str, _reuse_raw: bool) -> None:
+        if self.notion is None:
+            return
+        try:
+            export_notion.export_meeting(self.db, meeting_id, self.notion, self.settings.link_base_url)
+        except Exception as e:  # a bug or a database error: say so instead of staying "pending"
+            log.exception("Notion export failed for %s", meeting_id)
+            export_notion.mark_failed(self.db, meeting_id, f"internal error ({type(e).__name__})")
