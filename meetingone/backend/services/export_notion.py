@@ -1,8 +1,12 @@
 """Export the approved tasks of a confirmed meeting to Notion, once and one way (D20 plan 2).
 
-How it starts: `install()` listens to the app's database sessions. When a commit changes a meeting's review_state to
-"confirmed" (POST /meetings/{id}/confirm), the same transaction stores a `notion_exports` row (pending) and, after the
-commit, the job is queued. The row survives a restart: JobRunner.recover() queues pending exports again.
+How it starts: POST /meetings/{id}/confirm calls `request_export()`, which stores a `notion_exports` row (pending) in
+the confirm's transaction; once that commits, the hook from `install()` queues the job. Nothing else starts an export:
+a script that sets review_state itself sends nothing. The row survives a restart: JobRunner.recover() queues pending
+exports again.
+
+One run at a time: "pending" means queued or running. The app's Retry and the command line both take the export with
+`claim()`, a single UPDATE that only succeeds when no other run holds it, so two runs never create the same pages.
 
 No duplicates: each finished task is committed at once, tasks that have a page are never sent again, and before creating
 anything Notion is asked which pages of this meeting it already has (a stop between "created" and "saved").
@@ -15,8 +19,10 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from typing import Iterable, Sequence
 
-from sqlalchemy import event, inspect, select
+from sqlalchemy import event, select, update
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -32,24 +38,20 @@ QUEUE = "notion_export"  # key in Session.info: meetings to queue after the comm
 
 
 # ---- trigger ----
-def install(db: Database, runner, settings: Settings) -> None:
-    """`runner.submit_export(meeting_id)` is called after each commit that confirms a meeting."""
+def request_export(s: Session, mt: m.Meeting, settings: Settings) -> None:
+    """Called by confirm() inside its transaction. The job is queued only once that transaction commits."""
+    if settings.notion_mode == "off" or s.get(NotionExport, mt.meeting_id) is not None:
+        return
+    allowed = _may_export(mt, settings)
+    row = NotionExport(meeting_id=mt.meeting_id, state="pending" if allowed else "skipped")
+    s.add(row)
+    set_committed_value(mt, "notion_export", row)  # the confirm's answer already shows the state
+    if allowed:
+        s.info.setdefault(QUEUE, []).append(mt.meeting_id)
 
-    @event.listens_for(db.Session, "before_flush")
-    def _store_request(s: Session, _ctx, _instances) -> None:
-        if settings.notion_mode == "off":
-            return
-        for mt in [x for x in s.dirty if isinstance(x, m.Meeting)]:
-            if "confirmed" not in (inspect(mt).attrs.review_state.history.added or ()):
-                continue
-            if s.get(NotionExport, mt.meeting_id) is not None:
-                continue
-            allowed = _may_export(mt, settings)
-            row = NotionExport(meeting_id=mt.meeting_id, state="pending" if allowed else "skipped")
-            s.add(row)
-            set_committed_value(mt, "notion_export", row)  # the confirm's answer already shows the state
-            if allowed:
-                s.info.setdefault(QUEUE, []).append(mt.meeting_id)
+
+def install(db: Database, runner) -> None:
+    """After a commit, `runner.submit_export(meeting_id)` for each meeting `request_export` stored in it."""
 
     @event.listens_for(db.Session, "after_commit")
     def _queue(s: Session) -> None:
@@ -68,6 +70,18 @@ def _may_export(mt: m.Meeting, settings: Settings) -> bool:
     """NOTION_EXPORT_EMAILS: one token serves the whole server, so the list limits who writes to the team's Notion."""
     emails = settings.notion_export_emails
     return not emails or (mt.host is not None and mt.host.email.strip().lower() in emails)
+
+
+def claim(s: Session, meeting_id: str, from_states: Iterable[str] | None = None) -> bool:
+    """Set the export to pending in one statement; False when another run holds it (or its state is not in
+    `from_states`). None: any state but pending, and a meeting without a row (confirmed before this feature) gets one."""
+    held = NotionExport.state.in_(tuple(from_states)) if from_states is not None else NotionExport.state != "pending"
+    took = s.execute(update(NotionExport).where(NotionExport.meeting_id == meeting_id, held)
+                     .values(state="pending", error=None, updated_at=m.now_iso())).rowcount
+    if took or from_states is not None:
+        return bool(took)
+    return bool(s.execute(insert(NotionExport).values(meeting_id=meeting_id, state="pending")
+                          .on_conflict_do_nothing()).rowcount)
 
 
 def pending_meetings(s: Session) -> list[str]:
@@ -179,7 +193,7 @@ def _set_state(s: Session, meeting_id: str, state: str, error: str | None) -> No
 
 
 # ---- command line ----
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m backend.services.export_notion",
                                  description="Export a confirmed meeting to Notion, or retry the tasks that failed.")
     ap.add_argument("meeting_id")
@@ -193,15 +207,18 @@ def main(argv=None) -> int:
     db = Database(cfg.db_url)
     with db.session() as s:
         mt = s.get(m.Meeting, a.meeting_id)
-        row = s.get(NotionExport, a.meeting_id)
         problem = ("no such meeting" if mt is None else
                    "the host has not confirmed this meeting yet" if mt.review_state != "confirmed" else
-                   "this export is queued or running; if the server is off, it continues when the server starts"
-                   if row is not None and row.state == "pending" else None)
+                   None if claim(s, a.meeting_id) else
+                   "this export is queued or running; if the server is off, it continues when the server starts")
     if problem:
         print(f"{a.meeting_id}: {problem}", file=sys.stderr)
         return 1
-    state = export_meeting(db, a.meeting_id, client, cfg.link_base_url)
+    try:
+        state = export_meeting(db, a.meeting_id, client, cfg.link_base_url)
+    except Exception as e:  # never leave it pending: the server would take it over at its next start
+        mark_failed(db, a.meeting_id, f"internal error ({type(e).__name__})")
+        raise
     with db.session() as s:
         row = s.get(NotionExport, a.meeting_id)
         errors = s.execute(select(NotionTaskPage.task_id, NotionTaskPage.error).where(

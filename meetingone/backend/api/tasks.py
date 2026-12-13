@@ -4,6 +4,7 @@ D20: confirming queues the export of the approved tasks to Notion (services/expo
 changed in Notion, never here. Transcript text stays editable."""
 from __future__ import annotations
 
+import logging
 import re
 
 from fastapi import APIRouter, Depends, Request
@@ -14,12 +15,13 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db import repo
-from ..services import storage
+from ..services import export_notion, storage
 from ..services.notify import notify
 from . import serialize
 from .deps import MeetingAccess, access, db
 from .errors import ApiError, conflict, invalid, not_found
 
+log = logging.getLogger("meetingone.notion")
 router = APIRouter(tags=["Tasks"])
 DEADLINE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$")
 REVIEW = ("draft", "approved", "rejected")
@@ -176,7 +178,7 @@ def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(acces
         t.reviewed_by = None if body.status == "draft" else a.user.display_name
     t.updated_at = m.now_iso()
     s.flush()
-    return serialize.task(t, _segs(s, mt.meeting_id))
+    return serialize.task(t, _segs(s, mt.meeting_id), show_errors=True)
 
 
 class EvidenceIn(BaseModel):
@@ -241,7 +243,7 @@ def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session
     t.evidence = evidence
     s.add(t)
     s.flush()
-    return serialize.task(t, segs)
+    return serialize.task(t, segs, show_errors=True)
 
 
 class SegmentUpdate(BaseModel):
@@ -276,7 +278,8 @@ class ConfirmIn(BaseModel):
 
 
 @router.post("/meetings/{meeting_id}/confirm")
-def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+def confirm(request: Request, body: ConfirmIn | None = None, a: MeetingAccess = Depends(access),
+            s: Session = Depends(db)):
     """Checkpoint 2: the host alone confirms. Blocked while a kept task has no assignee, and, unless approve_drafts,
     while tasks are still draft. Confirming is the host's approval: AI tasks never skip a person (rule 1)."""
     a.require_host()
@@ -307,7 +310,8 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
     for uid, n in per_person.items():
         notify(s, uid, "tasks_assigned", {"meeting_title": mt.title or mt.meeting_date, "count": n,
                                           "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
-    s.flush()  # the Notion export is queued once this commits (export_notion.install)
+    export_notion.request_export(s, mt, request.app.state.settings)  # D20: queued once this commits
+    s.flush()
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
 
 
@@ -318,16 +322,33 @@ def retry_export(request: Request, a: MeetingAccess = Depends(access), s: Sessio
     a.require_host()
     mt = a.meeting
     jobs = request.app.state.jobs
-    row = mt.notion_export
-    state = row.state if row else None
     if jobs.notion is None:
         raise conflict("the Notion export is off on this server (NOTION_MODE=off)")
-    if not (state in ("partial", "failed") or (state == "fake" and not jobs.notion.fake)):
-        raise conflict("nothing to retry", {"export_state": state})
-    row.state, row.error = "pending", None
+    retryable = ("partial", "failed") if jobs.notion.fake else ("partial", "failed", "fake")
+    if not export_notion.claim(s, mt.meeting_id, retryable):  # one UPDATE: never two runs of the same export
+        row = s.get(m.NotionExport, mt.meeting_id, populate_existing=True)
+        state = row.state if row else None
+        raise conflict(_no_retry(mt, state), {"export_state": state})
     s.commit()  # the export thread must see it
-    jobs.submit_export(mt.meeting_id)
+    try:
+        jobs.submit_export(mt.meeting_id)
+    except RuntimeError:  # the server is shutting down: still pending, recover() queues it at the next start
+        log.warning("retry of %s not queued, it starts again with the server", mt.meeting_id)
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+def _no_retry(mt: m.Meeting, state: str | None) -> str:
+    """Why Retry has nothing to do, in words the host can act on."""
+    if mt.review_state != "confirmed":
+        return "the meeting is not confirmed yet: confirming it sends the tasks to Notion"
+    return {None: "this meeting was confirmed before the Notion export was turned on: whoever runs the server can "
+                  "export it once with `python -m backend.services.export_notion <meeting_id>`",
+            "pending": "the export is already queued or running",
+            "done": "every approved task is already in Notion",
+            "fake": "the server still uses the fake Notion client: set NOTION_TOKEN and NOTION_DATABASE_ID, "
+                    "restart the server, then retry",
+            "skipped": "the host's e-mail is not in NOTION_EXPORT_EMAILS, so this meeting is not exported",
+            }.get(state, "nothing to retry")
 
 
 @router.delete("/meetings/{meeting_id}", status_code=204, tags=["Meetings"])

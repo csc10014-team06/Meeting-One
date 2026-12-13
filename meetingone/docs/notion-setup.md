@@ -45,8 +45,9 @@ Restart the server after a change. The start-up log says `Notion export: REAL` o
 The page body repeats each quote as a quote block.
 
 ## What happens on confirm
-1. The transaction that confirms the meeting also stores a `notion_exports` row (`pending`). The confirm answers at once
-   and never depends on Notion.
+1. `POST /meetings/{id}/confirm` stores a `notion_exports` row (`pending`) in the same transaction; the job is queued
+   once that transaction commits. The confirm answers at once and never depends on Notion. Only the confirm starts an
+   export: a script that sets `review_state` itself sends nothing.
 2. A background thread of its own sends the tasks one by one and saves each page id before the next task.
 3. The final state is stored:
 
@@ -78,10 +79,20 @@ python -m backend.services.export_notion <meeting_id>
 It sends only what is missing. It also exports meetings confirmed before this feature, meetings exported with the fake
 client, and `skipped` ones: whoever runs it on the host decides that. The meeting id is in the app's address bar.
 
+**One run at a time.** Retry and the command line first set the export to `pending` with a single conditional UPDATE;
+if another run already holds it, they refuse ("queued or running"), so the same pages are never created twice. Do not
+restart the server while the command runs: at start-up the server takes over every `pending` export. If the command
+crashes, it marks the export `failed`.
+
+**Deleting a meeting** is allowed while its export is `pending`. The job stops at the next task, so at most one more
+page can appear in Notion; pages already in Notion are kept (one way). Blocking the delete instead could lock a meeting
+for good when the export never runs (for example `NOTION_MODE` switched to `off`).
+
 ## Differences from the D20 plan 2 text
 - Export data lives in two tables of its own (`notion_exports`, `notion_task_pages`, migration `0009`), not in new columns
   of `tasks` and `meetings`. Migration `0010` lets a flag be `resolved`.
-- The export starts from a database session event (`export_notion.install`), not from a call inside `confirm`.
+- The export runs on a single-thread pool of its own, not on the JobRunner's pool: a slow Notion (up to 60 s waits on
+  429) never holds up a transcription, and a long recording never delays an export.
 - `Meeting.export_error` and the retry of a `fake` export are additions; `notion_url` is null for fake pages.
 - `NOTION_EXPORT_EMAILS`, `NOTION_MODE=off` and the `skipped` state are additions.
 - The client uses `requests`, which the project already depends on, instead of `httpx`.

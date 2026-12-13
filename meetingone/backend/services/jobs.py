@@ -42,7 +42,7 @@ class JobRunner:
         self.notion = make_client(settings)  # None: NOTION_MODE=off
         self._futures: list[Future] = []
         self._lock = threading.Lock()
-        export_notion.install(db, self, settings)
+        export_notion.install(db, self)
 
     # ---- public ----
     def submit(self, meeting_id: str, stage: str, reuse_raw: bool = False) -> Future:

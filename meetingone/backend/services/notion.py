@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import quote
 
+import requests
+
 from ..settings import Settings
 
 log = logging.getLogger("meetingone.notion")
@@ -106,8 +108,6 @@ class HttpNotionClient:
               read_only: bool = False) -> dict:
         """429 / 529 are retried as Notion asks. Other server errors and timeouts are retried only for reads: a page may
         have been created although the answer was lost, so the next export looks for it first."""
-        import requests
-
         if not self._token or not self.database_id:
             raise NotionError("NOTION_TOKEN and NOTION_DATABASE_ID must be set in .env", stop=True)
         if self._session is None:

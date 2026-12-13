@@ -127,7 +127,7 @@ def assignee(a: m.TaskAssignee) -> dict:
 NO_ASSIGNEE = {"speaker_id": None, "display_name": None, "user_id": None, "guest_id": None}
 
 
-def task(t: m.Task, segs: dict[str, m.Segment], show_errors: bool = True) -> dict:
+def task(t: m.Task, segs: dict[str, m.Segment], show_errors: bool = False) -> dict:
     """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup.
 
     D17: `assignees` lists every person; `assignee` is the first of them (or the all-null object, P02) for the
@@ -152,7 +152,7 @@ def exported(t: m.Task) -> bool:
     return t.notion_page is not None and t.notion_page.exported_at is not None
 
 
-def notion(t: m.Task, show_errors: bool = True) -> dict:
+def notion(t: m.Task, show_errors: bool = False) -> dict:
     page = t.notion_page
     real = exported(t) and not page.page_id.startswith(FAKE_PREFIX)
     return {"notion_url": page.url if real else None, "exported_at": page.exported_at if page else None,

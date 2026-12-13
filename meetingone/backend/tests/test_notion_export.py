@@ -136,12 +136,22 @@ def test_a_rolled_back_confirm_exports_nothing(review, notion):
     s = review.app.state.db.Session()
     mt = s.get(m.Meeting, review.mid)
     mt.review_state, mt.confirmed_at = "confirmed", m.now_iso()
+    export_notion.request_export(s, mt, review.app.state.settings)
     s.flush()
     s.rollback()
     s.commit()
     s.close()
     review.app.state.jobs.wait_idle()
     assert review.export is None and notion.lookups == 0
+
+
+def test_only_confirm_starts_an_export(review, notion):
+    """A repair script that sets review_state itself sends nothing to Notion: only confirm() checked the tasks."""
+    with review.app.state.db.session() as s:
+        mt = s.get(m.Meeting, review.mid)
+        mt.review_state, mt.confirmed_at = "confirmed", m.now_iso()
+    review.app.state.jobs.wait_idle()
+    assert review.export is None and notion.lookups == 0 and notion.created == []
 
 
 def test_second_run_creates_nothing(review, notion):
@@ -432,6 +442,79 @@ def test_retry_turns_a_fake_export_into_a_real_one(review):
     assert review.host.post(url).status_code == 202
     review.app.state.jobs.wait_idle()
     assert len(real.created) == len(review.kept) and review.export.state == "done"
+
+
+def test_one_run_at_a_time(review, notion, monkeypatch, capsys):
+    """The command line and the app's Retry never export the same meeting at once (they would create pages twice)."""
+    monkeypatch.setattr(export_notion, "get_settings", lambda: review.app.state.settings)
+    monkeypatch.setattr(export_notion, "make_client", lambda cfg: notion)
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error")
+    review.confirm()
+    db, url = review.app.state.db, f"{A}/meetings/{review.mid}/export/notion/retry"
+    with db.session() as s:
+        assert export_notion.claim(s, review.mid)  # a run on the host machine holds it
+    with db.session() as s:
+        assert not export_notion.claim(s, review.mid) and not export_notion.claim(s, review.mid, ("partial",))
+    r = review.host.post(url)
+    assert r.status_code == 409 and r.json()["error"]["message"] == "the export is already queued or running"
+    assert export_notion.main([review.mid]) == 1 and "queued or running" in capsys.readouterr().err
+    assert notion.lookups == 1  # only the confirm's run talked to Notion
+    with db.session() as s:  # confirmed before this feature: no row yet, the first claim adds it
+        s.delete(s.get(NotionExport, review.mid))
+    with db.session() as s:
+        assert export_notion.claim(s, review.mid) and not export_notion.claim(s, review.mid)
+    assert review.export.state == "pending"
+
+
+@pytest.mark.parametrize("state, says", [(None, "python -m backend.services.export_notion"),
+                                         ("pending", "already queued or running"),
+                                         ("done", "already in Notion"),
+                                         ("skipped", "NOTION_EXPORT_EMAILS")])
+def test_retry_says_why_it_has_nothing_to_do(review, notion, state, says):
+    review.confirm()
+    with review.app.state.db.session() as s:
+        row = s.get(NotionExport, review.mid)
+        if state is None:
+            s.delete(row)
+        else:
+            row.state = state
+    r = review.host.post(f"{A}/meetings/{review.mid}/export/notion/retry")
+    assert r.status_code == 409 and says in r.json()["error"]["message"]
+    assert r.json()["error"]["details"] == {"export_state": state}
+
+
+def test_retry_while_the_server_stops(review, notion, monkeypatch):
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error")
+    review.confirm()
+    notion.fail.clear()
+    jobs = review.app.state.jobs
+
+    def stopping(meeting_id):
+        raise RuntimeError("cannot schedule new futures after shutdown")
+
+    monkeypatch.setattr(jobs, "submit_export", stopping)
+    r = review.host.post(f"{A}/meetings/{review.mid}/export/notion/retry")
+    assert r.status_code == 202 and r.json()["export_state"] == "pending"
+    monkeypatch.undo()
+    jobs.notion = notion
+    jobs.recover()  # the next start
+    jobs.wait_idle()
+    assert review.export.state == "done"
+
+
+def test_a_command_line_run_that_crashes_is_not_left_pending(review, notion, monkeypatch):
+    monkeypatch.setattr(export_notion, "get_settings", lambda: review.app.state.settings)
+    monkeypatch.setattr(export_notion, "make_client", lambda cfg: notion)
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error")
+    review.confirm()
+
+    def crash(*_args):
+        raise KeyError("detail")
+
+    monkeypatch.setattr(export_notion, "export_meeting", crash)
+    with pytest.raises(KeyError):
+        export_notion.main([review.mid])
+    assert (review.export.state, review.export.error) == ("failed", "internal error (KeyError)")
 
 
 def test_command_line(review, notion, monkeypatch, capsys):
