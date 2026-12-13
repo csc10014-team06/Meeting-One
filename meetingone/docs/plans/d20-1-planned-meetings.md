@@ -1,46 +1,58 @@
-# D20 plan 1 — Planned meetings (Google Calendar event + Meet link)
+# D20 plan 1 — Planned meetings (Google Meet link + e-mails from the app)
 
-Decision: `docs/decisions.md` D20 (1). Status: plan, not started. One owner (Google setup + backend); the plan 3 owner reviews the contract changes.
+Decision: `docs/decisions.md` D20 (1), changed by **D21** (no Google Calendar; the app sends its own e-mails).
+Status: in progress, updated 13/12. Backend part 1 is in PR #20 (`dieu/planned-meetings`); the rest is listed under
+"Still to do". One owner (Google + SMTP setup + backend); the plan 3 owner reviews the contract changes.
 
 ## Goal
-A member plans a meeting in MeetingOne. The app creates a Google Calendar event with a Google Meet link and the
-attendees. Google sends the invitation e-mails. After the meeting, the recording is uploaded and linked to the plan,
-so the plan, the recording, the minutes and the tasks stay together.
+A member plans a meeting in MeetingOne. The app creates a Google Meet link and e-mails every attendee an invitation,
+later changes, a cancellation, and a reminder 60 minutes before the start. After the meeting, the recording is
+uploaded and linked to the plan, so the plan, the recording, the minutes and the tasks stay together.
 
 ## What the user sees (acceptance criteria)
-1. "Lên lịch họp" form: title, project (optional), date, start time, end time, attendees, agenda (optional).
-   Choosing a project pre-selects its members as attendees; anyone can be removed or added (team accounts only).
-2. On save: the plan is stored, and a Calendar event is created with a Meet link. The plan page shows the Meet link,
-   the Google Calendar link, the attendees and the time.
-3. Each attendee receives Google's invitation e-mail (with the Meet link) and gets a bell notification in the app.
-4. The organizer can edit the time/attendees (the event is updated, Google e-mails the change) or cancel the plan
-   (the event is cancelled, Google e-mails the attendees).
-5. An "Upcoming meetings" list (Home page and project page) shows plans that have not happened yet.
-6. After the start time, the plan shows "Tải bản ghi lên". Uploading from there links the new meeting to the plan and
+1. "Lên lịch họp" form: title, project (optional), date, start time, end time, attendees, agenda (optional), Meet link
+   (optional; empty = the app creates one). Choosing a project pre-selects its members as attendees; anyone can be
+   removed or added (team accounts only).
+2. On save: the plan is stored with a Meet link. The plan page shows the Meet link, the attendees, the agenda and the time.
+3. Each attendee (organizer included) gets an invitation e-mail with the Meet link, and a bell notification in the app
+   (organizer excluded from the bell).
+4. The organizer can edit title/agenda/time/attendees/Meet link before the start: kept attendees get a "changed"
+   e-mail, new ones an invitation, removed ones a "no longer invited" e-mail. Cancelling e-mails everyone.
+5. 60 minutes before the start every attendee gets a reminder e-mail (skipped when the plan is made less than 60
+   minutes ahead). Unsent e-mails expire at the start time; a newer e-mail replaces an older unsent one.
+6. An "Upcoming meetings" list (Home page and project page) shows plans that have not started and are not cancelled.
+7. After the start time, the plan shows "Tải bản ghi lên". Uploading from there links the new meeting to the plan and
    pre-fills title, project and participants.
-7. If Google cannot be reached, the plan is still saved with "Chưa tạo được lịch Google" and a Retry button. Nothing
-   is lost and nothing is retried silently in a loop.
+8. If Google Meet cannot be reached, the plan is still saved, the page shows "Chưa tạo được link Meet" with a Retry
+   button (or the organizer pastes a link). If SMTP is down, e-mails wait in the outbox and are retried with back-off.
+   Nothing is lost and the request never fails because of Google or SMTP.
 
-## Reminders: what Google does and does not do
-- `sendUpdates=all` makes Google e-mail every attendee the invitation (and later updates/cancellation).
-- The event's `reminders` setting only applies to the **organizer's** calendar. Attendees get reminders from their own
-  Google Calendar defaults (normally a pop-up 10 minutes before; an e-mail only if they turned that on).
-- So we promise "invitation e-mail + the attendee's own Calendar reminder", not "an e-mail X minutes before".
-  An app-sent reminder e-mail would need a new decision (D20 keeps "the app sends no e-mail").
+## E-mails (D21)
+| Kind | When | To | Meet link |
+|---|---|---|---|
+| `invite` | plan created; attendee added; Meet link created while their invitation is still unsent | new attendees | yes (or "sent later") |
+| `changed` | title, agenda, time or Meet link changed | kept attendees | yes |
+| `removed` | attendee removed | removed attendees (old title/time) | no |
+| `cancelled` | plan cancelled | all attendees | no |
+| `reminder` | `starts_at - 60 min` | all attendees | yes |
+- Changing only the project sends nothing. A newer e-mail drops older unsent rows of the plan (except `removed`).
+- Every plan e-mail expires at `starts_at`. Accounts on reserved domains (`.test`, `example.com`, ...) are never mailed.
+- Bodies are plain text + HTML from one template; all user text is escaped; links only to `https://meet.google.com/`
+  and `APP_URL`. The subject collapses whitespace (no header injection).
 
 ## Design
-### Google account and auth
-- One **team Google account** is the organizer of every event (simplest; no per-user Google sign-in).
-  A service account cannot invite attendees or create Meet links on a free Gmail account, so use OAuth with a refresh
-  token for that team account.
-- Scope: `https://www.googleapis.com/auth/calendar.events` only.
-- One-time helper `python -m backend.admin google-auth` (installed-app OAuth flow on the host machine) prints nothing
-  secret to the terminal and writes `GOOGLE_REFRESH_TOKEN` into `.env`.
-- `.env` keys (add names to `.env.example`, values never committed): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-  `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ID` (default `primary`), `CALENDAR_MODE=auto|fake|real`
-  (same idea as `PIPELINE`: auto = real when the three Google keys are set, else fake).
-- Risk: while the Google OAuth app is in "Testing" status, refresh tokens expire after **7 days**. Either publish the
-  app (unverified warning is fine for 7 users) or re-run `google-auth` before every demo. Put this in `docs/demo-runbook.md`.
+### Accounts and secrets
+- **Meet:** one team Google account owns every Meet space. Meet REST API `POST https://meet.googleapis.com/v2/spaces`
+  with `accessType: OPEN` (the owner is not in the call to admit people; D21 accepts that anyone with the link joins).
+  OAuth refresh token for that account, scope `https://www.googleapis.com/auth/meetings.space.created` only.
+- **Mail:** SMTP (Gmail with an App Password works). `SMTP_PORT=465` = TLS from the start; other ports need STARTTLS.
+- `.env` keys (names in `.env.example`, values never committed): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+  `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+  `GOOGLE_REFRESH_TOKEN`. Empty `SMTP_HOST` = mail off; any Google key empty = Meet off. Both are optional.
+- Checks: `python -m backend.admin mail-test <email>` and `python -m backend.admin meet-test`.
+- Risk: while the Google OAuth app is in "Testing" status, refresh tokens expire after **7 days**. Publish the app or
+  renew the token before every demo; put this in `docs/demo-runbook.md`.
+- Risk: e-mail bodies hold titles, agendas and names; the SMTP provider is an approved processor for them (D21/D06).
 
 ### Data model (migration `0008_meeting_plans`, see "Working in parallel")
 ```
@@ -50,67 +62,71 @@ meeting_plans
   agenda             TEXT NULL            (<= 2000 chars)
   project_id         INTEGER NULL FK projects ON DELETE SET NULL
   organizer_user_id  INTEGER NULL FK users ON DELETE SET NULL
-  starts_at          TEXT NOT NULL        local 'YYYY-MM-DDTHH:MM' (same style as D10 deadlines)
-  ends_at            TEXT NOT NULL        > starts_at, same day or later
-  timezone           TEXT NOT NULL DEFAULT 'Asia/Ho_Chi_Minh'
+  starts_at          TEXT NOT NULL        local 'YYYY-MM-DDTHH:MM', Asia/Ho_Chi_Minh (same style as D10 deadlines)
+  ends_at            TEXT NOT NULL        > starts_at, at most 8 h later
   status             TEXT NOT NULL        planned | cancelled
-  calendar_state     TEXT NOT NULL        pending | created | failed | fake
-  calendar_error     TEXT NULL            short message, never a token
-  google_event_id    TEXT NULL
   meet_url           TEXT NULL
-  calendar_url       TEXT NULL            event htmlLink
-  meeting_id         TEXT NULL FK meetings ON DELETE SET NULL   (the uploaded recording)
+  meet_state         TEXT NOT NULL        none | created | manual | failed       (TO DO)
+  meet_error         TEXT NULL            short message, never a token            (TO DO)
+  meeting_id         TEXT NULL FK meetings ON DELETE SET NULL (the uploaded recording) (TO DO)
   created_at, updated_at
 meeting_plan_attendees
   plan_id  FK meeting_plans ON DELETE CASCADE, user_id FK users ON DELETE CASCADE, PK (plan_id, user_id)
+email_outbox
+  email_id PK, user_id FK users CASCADE, plan_id FK meeting_plans CASCADE NULL,
+  kind TEXT NOT NULL (invite|changed|removed|cancelled|reminder|test)              (TO DO)
+  subject, body_text, body_html, created_at, next_try_at, expires_at, attempts, sent_at, last_error
 ```
 A plan is separate from `meetings` on purpose: every `meetings` row has audio and a pipeline status, a plan has none.
 Guests (D16) have no e-mail, so they cannot be invited; they are still added to the uploaded meeting as today.
+The migration is not merged yet, so the TO DO columns go into `0008` itself (no new migration).
 
 ### Backend
-- `backend/services/calendar.py`: `CalendarClient` protocol with `create_event`, `update_event`, `cancel_event`;
-  `GoogleCalendarClient` (httpx, token refresh, timeout 15 s, raises `CalendarError` with a short message) and
-  `FakeCalendarClient` (returns `https://meet.google.com/fake-xxxx`, `calendar_state = fake`, label shown in the UI as
-  "Lịch thử (không gửi lời mời)" — D07: fake results must be labelled).
-- Create call: `POST calendars/{id}/events?conferenceDataVersion=1&sendUpdates=all` with `summary`, `description`
-  (agenda + link back to the plan page), `start/end {dateTime, timeZone}`, `attendees [{email}]`,
-  `conferenceData.createRequest {requestId: uuid4, conferenceSolutionKey: {type: "hangoutsMeet"}}`.
-  Read `hangoutLink` and `htmlLink` from the response.
-- Update: `PATCH .../events/{eventId}?sendUpdates=all`. Cancel: `DELETE .../events/{eventId}?sendUpdates=all`.
-- The Google call runs inside the request (one call, ~1 s). On `CalendarError` the plan is saved with
-  `calendar_state = failed`; the API answers 201 with that state (not 500). No background retry loop.
-- New router `backend/api/plans.py`:
+- `backend/services/meet.py`: `create_link(cfg)` (token refresh + create space, timeout 10 s, raises `MeetError`
+  with a short message, never the token). Done.
+- `backend/services/mail.py`: `render`, `enqueue` (adds an outbox row in the caller's transaction, no network), and
+  the `Mailer` background thread (every 30 s, batch of 50, back-off `5 min * 2^attempts`, at most 5 attempts, pauses
+  5 min when SMTP is unreachable). Done. To do: select and drop rows by `kind`, not by subject prefix; count a dropped
+  connection as an attempt; delete sent rows older than 30 days.
+- `backend/services/plan_mail.py`: the e-mail rules above. Done.
+- Router `backend/api/plans.py`:
   | Method | Path | Who | Notes |
   |---|---|---|---|
-  | POST | `/meeting-plans` | any signed-in user (becomes organizer) | 1-50 attendees, all existing users; organizer is added automatically; if `project_id` is set the user must be a member |
-  | GET | `/meeting-plans?from=&to=&project_id=` | organizer, attendees, project members | default: upcoming, sorted by `starts_at` |
-  | GET | `/meeting-plans/{id}` | same | includes attendees and linked `meeting_id` |
-  | PATCH | `/meeting-plans/{id}` | organizer | title, agenda, times, attendees; updates the event |
-  | POST | `/meeting-plans/{id}/cancel` | organizer | sets `cancelled`, cancels the event |
-  | POST | `/meeting-plans/{id}/calendar/retry` | organizer | only when `calendar_state = failed` |
-- `POST /meetings` (upload) accepts an optional `plan_id` form field: allowed for the organizer or an attendee, plan
-  not cancelled and not already linked. It pre-fills title/project and adds the plan attendees as participants.
-- Bell notifications (in-app, `services/notify.py`): `meeting_planned {title, starts_at, by}`,
+  | POST | `/meeting-plans` | any signed-in user (becomes organizer) | 1-50 attendees, existing users; organizer added automatically; with `project_id` the user must be a member; creates the Meet link when none is given |
+  | GET | `/meeting-plans?from=&to=&project_id=&include_cancelled=` | organizer, attendees, project members | default (TO DO): upcoming and not cancelled, sorted by `starts_at`; `from`/`to` = `YYYY-MM-DD` |
+  | GET | `/meeting-plans/{id}` | same | includes attendees, `meet_state` and the linked `meeting_id` (TO DO) |
+  | PATCH | `/meeting-plans/{id}` | organizer, before the start | title, agenda, project, times, attendees, Meet link |
+  | POST | `/meeting-plans/{id}/cancel` | organizer, before the start | sets `cancelled`, e-mails everyone |
+  | POST | `/meeting-plans/{id}/meet-link` | organizer | when there is no link; `503 meet_failed` on error |
+- The Google call runs inside the request after the open write transaction is committed (no SQLite lock). A Meet
+  error never fails the create: the plan is saved with `meet_state = failed` (TO DO: today it only logs).
+- TO DO: `POST /meetings` (upload) accepts an optional `plan_id` form field: organizer or attendee only, plan not
+  cancelled, started, and not already linked (409 otherwise). It pre-fills title/project and adds the attendees as
+  participants.
+- TO DO: bell notifications (`services/notify.py`): `meeting_planned {title, starts_at, by}`,
   `meeting_plan_changed {title, starts_at, by}`, `meeting_plan_cancelled {title, by}` to attendees (skip the organizer).
-- Validation: times are local `YYYY-MM-DDTHH:MM`, `ends_at > starts_at`, duration <= 8 h, title 1-200 chars, attendee
-  ids unique. Errors use the existing error helpers (`invalid`, `conflict`, `not_found`).
-- Never log tokens or the full Google response; log the plan id and the HTTP status only.
+- Validation: times are local `YYYY-MM-DDTHH:MM`, start in the future, `ends_at > starts_at`, duration <= 8 h,
+  title 1-200 chars, attendee ids de-duplicated, Meet link only `https://meet.google.com/...`.
+- Never log tokens, passwords, recipients or e-mail bodies; log the plan/e-mail id and the HTTP/SMTP code only.
+- One `Mailer` per process: run the server with one worker (current scripts do).
 
 ### Contract
-- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (shared with plan 2): `MeetingPlan`, `MeetingPlanIn`, the endpoints above,
-  `plan_id` on the upload form, the new notification kinds. Then `npm run gen:api` in `frontend/`.
-- `docs/api-contract.md`: one section "Planned meetings". Both files need a reviewer (contract between teammates).
+- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (shared with plan 2): `MeetingPlan`, `MeetingPlanCreate`, `MeetingPlanUpdate`,
+  the endpoints above, `meet_failed`; TO DO: `meet_state`, `meeting_id`, `plan_id` on the upload form, the new
+  notification kinds. Then `npm run gen:api` in `frontend/`.
+- `docs/api-contract.md`: section "v0.4: planned meetings". Both files need a reviewer (contract between teammates).
 
-## Tests (offline, no Google key)
-- `backend/tests/test_plans.py` with `FakeCalendarClient` and a `FailingCalendarClient`:
-  create/list/get/edit/cancel, permissions (non-attendee 404, non-organizer edit 403), validation (end before start,
-  unknown user, project not a member), calendar failure -> 201 with `failed`, retry -> `created`,
-  upload with `plan_id` links and pre-fills, a second upload with the same plan -> 409, cancelled plan -> 409.
-- `GoogleCalendarClient` unit test with a mocked httpx transport: request body has `conferenceDataVersion=1`,
-  `sendUpdates=all`, `hangoutsMeet`, attendee e-mails; a 401 becomes `CalendarError` without the token in the message.
-- `test_migrations.py`: 0008 up/down.
-- Manual (real account, once): create a plan with 2 teammates, check both got the invitation e-mail with the
-  Meet link, edit the time, cancel. Record the result in `docs/test-checklist.md`.
+## Tests (offline, no Google key, no SMTP server)
+- `backend/tests/test_plans.py`: create/list/get/edit/cancel, permissions (stranger 404, non-organizer 403),
+  validation, e-mail rules per change, Meet failure keeps the plan, no DB lock during the Meet call. Done.
+  TO DO: `meet_state = failed` then retry -> `created`; default list hides past and cancelled plans; upload with
+  `plan_id` links and pre-fills, second upload with the same plan -> 409, cancelled plan -> 409; bell notifications.
+- `backend/tests/test_mail.py` (fake SMTP): render escaping, back-off, reserved domains, pause on connect error, no
+  secrets in errors. Done. `backend/tests/test_meet.py` (mocked HTTP): token + space calls, errors without secrets. Done.
+- `test_migrations.py`: 0008 up/down. Done.
+- Manual (real accounts, once): plan with 2 teammates, both get the invitation with a working Meet link, edit the time
+  (change e-mail), remove one (removed e-mail), cancel, and a reminder 60 minutes before. Record it in
+  `docs/test-checklist.md`.
 
 ## Working in parallel
 The three plans run at the same time, one owner each. Shared rules (same text in all three plans):
@@ -129,14 +145,17 @@ The three plans run at the same time, one owner each. Shared rules (same text in
    out; whoever merges into `d20` last adds it.
 
 ## Steps (one owner)
-This plan is one person's job: Google setup, backend and tests. The screens are in plan 3.
-1. Write the contract changes (`openapi.yaml`, `api-contract.md`); the plan 3 owner reviews them before coding.
-2. Google Cloud project, OAuth client, team Google account, `google-auth` helper, note in `docs/demo-runbook.md`.
-3. `services/calendar.py` (Google + fake clients) with the mocked-httpx tests.
-4. Migration, models, `plans.py` router, upload `plan_id`, notifications, with `test_plans.py`.
-5. Manual check with real invitations; add the result to `docs/test-checklist.md`.
-Output: one backend PR into `d20`, `python -m pytest -q` passing.
+This plan is one person's job: Google + SMTP setup, backend and tests. The screens are in plan 3.
+1. Contract changes (`openapi.yaml`, `api-contract.md`); the plan 3 owner reviews them. Done in PR #20, needs review.
+2. Google Cloud project, Meet REST API, OAuth client, team account; SMTP account; note in `docs/demo-runbook.md`.
+3. `services/meet.py`, `services/mail.py`, `services/plan_mail.py` with tests. Done.
+4. Migration, models, `plans.py` router with `test_plans.py`. Done.
+5. Still to do: `kind` column, `meet_state`, default upcoming list, upload `plan_id` + `meeting_id`, bell
+   notifications, outbox clean-up, contract update.
+6. Manual check with real e-mails; add the result to `docs/test-checklist.md`.
+Output: backend PR into `d20`, `python -m pytest -q` passing.
 
 ## Out of scope
-App-sent e-mails, per-user Google sign-in, recurring meetings, reading attendees' availability, joining or recording
-the Meet call (D08), syncing changes made directly in Google Calendar back to the app.
+Per-user Google sign-in, Google Calendar events or `.ics` attachments, recurring meetings, reading attendees'
+availability, joining or recording the Meet call (D08), e-mails other than the planned-meeting ones of D21, an
+unsubscribe page.

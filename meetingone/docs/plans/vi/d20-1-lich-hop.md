@@ -1,49 +1,61 @@
-# D20 kế hoạch 1 — Lên lịch họp (sự kiện Google Calendar + link Meet)
+# D20 kế hoạch 1 — Lên lịch họp (link Google Meet + e-mail do app gửi)
 
 > Bản tiếng Việt của `docs/plans/d20-1-planned-meetings.md`. Nếu hai bản khác nhau, **bản tiếng Anh là bản chính**.
 
-Quyết định: `docs/decisions.md` D20 (1). Trạng thái: kế hoạch, chưa làm. Một người làm (cài đặt Google + backend); người làm kế hoạch 3 xem lại phần contract.
+Quyết định: `docs/decisions.md` D20 (1), được thay đổi bởi **D21** (không dùng Google Calendar; app tự gửi e-mail).
+Trạng thái: đang làm, cập nhật 13/12. Phần backend đầu tiên nằm trong PR #20 (`dieu/planned-meetings`); phần còn lại ở
+mục "Còn phải làm". Một người làm (cài đặt Google + SMTP + backend); người làm kế hoạch 3 xem lại phần contract.
 
 ## Mục tiêu
-Thành viên lên lịch một cuộc họp trong MeetingOne. App tạo một sự kiện trên Google Calendar, có link Google Meet và
-danh sách người tham dự. Google tự gửi e-mail mời. Sau buổi họp, người dùng tải bản ghi lên và gắn với lịch họp đó,
-để lịch họp, bản ghi, biên bản và các việc nằm cùng một chỗ.
+Thành viên lên lịch một cuộc họp trong MeetingOne. App tạo link Google Meet và gửi e-mail cho mọi người tham dự: thư
+mời, thư báo thay đổi, thư báo hủy, và thư nhắc 60 phút trước giờ họp. Sau buổi họp, người dùng tải bản ghi lên và gắn
+với lịch họp đó, để lịch họp, bản ghi, biên bản và các việc nằm cùng một chỗ.
 
 ## Người dùng thấy gì (tiêu chí nghiệm thu)
 1. Form "Lên lịch họp": tiêu đề, dự án (không bắt buộc), ngày, giờ bắt đầu, giờ kết thúc, người tham dự, nội dung
-   (không bắt buộc). Chọn dự án thì các thành viên dự án được chọn sẵn; có thể bỏ hoặc thêm người (chỉ tài khoản trong nhóm).
-2. Khi lưu: lịch họp được lưu, và một sự kiện Calendar có link Meet được tạo. Trang lịch họp hiện link Meet,
-   link Google Calendar, người tham dự và thời gian.
-3. Mỗi người tham dự nhận e-mail mời của Google (có link Meet) và một thông báo (chuông) trong app.
-4. Người tạo lịch có thể sửa giờ/người tham dự (sự kiện được cập nhật, Google gửi e-mail báo thay đổi) hoặc hủy lịch
-   (sự kiện bị hủy, Google gửi e-mail cho người tham dự).
-5. Danh sách "Sắp diễn ra" (trang chủ và trang dự án) hiện các cuộc họp chưa diễn ra.
-6. Sau giờ bắt đầu, lịch họp hiện nút "Tải bản ghi lên". Tải lên từ đó sẽ gắn cuộc họp mới với lịch họp và
-   điền sẵn tiêu đề, dự án, người tham gia.
-7. Nếu không kết nối được Google, lịch họp vẫn được lưu với trạng thái "Chưa tạo được lịch Google" và nút Thử lại.
-   Không mất dữ liệu và không tự thử lại liên tục.
+   (không bắt buộc), link Meet (không bắt buộc; để trống thì app tự tạo). Chọn dự án thì các thành viên dự án được chọn
+   sẵn; có thể bỏ hoặc thêm người (chỉ tài khoản trong nhóm).
+2. Khi lưu: lịch họp được lưu kèm link Meet. Trang lịch họp hiện link Meet, người tham dự, nội dung và thời gian.
+3. Mỗi người tham dự (kể cả người tổ chức) nhận e-mail mời có link Meet, và một thông báo chuông trong app (người tổ
+   chức không nhận chuông).
+4. Trước giờ họp, người tổ chức sửa được tiêu đề/nội dung/giờ/người tham dự/link Meet: người còn trong lịch nhận thư
+   "thay đổi", người mới nhận thư mời, người bị rút nhận thư "không còn trong lịch". Hủy lịch thì mọi người nhận thư hủy.
+5. 60 phút trước giờ họp, mọi người tham dự nhận thư nhắc (bỏ qua nếu lịch được tạo khi còn chưa tới 60 phút). Thư chưa
+   gửi hết hạn lúc bắt đầu họp; thư mới thay cho thư cũ chưa gửi.
+6. Danh sách "Sắp diễn ra" (trang chủ và trang dự án) hiện các cuộc họp chưa bắt đầu và chưa bị hủy.
+7. Sau giờ bắt đầu, lịch họp hiện nút "Tải bản ghi lên". Tải lên từ đó sẽ gắn cuộc họp mới với lịch họp và điền sẵn
+   tiêu đề, dự án, người tham gia.
+8. Nếu không kết nối được Google Meet, lịch họp vẫn được lưu, trang hiện "Chưa tạo được link Meet" với nút Thử lại (hoặc
+   người tổ chức dán link). Nếu SMTP lỗi, thư nằm chờ trong hàng đợi và được gửi lại với thời gian chờ tăng dần.
+   Không mất dữ liệu, và request không bao giờ lỗi vì Google hay SMTP.
 
-## Nhắc lịch: Google làm gì và không làm gì
-- `sendUpdates=all` làm Google gửi e-mail mời cho mọi người tham dự (và e-mail khi đổi giờ/hủy).
-- Cài đặt `reminders` của sự kiện **chỉ áp dụng cho lịch của người tổ chức**. Người tham dự được nhắc theo cài đặt
-  mặc định Google Calendar của chính họ (thường là thông báo bật lên 10 phút trước; chỉ có e-mail nếu họ tự bật).
-- Vì vậy app chỉ hứa "e-mail mời + nhắc lịch theo cài đặt Calendar của từng người", không hứa "gửi e-mail X phút trước".
-  Muốn app tự gửi e-mail nhắc thì cần một quyết định mới (D20 giữ nguyên "app không tự gửi e-mail").
+## E-mail (D21)
+| Loại | Khi nào | Gửi cho | Link Meet |
+|---|---|---|---|
+| `invite` | tạo lịch; thêm người; tạo link Meet khi thư mời của họ chưa gửi | người mới | có (hoặc "gửi sau") |
+| `changed` | đổi tiêu đề, nội dung, giờ hoặc link Meet | người vẫn trong lịch | có |
+| `removed` | rút người khỏi lịch | người bị rút (tiêu đề/giờ cũ) | không |
+| `cancelled` | hủy lịch | mọi người tham dự | không |
+| `reminder` | `starts_at - 60 phút` | mọi người tham dự | có |
+- Chỉ đổi dự án thì không gửi gì. Thư mới xóa các thư cũ chưa gửi của lịch đó (trừ thư `removed`).
+- Mọi thư của lịch họp hết hạn lúc `starts_at`. Tài khoản có domain dành riêng (`.test`, `example.com`, ...) không bao giờ nhận thư.
+- Nội dung thư gồm bản chữ thường + HTML từ một mẫu; mọi chữ người dùng nhập đều được escape; link chỉ tới
+  `https://meet.google.com/` và `APP_URL`. Tiêu đề thư gộp khoảng trắng (không chèn được header).
 
 ## Thiết kế
-### Tài khoản Google và xác thực
-- Một **tài khoản Google chung của nhóm** là người tổ chức mọi sự kiện (đơn giản nhất; người dùng không cần đăng nhập Google).
-  Service account không mời được người tham dự và không tạo được link Meet trên Gmail miễn phí, nên dùng OAuth với
-  refresh token của tài khoản chung đó.
-- Scope: chỉ `https://www.googleapis.com/auth/calendar.events`.
-- Lệnh chạy một lần `python -m backend.admin google-auth` (OAuth kiểu installed-app trên máy host), không in bí mật ra
-  terminal, ghi `GOOGLE_REFRESH_TOKEN` vào `.env`.
-- Các khóa trong `.env` (thêm tên vào `.env.example`, giá trị không bao giờ commit): `GOOGLE_CLIENT_ID`,
-  `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ID` (mặc định `primary`),
-  `CALENDAR_MODE=auto|fake|real` (giống `PIPELINE`: auto = real khi đủ ba khóa Google, ngược lại fake).
-- Rủi ro: khi app OAuth của Google còn ở trạng thái "Testing", refresh token **hết hạn sau 7 ngày**. Hoặc publish app
-  (cảnh báo "chưa xác minh" vẫn ổn với 7 người), hoặc chạy lại `google-auth` trước mỗi buổi demo. Ghi điều này vào
-  `docs/demo-runbook.md`.
+### Tài khoản và bí mật
+- **Meet:** một tài khoản Google chung của nhóm sở hữu mọi phòng Meet. Gọi Meet REST API
+  `POST https://meet.googleapis.com/v2/spaces` với `accessType: OPEN` (chủ phòng không có trong cuộc gọi để duyệt người
+  vào; D21 chấp nhận ai có link cũng vào được). Refresh token OAuth của tài khoản đó, chỉ scope
+  `https://www.googleapis.com/auth/meetings.space.created`.
+- **Mail:** SMTP (Gmail với App Password dùng được). `SMTP_PORT=465` = TLS ngay từ đầu; cổng khác thì dùng STARTTLS.
+- Các khóa trong `.env` (tên có trong `.env.example`, giá trị không bao giờ commit): `SMTP_HOST`, `SMTP_PORT`,
+  `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+  `GOOGLE_REFRESH_TOKEN`. `SMTP_HOST` trống = tắt mail; thiếu một khóa Google = tắt Meet. Cả hai đều không bắt buộc.
+- Kiểm tra: `python -m backend.admin mail-test <email>` và `python -m backend.admin meet-test`.
+- Rủi ro: khi app OAuth của Google còn ở trạng thái "Testing", refresh token **hết hạn sau 7 ngày**. Publish app hoặc
+  lấy token mới trước mỗi buổi demo; ghi điều này vào `docs/demo-runbook.md`.
+- Rủi ro: nội dung thư có tiêu đề, nội dung họp và tên người; nhà cung cấp SMTP là bên xử lý được phép (D21/D06).
 
 ### Dữ liệu (migration `0008_meeting_plans`, xem "Làm song song")
 ```
@@ -53,67 +65,71 @@ meeting_plans
   agenda             TEXT NULL            (<= 2000 ký tự)
   project_id         INTEGER NULL FK projects ON DELETE SET NULL
   organizer_user_id  INTEGER NULL FK users ON DELETE SET NULL
-  starts_at          TEXT NOT NULL        giờ địa phương 'YYYY-MM-DDTHH:MM' (cùng kiểu với hạn chót D10)
-  ends_at            TEXT NOT NULL        > starts_at
-  timezone           TEXT NOT NULL DEFAULT 'Asia/Ho_Chi_Minh'
+  starts_at          TEXT NOT NULL        giờ địa phương 'YYYY-MM-DDTHH:MM', Asia/Ho_Chi_Minh (cùng kiểu với hạn chót D10)
+  ends_at            TEXT NOT NULL        > starts_at, tối đa 8 giờ sau
   status             TEXT NOT NULL        planned | cancelled
-  calendar_state     TEXT NOT NULL        pending | created | failed | fake
-  calendar_error     TEXT NULL            thông báo ngắn, không bao giờ chứa token
-  google_event_id    TEXT NULL
   meet_url           TEXT NULL
-  calendar_url       TEXT NULL            htmlLink của sự kiện
-  meeting_id         TEXT NULL FK meetings ON DELETE SET NULL   (bản ghi đã tải lên)
+  meet_state         TEXT NOT NULL        none | created | manual | failed       (CẦN LÀM)
+  meet_error         TEXT NULL            thông báo ngắn, không bao giờ chứa token (CẦN LÀM)
+  meeting_id         TEXT NULL FK meetings ON DELETE SET NULL (bản ghi đã tải lên) (CẦN LÀM)
   created_at, updated_at
 meeting_plan_attendees
   plan_id  FK meeting_plans ON DELETE CASCADE, user_id FK users ON DELETE CASCADE, PK (plan_id, user_id)
+email_outbox
+  email_id PK, user_id FK users CASCADE, plan_id FK meeting_plans CASCADE NULL,
+  kind TEXT NOT NULL (invite|changed|removed|cancelled|reminder|test)              (CẦN LÀM)
+  subject, body_text, body_html, created_at, next_try_at, expires_at, attempts, sent_at, last_error
 ```
 Lịch họp tách riêng khỏi bảng `meetings` có chủ ý: mỗi dòng `meetings` có audio và trạng thái pipeline, còn lịch họp thì không.
-Khách (D16) không có e-mail nên không mời qua Calendar được; họ vẫn được thêm vào cuộc họp khi tải bản ghi như hiện nay.
+Khách (D16) không có e-mail nên không mời được; họ vẫn được thêm vào cuộc họp khi tải bản ghi như hiện nay.
+Migration chưa merge, nên các cột CẦN LÀM thêm thẳng vào `0008` (không tạo migration mới).
 
 ### Backend
-- `backend/services/calendar.py`: protocol `CalendarClient` với `create_event`, `update_event`, `cancel_event`;
-  `GoogleCalendarClient` (httpx, làm mới token, timeout 15 giây, lỗi thì raise `CalendarError` với thông báo ngắn) và
-  `FakeCalendarClient` (trả về `https://meet.google.com/fake-xxxx`, `calendar_state = fake`, UI ghi rõ
-  "Lịch thử (không gửi lời mời)" — D07: kết quả giả phải được ghi rõ).
-- Lệnh tạo: `POST calendars/{id}/events?conferenceDataVersion=1&sendUpdates=all` với `summary`, `description`
-  (nội dung + link về trang lịch họp), `start/end {dateTime, timeZone}`, `attendees [{email}]`,
-  `conferenceData.createRequest {requestId: uuid4, conferenceSolutionKey: {type: "hangoutsMeet"}}`.
-  Lấy `hangoutLink` và `htmlLink` từ kết quả trả về.
-- Sửa: `PATCH .../events/{eventId}?sendUpdates=all`. Hủy: `DELETE .../events/{eventId}?sendUpdates=all`.
-- Lời gọi Google chạy ngay trong request (một lần gọi, khoảng 1 giây). Nếu có `CalendarError`, lịch họp vẫn được lưu với
-  `calendar_state = failed`; API trả 201 kèm trạng thái đó (không trả 500). Không có vòng lặp tự thử lại chạy nền.
-- Router mới `backend/api/plans.py`:
+- `backend/services/meet.py`: `create_link(cfg)` (làm mới token + tạo phòng, timeout 10 giây, lỗi thì raise
+  `MeetError` với thông báo ngắn, không bao giờ chứa token). Đã xong.
+- `backend/services/mail.py`: `render`, `enqueue` (thêm một dòng vào hàng đợi trong transaction của người gọi, không
+  gọi mạng), và thread nền `Mailer` (30 giây một lần, mỗi lần 50 thư, chờ `5 phút * 2^attempts`, tối đa 5 lần, nghỉ
+  5 phút khi không kết nối được SMTP). Đã xong. Cần làm: chọn và xóa thư theo `kind` thay vì theo đầu tiêu đề; mất kết
+  nối giữa chừng cũng tính là một lần thử; xóa thư đã gửi quá 30 ngày.
+- `backend/services/plan_mail.py`: các luật e-mail ở trên. Đã xong.
+- Router `backend/api/plans.py`:
   | Method | Path | Ai được dùng | Ghi chú |
   |---|---|---|---|
-  | POST | `/meeting-plans` | mọi người đã đăng nhập (thành người tổ chức) | 1-50 người tham dự, đều là user có sẵn; người tổ chức tự được thêm; nếu có `project_id` thì người tạo phải là thành viên dự án |
-  | GET | `/meeting-plans?from=&to=&project_id=` | người tổ chức, người tham dự, thành viên dự án | mặc định: các lịch sắp tới, sắp xếp theo `starts_at` |
-  | GET | `/meeting-plans/{id}` | như trên | kèm người tham dự và `meeting_id` đã gắn |
-  | PATCH | `/meeting-plans/{id}` | người tổ chức | tiêu đề, nội dung, thời gian, người tham dự; cập nhật sự kiện |
-  | POST | `/meeting-plans/{id}/cancel` | người tổ chức | đặt `cancelled`, hủy sự kiện |
-  | POST | `/meeting-plans/{id}/calendar/retry` | người tổ chức | chỉ khi `calendar_state = failed` |
-- `POST /meetings` (tải bản ghi) nhận thêm trường `plan_id` (không bắt buộc): chỉ người tổ chức hoặc người tham dự,
-  lịch họp chưa bị hủy và chưa gắn bản ghi nào. Nó điền sẵn tiêu đề/dự án và thêm người tham dự làm participants.
-- Thông báo chuông (trong app, `services/notify.py`): `meeting_planned {title, starts_at, by}`,
+  | POST | `/meeting-plans` | mọi người đã đăng nhập (thành người tổ chức) | 1-50 người tham dự, đều là user có sẵn; người tổ chức tự được thêm; có `project_id` thì người tạo phải là thành viên; tự tạo link Meet nếu không có |
+  | GET | `/meeting-plans?from=&to=&project_id=&include_cancelled=` | người tổ chức, người tham dự, thành viên dự án | mặc định (CẦN LÀM): sắp tới và chưa hủy, sắp theo `starts_at`; `from`/`to` = `YYYY-MM-DD` |
+  | GET | `/meeting-plans/{id}` | như trên | kèm người tham dự, `meet_state` và `meeting_id` đã gắn (CẦN LÀM) |
+  | PATCH | `/meeting-plans/{id}` | người tổ chức, trước giờ họp | tiêu đề, nội dung, dự án, thời gian, người tham dự, link Meet |
+  | POST | `/meeting-plans/{id}/cancel` | người tổ chức, trước giờ họp | đặt `cancelled`, gửi thư cho mọi người |
+  | POST | `/meeting-plans/{id}/meet-link` | người tổ chức | khi chưa có link; lỗi thì `503 meet_failed` |
+- Lời gọi Google chạy ngay trong request, sau khi đã commit transaction ghi đang mở (không khóa SQLite). Lỗi Meet không
+  làm hỏng việc tạo lịch: lịch được lưu với `meet_state = failed` (CẦN LÀM: hiện chỉ ghi log).
+- CẦN LÀM: `POST /meetings` (tải bản ghi) nhận thêm trường `plan_id` (không bắt buộc): chỉ người tổ chức hoặc người
+  tham dự, lịch chưa hủy, đã tới giờ và chưa gắn bản ghi nào (nếu không thì 409). Nó điền sẵn tiêu đề/dự án và thêm
+  người tham dự làm participants.
+- CẦN LÀM: thông báo chuông (`services/notify.py`): `meeting_planned {title, starts_at, by}`,
   `meeting_plan_changed {title, starts_at, by}`, `meeting_plan_cancelled {title, by}` cho người tham dự (trừ người tổ chức).
-- Kiểm tra dữ liệu: thời gian dạng `YYYY-MM-DDTHH:MM`, `ends_at > starts_at`, dài tối đa 8 giờ, tiêu đề 1-200 ký tự,
-  không trùng người tham dự. Lỗi dùng các hàm có sẵn (`invalid`, `conflict`, `not_found`).
-- Không bao giờ log token hay toàn bộ phản hồi của Google; chỉ log id lịch họp và mã HTTP.
+- Kiểm tra dữ liệu: thời gian dạng `YYYY-MM-DDTHH:MM`, bắt đầu trong tương lai, `ends_at > starts_at`, dài tối đa 8 giờ,
+  tiêu đề 1-200 ký tự, người tham dự không trùng, link Meet chỉ `https://meet.google.com/...`.
+- Không bao giờ log token, mật khẩu, người nhận hay nội dung thư; chỉ log id lịch/thư và mã HTTP/SMTP.
+- Mỗi process có một `Mailer`: chạy server với một worker (các script hiện tại đã như vậy).
 
 ### Contract
-- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (chung với kế hoạch 2): `MeetingPlan`, `MeetingPlanIn`, các endpoint trên,
-  `plan_id` trong form tải lên, các loại thông báo mới. Sau đó chạy `npm run gen:api` trong `frontend/`.
-- `docs/api-contract.md`: thêm một mục "Planned meetings". Cả hai file cần người review (contract giữa các thành viên).
+- `docs/openapi.yaml` 0.3.1 -> 0.4.0 (chung với kế hoạch 2): `MeetingPlan`, `MeetingPlanCreate`, `MeetingPlanUpdate`,
+  các endpoint trên, `meet_failed`; CẦN LÀM: `meet_state`, `meeting_id`, `plan_id` trong form tải lên, các loại thông
+  báo mới. Sau đó chạy `npm run gen:api` trong `frontend/`.
+- `docs/api-contract.md`: mục "v0.4: planned meetings". Cả hai file cần người review (contract giữa các thành viên).
 
-## Kiểm thử (offline, không cần khóa Google)
-- `backend/tests/test_plans.py` dùng `FakeCalendarClient` và một `FailingCalendarClient`:
-  tạo/xem danh sách/xem/sửa/hủy, quyền (người không tham dự nhận 404, người không phải tổ chức sửa nhận 403),
-  kiểm tra dữ liệu (kết thúc trước bắt đầu, user không tồn tại, không phải thành viên dự án), Calendar lỗi -> 201 với
-  `failed`, thử lại -> `created`, tải lên với `plan_id` thì gắn và điền sẵn, tải lần hai cùng lịch -> 409, lịch đã hủy -> 409.
-- Unit test `GoogleCalendarClient` với httpx giả lập: request có `conferenceDataVersion=1`, `sendUpdates=all`,
-  `hangoutsMeet`, e-mail người tham dự; lỗi 401 thành `CalendarError` và thông báo không chứa token.
-- `test_migrations.py`: 0008 lên/xuống.
-- Thủ công (tài khoản thật, một lần): tạo lịch với 2 bạn, kiểm tra cả hai nhận e-mail mời có link Meet, đổi giờ,
-  hủy. Ghi kết quả vào `docs/test-checklist.md`.
+## Kiểm thử (offline, không cần khóa Google, không cần máy chủ SMTP)
+- `backend/tests/test_plans.py`: tạo/xem danh sách/xem/sửa/hủy, quyền (người ngoài 404, không phải người tổ chức 403),
+  kiểm tra dữ liệu, luật e-mail theo từng thay đổi, lỗi Meet vẫn giữ lịch, không khóa DB khi gọi Meet. Đã xong.
+  CẦN LÀM: `meet_state = failed` rồi thử lại -> `created`; danh sách mặc định ẩn lịch cũ và lịch đã hủy; tải lên với
+  `plan_id` thì gắn và điền sẵn, tải lần hai cùng lịch -> 409, lịch đã hủy -> 409; thông báo chuông.
+- `backend/tests/test_mail.py` (SMTP giả): escape khi render, thời gian chờ, domain dành riêng, nghỉ khi lỗi kết nối,
+  lỗi không chứa bí mật. Đã xong. `backend/tests/test_meet.py` (HTTP giả lập): gọi token + tạo phòng, lỗi không chứa
+  bí mật. Đã xong.
+- `test_migrations.py`: 0008 lên/xuống. Đã xong.
+- Thủ công (tài khoản thật, một lần): lịch với 2 bạn, cả hai nhận thư mời có link Meet dùng được, đổi giờ (thư thay
+  đổi), rút một người (thư rút), hủy, và thư nhắc 60 phút trước. Ghi kết quả vào `docs/test-checklist.md`.
 
 ## Làm song song
 Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung (giống nhau ở cả ba kế hoạch):
@@ -132,14 +148,16 @@ Ba kế hoạch làm cùng lúc, mỗi kế hoạch một người. Luật chung
    bỏ qua phần này; ai merge vào `d20` sau cùng thì thêm vào.
 
 ## Các bước (một người làm)
-Kế hoạch này do một người làm: cài đặt Google, backend và test. Màn hình nằm ở kế hoạch 3.
-1. Viết phần thay đổi contract (`openapi.yaml`, `api-contract.md`); người làm kế hoạch 3 xem lại trước khi code.
-2. Project Google Cloud, OAuth client, tài khoản Google chung, lệnh `google-auth`, ghi chú trong `docs/demo-runbook.md`.
-3. `services/calendar.py` (client Google + client giả) kèm test với httpx giả lập.
-4. Migration, models, router `plans.py`, `plan_id` khi tải lên, thông báo, kèm `test_plans.py`.
-5. Kiểm tra thủ công với lời mời thật; ghi kết quả vào `docs/test-checklist.md`.
-Kết quả: một PR backend vào `d20`, `python -m pytest -q` chạy qua.
+Kế hoạch này do một người làm: cài đặt Google + SMTP, backend và test. Màn hình nằm ở kế hoạch 3.
+1. Thay đổi contract (`openapi.yaml`, `api-contract.md`); người làm kế hoạch 3 xem lại. Đã có trong PR #20, cần review.
+2. Project Google Cloud, Meet REST API, OAuth client, tài khoản chung; tài khoản SMTP; ghi chú vào `docs/demo-runbook.md`.
+3. `services/meet.py`, `services/mail.py`, `services/plan_mail.py` kèm test. Đã xong.
+4. Migration, models, router `plans.py` kèm `test_plans.py`. Đã xong.
+5. Còn phải làm: cột `kind`, `meet_state`, danh sách mặc định chỉ lịch sắp tới, `plan_id` khi tải lên + `meeting_id`,
+   thông báo chuông, dọn hàng đợi thư, cập nhật contract.
+6. Kiểm tra thủ công với e-mail thật; ghi kết quả vào `docs/test-checklist.md`.
+Kết quả: PR backend vào `d20`, `python -m pytest -q` chạy qua.
 
 ## Ngoài phạm vi
-App tự gửi e-mail, đăng nhập Google cho từng người, họp định kỳ, xem lịch rảnh của người tham dự, vào hoặc ghi âm
-cuộc gọi Meet (D08), đồng bộ ngược các thay đổi làm trực tiếp trên Google Calendar về app.
+Đăng nhập Google cho từng người, sự kiện Google Calendar hay file `.ics` đính kèm, họp định kỳ, xem lịch rảnh của người
+tham dự, vào hoặc ghi âm cuộc gọi Meet (D08), e-mail khác ngoài các thư lên lịch họp của D21, trang hủy đăng ký nhận thư.
