@@ -75,6 +75,31 @@ def project_brief(p: m.Project) -> dict:
     return {"project_id": p.project_id, "name": p.name, "archived": bool(p.archived)}
 
 
+def meeting_plan(p: m.MeetingPlan, me: m.User) -> dict:
+    attendees = sorted((a.user for a in p.attendees), key=lambda u: u.display_name.lower())
+    if p.organizer_user_id == me.user_id:
+        my_role = "organizer"
+    elif any(a.user_id == me.user_id for a in p.attendees):
+        my_role = "attendee"
+    else:
+        my_role = "member"
+    return {
+        "plan_id": p.plan_id,
+        "title": p.title,
+        "agenda": p.agenda,
+        "project": project_brief(p.project) if p.project else None,
+        "organizer": user_brief(p.organizer) if p.organizer else None,
+        "starts_at": p.starts_at,
+        "ends_at": p.ends_at,
+        "status": p.status,
+        "meet_url": p.meet_url,
+        "attendees": [user_brief(u) for u in attendees],
+        "my_role": my_role,
+        "created_at": p.created_at,
+        "updated_at": p.updated_at,
+    }
+
+
 def project(p: m.Project, me: m.User, stats: dict | None = None) -> dict:
     members = sorted(p.members, key=lambda x: (x.role != "owner", x.user.display_name.lower()))
     mine = next((x.role for x in p.members if x.user_id == me.user_id), None)

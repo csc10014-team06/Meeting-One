@@ -88,6 +88,18 @@ class Settings:
     ask_timeout_s: int = 60          # one Gemini request; a person is waiting, unlike the batch pipeline (300 s)
     ask_retries: int = 2             # Gemini attempts per model (the pipeline's LLM_RETRIES=6 is for batch jobs)
     ask_min_quote_chars: int = 8     # shorter quotes count only when they are the whole segment ("Đồng ý.")
+    # --- E-mails over SMTP (D20; empty SMTP_HOST = off) ---
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = field(default="", repr=False)
+    mail_from: str = ""
+    mail_from_name: str = "MeetingOne"
+    app_url: str = "http://localhost:8000"
+    # --- Google Meet REST API (empty = off) ---
+    google_client_id: str = ""
+    google_client_secret: str = field(default="", repr=False)
+    google_refresh_token: str = field(default="", repr=False)
 
     @property
     def db_url(self) -> str:
@@ -133,11 +145,32 @@ class Settings:
             ask_timeout_s=_int("ASK_TIMEOUT_S", 60),
             ask_retries=_int("ASK_RETRIES", 2),
             ask_min_quote_chars=_int("ASK_MIN_QUOTE_CHARS", 8),
+            # --- E-mails & Google Meet ---
+            smtp_host=(smtp_host := e.get("SMTP_HOST", "").strip()),
+            smtp_port=_int("SMTP_PORT", 587),
+            smtp_user=(smtp_user := e.get("SMTP_USER", "").strip()),
+            smtp_password=e.get("SMTP_PASSWORD", ""),
+            mail_from=(mail_from := e.get("MAIL_FROM", "").strip() or smtp_user),
+            mail_from_name=e.get("MAIL_FROM_NAME", "").strip() or "MeetingOne",
+            app_url=(e.get("APP_URL", "").strip() or e.get("SHARE_URL", "").strip() or "http://localhost:8000").rstrip("/"),
+            google_client_id=e.get("GOOGLE_CLIENT_ID", "").strip(),
+            google_client_secret=e.get("GOOGLE_CLIENT_SECRET", "").strip(),
+            google_refresh_token=e.get("GOOGLE_REFRESH_TOKEN", "").strip(),
         )
+        if smtp_host and "@" not in mail_from:
+            raise ValueError("MAIL_FROM (or SMTP_USER) must contain '@' when SMTP_HOST is set")
         if origins:
             s.allowed_origins = origins
         s.pipeline, s.pipeline_reason = resolve_pipeline(e)
         return s
+
+    @property
+    def mail_on(self) -> bool:
+        return bool(self.smtp_host)
+
+    @property
+    def meet_on(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_refresh_token)
 
     @property
     def quotas_on(self) -> bool:

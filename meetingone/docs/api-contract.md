@@ -180,6 +180,27 @@ Tasks are tracked outside the app (Notion export, D20 plan 2). Removed: `PATCH /
 `stats`, `done` in `by_member`. No new `task_done` notifications are sent; old ones stay readable. The database columns
 from migration 0005 stay but are no longer used (no migration).
 
+## v0.4: planned meetings (D20)
+Schedule meetings ahead of time, optionally create a Google Meet link via Meet REST API (`accessType: OPEN`), and queue
+SMTP invitations, updates, cancellations, and 1-hour reminders for all attendees (including the organizer).
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/meeting-plans` | Create a planned meeting (`201`); caller = organizer (always included in attendees). Auto-creates a Meet link when `meet_url` is omitted and Google Meet is configured (on Meet error, logs and saves `meet_url: null`) |
+| GET | `/meeting-plans?from=&to=&project_id=` | List plans where caller is organizer, attendee, or member of the plan's project (cancelled included, sorted by `starts_at`). `from`/`to` are `YYYY-MM-DD` inclusive on `starts_at` |
+| GET | `/meeting-plans/{plan_id}` | Get one planned meeting (same visibility; strangers `404`) |
+| PATCH | `/meeting-plans/{plan_id}` | Update title, agenda, project, time, attendees, or `meet_url` (organizer only, `403` otherwise; `409` if cancelled or already started) |
+| POST | `/meeting-plans/{plan_id}/cancel` | Cancel the plan (organizer only; `409` if already cancelled or started) |
+| POST | `/meeting-plans/{plan_id}/meet-link` | Create a Google Meet link when `meet_url` is null (organizer only; `409` if link exists, cancelled, or started; `503 meet_failed` if Meet fails or is not configured) |
+
+- Validation: `starts_at` / `ends_at` are local `Asia/Ho_Chi_Minh` `YYYY-MM-DDTHH:MM`, `starts_at > now`, `ends_at > starts_at`, max 8 hours; `attendee_ids` de-duplicated 1-50 users (`PRIVATE_DIRECTORY` hidden users act as unknown); `meet_url` allows only `https://meet.google.com/...` (`""` = `null`).
+- E-mail rules (no-op when `SMTP_HOST` is empty; every plan e-mail expires at `starts_at` UTC):
+  - Create: queues `"Lời mời họp: {title}"` + reminder `"Sắp họp lúc HH:MM: {title}"` at `starts_at - 60 min` (skipped if that moment has already passed).
+  - `PATCH`: no-op or changing only `project_id` sends nothing and leaves the queue untouched. Otherwise drops unsent rows for the plan (except "removed" notices), sends `"Lời mời họp: {title}"` to newly added attendees (and staying attendees whose invitation was still unsent), `"Bạn không còn trong lịch họp: {title}"` (using the old title/time, no Meet link) to removed attendees, `"Lịch họp thay đổi: {title}"` to other staying attendees when content changed (or an earlier change e-mail was still unsent), and re-schedules the 1-hour reminder.
+  - `/meet-link`: same e-mail transition as a `meet_url` change.
+  - `/cancel`: drops unsent rows and sends `"Đã huỷ lịch họp: {title}"` (no Meet row or button) to all attendees.
+- Not in v0.4 yet: linking an uploaded recording to a plan (`plan_id` on `POST /meetings`), in-app bell notifications for plans, and Google Calendar events.
+
 ## Profile pictures
 | Method | Path | Notes |
 |---|---|---|

@@ -280,3 +280,48 @@ class Notification(Base):
     href: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     read_at: Mapped[str | None] = mapped_column(String)
+
+
+class MeetingPlan(Base):
+    __tablename__ = "meeting_plans"
+    plan_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(Text)
+    agenda: Mapped[str | None] = mapped_column(Text)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.project_id", ondelete="SET NULL"))
+    organizer_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    starts_at: Mapped[str] = mapped_column(String)
+    ends_at: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, default="planned")
+    meet_url: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
+
+    project: Mapped["Project | None"] = relationship(lazy="joined")
+    organizer: Mapped[User | None] = relationship(foreign_keys=[organizer_user_id], lazy="joined")
+    attendees: Mapped[list["MeetingPlanAttendee"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", passive_deletes=True
+    )
+
+
+class MeetingPlanAttendee(Base):
+    __tablename__ = "meeting_plan_attendees"
+    plan_id: Mapped[int] = mapped_column(ForeignKey("meeting_plans.plan_id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class EmailOutbox(Base):
+    __tablename__ = "email_outbox"
+    email_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_plans.plan_id", ondelete="CASCADE"))
+    subject: Mapped[str] = mapped_column(Text)
+    body_text: Mapped[str] = mapped_column(Text)
+    body_html: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    next_try_at: Mapped[str] = mapped_column(String)
+    expires_at: Mapped[str | None] = mapped_column(String)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    sent_at: Mapped[str | None] = mapped_column(String)
+    last_error: Mapped[str | None] = mapped_column(Text)

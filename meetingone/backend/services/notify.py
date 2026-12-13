@@ -11,7 +11,7 @@ Kinds and params:
                                                           changed the task's title / deadline (D17)
     project_added     {project_name, by}                  a new project member
 Old rows may still have kind task_done (removed in D20: no work status in the app); the bell keeps showing them.
-No e-mail or push (out of scope)."""
+No push; e-mails are in services/mail.py."""
 from __future__ import annotations
 
 import json

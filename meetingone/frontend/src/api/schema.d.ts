@@ -822,6 +822,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meeting-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List planned meetings where the caller is organizer, attendee, or project member (sorted by starts_at) */
+        get: operations["listMeetingPlans"];
+        put?: never;
+        /** Schedule a planned meeting (caller = organizer), optionally creating a Google Meet link and queueing e-mails */
+        post: operations["createMeetingPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meeting-plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        /** Get one planned meeting (organizer, attendee, or project member; else 404) */
+        get: operations["getMeetingPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a planned meeting (organizer only; 409 if cancelled or already started) */
+        patch: operations["updateMeetingPlan"];
+        trace?: never;
+    };
+    "/meeting-plans/{plan_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a planned meeting (organizer only; 409 if already cancelled or started) */
+        post: operations["cancelMeetingPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meeting-plans/{plan_id}/meet-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a Google Meet link for a planned meeting that has none (organizer only) */
+        post: operations["createMeetingPlanMeetLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -1294,9 +1370,48 @@ export interface components {
             /** @description At least one when found is true */
             citations: components["schemas"]["Citation"][];
         };
+        MeetingPlan: {
+            plan_id: number;
+            title: string;
+            agenda: string | null;
+            project: components["schemas"]["ProjectBrief"] | null;
+            organizer: components["schemas"]["UserBrief"] | null;
+            /** @description Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh) */
+            starts_at: string;
+            /** @description Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh) */
+            ends_at: string;
+            /** @enum {string} */
+            status: "planned" | "cancelled";
+            meet_url: string | null;
+            attendees: components["schemas"]["UserBrief"][];
+            /** @enum {string} */
+            my_role: "organizer" | "attendee" | "member";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        MeetingPlanCreate: {
+            title: string;
+            agenda?: string | null;
+            project_id?: number | null;
+            starts_at: string;
+            ends_at: string;
+            attendee_ids?: number[];
+            meet_url?: string | null;
+        };
+        MeetingPlanUpdate: {
+            title?: string;
+            agenda?: string | null;
+            project_id?: number | null;
+            starts_at?: string;
+            ends_at?: string;
+            attendee_ids?: number[];
+            meet_url?: string | null;
+        };
         ErrorBody: {
             /** @enum {string} */
-            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited" | "not_implemented" | "signup_closed" | "audio_too_long" | "quota_exceeded" | "server_storage_full";
+            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited" | "not_implemented" | "signup_closed" | "audio_too_long" | "quota_exceeded" | "server_storage_full" | "meet_failed";
             message: string;
             details?: {
                 [key: string]: unknown;
@@ -1358,6 +1473,7 @@ export interface components {
     parameters: {
         MeetingId: string;
         ProjectId: number;
+        PlanId: number;
         TaskId: string;
         Limit: number;
         Offset: number;
@@ -2805,6 +2921,169 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listMeetingPlans: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                project_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MeetingPlan"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    createMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingPlanCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingPlanUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cancelMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createMeetingPlanMeetLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     searchSegments: {
