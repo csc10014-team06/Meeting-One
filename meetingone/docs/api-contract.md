@@ -66,6 +66,7 @@ Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and 
 | PATCH | `/meetings/{id}/segments/{segment_id}` | Edit text only; `409` when a task quote would stop matching |
 | POST | `/meetings/{id}/tasks` | Manual task, at least one evidence segment (rule 5) |
 | POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee (user or guest, D16) or with an unresolved AI name (D17) |
+| POST | `/meetings/{id}/export/notion/retry` | Host; sends the tasks not in Notion yet (v0.4, D20) |
 
 Changes: `POST /meetings` takes `participant_ids` (comma-separated, caller = host); `GET /meetings` lists only my
 meetings; status gains `awaiting_speakers` (between `transcribing` and `summarizing`, `review_state = naming_speakers`);
@@ -164,11 +165,9 @@ task); P02 holds: no assignee = empty list.
 - My tasks (`GET /me/tasks`, MyTask): one item per (task, me). `flag` is the **caller's own** open flag; `flags: Flag[]`
   lists every open flag of the task (other people's flags without `note` and `suggested`: those are for the host).
   Every assignee may flag the task once: `409` only when I already have an open flag; withdraw removes only my flag.
-- Flags resolve (`/flags`): items show the task from the flagger's point of view. `edit` changes the task, and the other
-  account assignees get a `task_edited` notification `{task_title, by}`; `reassign` with `user_id` replaces the
-  flagger's row with that person; if the person is already an assignee only the flagger's row is removed; `user_id` =
-  the flagger -> `422` (the UI leaves the flagger out of the picker). `remove` rejects the whole task and resolves
-  **all** its open flags (`resolution = removed`). (D20 plan 2 moves the fixing to Notion.)
+- Flags resolve (`/flags`): items show the task from the flagger's point of view. Since v0.4 (D20) the host fixes the
+  task in Notion and only answers the flag here (see "v0.4" below); the keep / edit / reassign / remove actions are
+  gone.
 - Projects: in the overview a task's `flag` = its oldest open flag. `stats.flagged` = tasks with at least one open
   flag; `by_member` = `{total, flagged}`: the member's tasks and whether they have an open flag on them.
 
@@ -179,6 +178,31 @@ Tasks are tracked outside the app (Notion export, D20 plan 2). Removed: `PATCH /
 `counts` on `GET /me/tasks` (now `flagged` = how many of my flags are open), `progress`, `done` and `open` in project
 `stats`, `done` in `by_member`. No new `task_done` notifications are sent; old ones stay readable. The database columns
 from migration 0005 stay but are no longer used (no migration).
+
+## v0.4: tasks go to Notion (D20 plan 2)
+Setup and states: [`notion-setup.md`](notion-setup.md). Plan 1 (planned meetings) adds its own part to 0.4.0.
+- **Confirm** answers at once; the approved tasks are then sent **once, one way** to the team's Notion database in the
+  background. `Meeting.export_state`: `null` (never queued) | `pending` | `done` | `partial` | `failed` | `fake`
+  (nothing sent, label it, D07) | `skipped` (the host may not export on this server). `Meeting.export_error` = why the
+  whole export failed (Notion unreachable, wrong key); only the host sees it (null for others).
+- **Task** gains `notion_url` (null when not exported, and for pages of the fake client), `exported_at` (set once the
+  task is in Notion, also by the fake client) and `export_error` (why this task failed; host only, and the project owner
+  on `/flags`).
+- `POST /meetings/{id}/export/notion/retry` (host): `202` + Meeting (`pending`). Only for `partial` / `failed`, or `fake`
+  once the server has real keys; else `409` (also when the server's export is off). Pages that exist are never created
+  twice.
+- **Read-only after confirm**: `PATCH /meetings/{id}/tasks/{task_id}` on a task in Notion -> `409` "the task is in
+  Notion: change it there"; `POST /meetings/{id}/tasks` -> `409` (add missed work in Notion). **Segment text stays
+  editable** after confirm (host only); the quote rule still applies, so the quotes in Notion stay true, and Notion is
+  not changed.
+- **Flags**: `POST /me/tasks/{m}/{t}/flag` only on a task in Notion (`409` "the task is not in Notion yet"); reasons,
+  `note`, `suggested_user_id` and withdraw unchanged. `POST /flags/{id}/resolve` takes only `{reply?}` (`<= 500`);
+  `action` and the other old fields -> `422`. Resolution `resolved`; the flagger gets `flag_resolved
+  {task_title, by, reply}`. The app never changes the task. No new `task_reassigned` / `task_edited` notifications.
+  Old flags keep `kept` / `edited` / `reassigned` / `removed` as history.
+- `GET /me/tasks?flag=open`: only my flagged tasks. Projects: `stats.exported` and `by_member[].exported` = tasks in
+  Notion.
+- Deleting a meeting does not delete its Notion pages.
 
 ## Profile pictures
 | Method | Path | Notes |

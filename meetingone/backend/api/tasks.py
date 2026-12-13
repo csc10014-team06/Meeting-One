@@ -1,5 +1,7 @@
 """Host review (checkpoint 2): list / edit / approve / reject / add tasks, edit segment text, summary, confirm,
-delete the meeting. AI tasks start as draft (rule 1); confidence is never used for a decision (rule 2)."""
+delete the meeting. AI tasks start as draft (rule 1); confidence is never used for a decision (rule 2).
+D20: confirming queues the export of the approved tasks to Notion (services/export_notion.py); from then on a task is
+changed in Notion, never here. Transcript text stays editable."""
 from __future__ import annotations
 
 import re
@@ -88,7 +90,7 @@ def list_tasks(status: str | None = None, assignee_speaker_id: str | None = None
     if status and status not in REVIEW:
         raise invalid("unknown status", {"allowed": list(REVIEW)})
     segs = _segs(s, mt.meeting_id)
-    items = [serialize.task(t, segs) for t in _tasks(s, mt.meeting_id)
+    items = [serialize.task(t, segs, show_errors=a.is_host) for t in _tasks(s, mt.meeting_id)
              if (not status or t.review_status == status)
              and (not assignee_speaker_id or any(x.speaker_id == assignee_speaker_id for x in t.assignees))]
     return {"format_version": "2.0.0", "meeting_id": mt.meeting_id, "timezone": mt.timezone, "source": "transcript",
@@ -98,7 +100,8 @@ def list_tasks(status: str | None = None, assignee_speaker_id: str | None = None
 @router.get("/meetings/{meeting_id}/tasks/{task_id}")
 def get_task(task_id: str, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
     _need_tasks(a.meeting)
-    return serialize.task(_task(s, a.meeting.meeting_id, task_id), _segs(s, a.meeting.meeting_id))
+    return serialize.task(_task(s, a.meeting.meeting_id, task_id), _segs(s, a.meeting.meeting_id),
+                          show_errors=a.is_host)
 
 
 class AssigneeIn(BaseModel):
@@ -133,12 +136,18 @@ class TaskUpdate(BaseModel):
         return v
 
 
+IN_NOTION = "the task is in Notion: change it there"
+
+
 @router.patch("/meetings/{meeting_id}/tasks/{task_id}")
 def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    a.require_editable()
+    a.require_host()
     mt = a.meeting
     _need_tasks(mt)
     t = _task(s, mt.meeting_id, task_id)
+    if serialize.exported(t):
+        raise conflict(IN_NOTION)
+    a.require_editable()
     fields = body.model_fields_set
     if not fields:
         raise invalid("nothing to change")
@@ -193,8 +202,11 @@ class TaskCreate(BaseModel):
 
 @router.post("/meetings/{meeting_id}/tasks", status_code=201)
 def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    """A task the AI missed. Evidence is mandatory (rule 5): each quote must be an exact part of its segment."""
-    a.require_editable()
+    """A task the AI missed. Evidence is mandatory (rule 5): each quote must be an exact part of its segment.
+    After confirm, missed work is added in Notion (D20)."""
+    a.require_host()
+    if a.meeting.review_state == "confirmed":
+        raise conflict("the meeting is confirmed: add missed work in Notion")
     mt = a.meeting
     _need_tasks(mt)
     segs = _segs(s, mt.meeting_id)
@@ -238,8 +250,9 @@ class SegmentUpdate(BaseModel):
 
 @router.patch("/meetings/{meeting_id}/segments/{segment_id}", tags=["Transcript"])
 def update_segment(segment_id: str, body: SegmentUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    """Text only; segment_id never changes (rule 4). Refused when an evidence quote would stop matching."""
-    a.require_editable()
+    """Text only; segment_id never changes (rule 4). Refused when an evidence quote would stop matching, so the quotes
+    already in Notion stay true. Allowed after confirm (D20: transcript fixes); Notion is not changed."""
+    a.require_host()
     mt = a.meeting
     g = s.get(m.Segment, (mt.meeting_id, segment_id))
     if g is None:
@@ -294,7 +307,26 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
     for uid, n in per_person.items():
         notify(s, uid, "tasks_assigned", {"meeting_title": mt.title or mt.meeting_date, "count": n,
                                           "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
-    s.flush()
+    s.flush()  # the Notion export is queued once this commits (export_notion.install)
+    return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+@router.post("/meetings/{meeting_id}/export/notion/retry", status_code=202)
+def retry_export(request: Request, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """Send again the approved tasks that are not in Notion yet (host only). Pages that exist are never created twice.
+    Also turns a fake export into a real one once NOTION_TOKEN and NOTION_DATABASE_ID are set."""
+    a.require_host()
+    mt = a.meeting
+    jobs = request.app.state.jobs
+    row = mt.notion_export
+    state = row.state if row else None
+    if jobs.notion is None:
+        raise conflict("the Notion export is off on this server (NOTION_MODE=off)")
+    if not (state in ("partial", "failed") or (state == "fake" and not jobs.notion.fake)):
+        raise conflict("nothing to retry", {"export_state": state})
+    row.state, row.error = "pending", None
+    s.commit()  # the export thread must see it
+    jobs.submit_export(mt.meeting_id)
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
 
 

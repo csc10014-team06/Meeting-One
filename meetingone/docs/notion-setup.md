@@ -1,7 +1,8 @@
 # Notion export: setup and how it works
 
-D20 plan 2, first part: the background export. When the host confirms a meeting, its approved tasks are sent **once,
-one way** to the team's Notion database. The API and the screens do not show the result yet (see "Not in this part").
+D20 plan 2. When the host confirms a meeting, its approved tasks are sent **once, one way** to the team's Notion
+database. From then on a task is changed in Notion; in the app it is read-only and can be flagged. API: contract 0.4.0
+(`docs/api-contract.md`, "v0.4"). The screens are D20 plan 3.
 
 ## Set up Notion (once)
 1. Use a Notion workspace that is **private to the team**: evidence quotes are personal data (D06).
@@ -61,8 +62,16 @@ The page body repeats each quote as a quote block.
 of this meeting exist. Remaining risk: Notion created a page but its answer was lost, and a retry comes before the new
 page shows up in Notion's search.
 
+## A task that keeps failing
+The host sees the reason on the task (`export_error`) and on the meeting.
+- Most errors are about the setup: a property missing or with another type, the integration not in "Connections", a
+  wrong key. Fix it in Notion or `.env`, then Retry. Only the missing tasks are sent.
+- If Notion refuses the content of one task, create its page by hand in the database. The app then still shows that
+  task as "not in Notion" (it cannot be flagged); everything else works.
+
 ## Retry, or export an older meeting
-Run on the host, in `meetingone/` with the venv active:
+The host retries from the app (`POST /meetings/{id}/export/notion/retry`, for `partial` / `failed`, or `fake` once the
+keys are set). On the host machine, in `meetingone/` with the venv active:
 ```
 python -m backend.services.export_notion <meeting_id>
 ```
@@ -71,11 +80,17 @@ client, and `skipped` ones: whoever runs it on the host decides that. The meetin
 
 ## Differences from the D20 plan 2 text
 - Export data lives in two tables of its own (`notion_exports`, `notion_task_pages`, migration `0009`), not in new columns
-  of `tasks` and `meetings`.
+  of `tasks` and `meetings`. Migration `0010` lets a flag be `resolved`.
 - The export starts from a database session event (`export_notion.install`), not from a call inside `confirm`.
+- `Meeting.export_error` and the retry of a `fake` export are additions; `notion_url` is null for fake pages.
 - `NOTION_EXPORT_EMAILS`, `NOTION_MODE=off` and the `skipped` state are additions.
 - The client uses `requests`, which the project already depends on, instead of `httpx`.
 
+## Flags after the export
+A member who sees a problem with their task flags it in the app ("Việc của tôi"); only tasks in Notion can be flagged.
+The host (or project owner) fixes the task in Notion, then resolves the flag with an optional reply. The app never
+changes the task.
+
 ## Not in this part
-`notion_url` / `export_state` in the API, the Retry button, read-only rules by `exported_at`, the new flag flow and the
-screens. They change `docs/openapi.yaml`, so they follow the contract 0.4.0 PR.
+The screens (D20 plan 3): "Đang chuyển sang Notion…", "Mở trong Notion", the "Xuất thử" label, the Retry button, the
+new resolve form. "Upcoming planned meetings" on the project page waits for plan 1.

@@ -7,7 +7,7 @@ import pytest
 
 from backend.app import create_app
 from backend.db import models as m
-from backend.db.notion_models import NotionExport, NotionTaskPage
+from backend.db.models import NotionExport, NotionTaskPage
 from backend.db.session import MIGRATIONS, upgrade
 from backend.services import export_notion
 from backend.services.notion import NotionError, Page
@@ -49,8 +49,8 @@ class Review:
     def __init__(self, app, host):
         self.app, self.host = app, host
         signup(host, "host@b.vn", "Long")
-        vy = new_client(app)
-        vy_id = signup(vy, "vy@b.vn", "Vy")["user_id"]
+        self.vy = vy = new_client(app)
+        self.vy_id = vy_id = signup(vy, "vy@b.vn", "Vy")["user_id"]
         voice(host)
         voice(vy)
         self.mid = upload(host, [vy_id]).json()["meeting_id"]
@@ -287,7 +287,153 @@ def test_who_may_export(tmp_path, change, state):
         assert bool(r.pages) is (state == "fake")
 
 
-# ---- command line ----
+# ---- API (contract 0.4.0) ----
+def test_the_api_shows_the_export(review, notion):
+    m0 = review.confirm(wait=False)
+    assert m0["export_state"] == "pending" and m0["export_error"] is None
+    review.app.state.jobs.wait_idle()
+    mt = review.host.get(f"{A}/meetings/{review.mid}").json()
+    assert (mt["export_state"], mt["export_error"]) == ("done", None)
+    tasks = {t["task_id"]: t for t in review.host.get(f"{A}/meetings/{review.mid}/tasks").json()["tasks"]}
+    kept = tasks[review.kept[0]]
+    assert kept["notion_url"] == f"https://notion.so/{review.key(review.kept[0])}" and kept["exported_at"]
+    assert kept["export_error"] is None
+    assert (tasks[review.rejected]["notion_url"], tasks[review.rejected]["exported_at"]) == (None, None)
+    vy_items = review.vy.get(f"{A}/me/tasks").json()["items"]
+    assert {x["task_id"] for x in vy_items if x["notion_url"]} == set(review.kept)
+
+
+def test_fake_pages_have_no_link(review):
+    review.confirm()
+    t = review.host.get(f"{A}/meetings/{review.mid}/tasks/{review.kept[0]}").json()
+    assert t["exported_at"] and t["notion_url"] is None  # the UI says "Xuất thử" (D07)
+    assert review.host.get(f"{A}/meetings/{review.mid}").json()["export_state"] == "fake"
+
+
+def test_a_failed_task_shows_why(review, notion):
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error: Name is too long")
+    review.confirm()
+    t = review.host.get(f"{A}/meetings/{review.mid}/tasks/{review.kept[0]}").json()
+    assert (t["exported_at"], t["notion_url"]) == (None, None)
+    assert t["export_error"] == "Notion HTTP 400 validation_error: Name is too long"
+    notion.lookup_error = NotionError("cannot reach Notion (ConnectionError)", stop=True)
+    assert review.host.post(f"{A}/meetings/{review.mid}/export/notion/retry").status_code == 202
+    review.app.state.jobs.wait_idle()
+    mt = review.host.get(f"{A}/meetings/{review.mid}").json()
+    assert (mt["export_state"], mt["export_error"]) == ("partial", "cannot reach Notion (ConnectionError)")
+
+
+def test_project_counts_only_tasks_in_notion(review, notion):
+    host, vy_id = review.host, review.vy_id
+    pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [vy_id]}).json()["project_id"]
+    assert host.put(f"{A}/meetings/{review.mid}/project", json={"project_id": pid}).status_code == 200
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error")
+    review.confirm()
+    ov = review.vy.get(f"{A}/projects/{pid}/overview").json()
+    n = len(review.kept)
+    assert (ov["project"]["stats"]["tasks"], ov["project"]["stats"]["exported"]) == (n, n - 1)
+    vy = next(x for x in ov["by_member"] if x["user_id"] == vy_id)
+    assert (vy["total"], vy["exported"]) == (n, n - 1)
+
+
+def test_only_the_host_sees_why_the_export_failed(review, notion):
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error: property Deadline")
+    review.confirm()
+    host_task = review.host.get(f"{A}/meetings/{review.mid}/tasks/{review.kept[0]}").json()
+    assert host_task["export_error"] == "Notion HTTP 400 validation_error: property Deadline"
+    vy_task = review.vy.get(f"{A}/meetings/{review.mid}/tasks/{review.kept[0]}").json()
+    assert vy_task["export_error"] is None and vy_task["exported_at"] is None
+    assert all(x["export_error"] is None for x in review.vy.get(f"{A}/meetings/{review.mid}/tasks").json()["tasks"])
+    assert all(x["export_error"] is None for x in review.vy.get(f"{A}/me/tasks").json()["items"])
+    notion.lookup_error = NotionError("NOTION_TOKEN and NOTION_DATABASE_ID must be set in .env", stop=True)
+    review.host.post(f"{A}/meetings/{review.mid}/export/notion/retry")
+    review.app.state.jobs.wait_idle()
+    assert "NOTION_TOKEN" in review.host.get(f"{A}/meetings/{review.mid}").json()["export_error"]
+    assert review.vy.get(f"{A}/meetings/{review.mid}").json()["export_error"] is None
+
+
+def test_people_outside_the_meeting_get_nothing(review, notion, app):
+    review.confirm()
+    stranger = new_client(app)
+    signup(stranger, "x@b.vn", "Xa")
+    seg = review.host.get(f"{A}/meetings/{review.mid}/transcript").json()["segments"][0]["segment_id"]
+    for method, url, body in [("post", f"/meetings/{review.mid}/export/notion/retry", None),
+                              ("patch", f"/meetings/{review.mid}/segments/{seg}", {"text": "x"}),
+                              ("post", f"/me/tasks/{review.mid}/{review.kept[0]}/flag", {"reason": "other"})]:
+        assert getattr(stranger, method)(f"{A}{url}", **({"json": body} if body else {})).status_code == 404
+    r = review.vy.post(f"{A}/meetings/{review.mid}/tasks", json={"title": "X", "evidence": [{"segment_id": seg}]})
+    assert r.status_code == 403  # a participant, after confirm
+
+
+def test_a_task_in_notion_is_changed_there(review, notion):
+    host, mid = review.host, review.mid
+    review.confirm()
+    url = f"{A}/meetings/{mid}/tasks"
+    for body in ({"title": "Y"}, {"status": "rejected"}, {"assignees": []}, {"deadline": None}):
+        r = host.patch(f"{url}/{review.kept[0]}", json=body)
+        assert r.status_code == 409 and r.json()["error"]["message"] == "the task is in Notion: change it there"
+    r = host.patch(f"{url}/{review.rejected}", json={"status": "approved"})  # not in Notion, but confirmed
+    assert r.status_code == 409 and r.json()["error"]["message"] == "the meeting is confirmed and read-only"
+    seg = host.get(f"{A}/meetings/{mid}/transcript").json()["segments"][0]["segment_id"]
+    r = host.post(url, json={"title": "Missed", "evidence": [{"segment_id": seg}]})
+    assert r.status_code == 409 and "add missed work in Notion" in r.json()["error"]["message"]
+    assert review.vy.patch(f"{url}/{review.kept[0]}", json={"title": "Y"}).status_code == 403
+
+
+def test_transcript_text_stays_editable_after_confirm(review, notion):
+    host, mid = review.host, review.mid
+    review.confirm()
+    task = host.get(f"{A}/meetings/{mid}/tasks/{review.kept[0]}").json()
+    ev = task["evidence"][0]
+    url = f"{A}/meetings/{mid}/segments/{ev['segment_id']}"
+    r = host.patch(url, json={"text": f"Sửa chính tả: {ev['text']}"})
+    assert r.status_code == 200 and r.json()["segment_id"] == ev["segment_id"]
+    broken = host.patch(url, json={"text": "khác hẳn"})  # the quote in Notion would stop matching
+    assert broken.status_code == 409 and review.kept[0] in broken.json()["error"]["details"]["task_ids"]
+    assert review.vy.patch(url, json={"text": "x"}).status_code == 403
+    assert len(notion.created) == len(review.kept)  # Notion is not touched (one-way, D20)
+
+
+def test_only_tasks_in_notion_can_be_flagged(review, notion):
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error")
+    review.confirm()
+    flag = f"{A}/me/tasks/{review.mid}/{{}}/flag"
+    r = review.vy.post(flag.format(review.kept[0]), json={"reason": "wrong_deadline"})
+    assert r.status_code == 409 and r.json()["error"]["message"] == "the task is not in Notion yet"
+    assert review.vy.post(flag.format(review.kept[1]), json={"reason": "wrong_deadline"}).status_code == 201
+    assert review.host.post(flag.format(review.kept[1]), json={"reason": "other"}).status_code == 404  # not assigned
+    assert review.host.post(flag.format(review.rejected), json={"reason": "other"}).status_code == 404
+
+
+def test_retry_endpoint(review, notion):
+    host, url = review.host, f"{A}/meetings/{review.mid}/export/notion/retry"
+    r = host.post(url)
+    assert r.status_code == 409 and r.json()["error"]["details"] == {"export_state": None}  # not confirmed
+    notion.fail[review.kept[0]] = NotionError("Notion HTTP 400 validation_error")
+    review.confirm()
+    assert review.vy.post(url).status_code == 403
+    notion.fail.clear()
+    notion.created.clear()
+    r = host.post(url)
+    assert r.status_code == 202 and r.json()["export_state"] == "pending"
+    review.app.state.jobs.wait_idle()
+    assert notion.created == [review.key(review.kept[0])] and review.export.state == "done"
+    r = host.post(url)
+    assert r.status_code == 409 and r.json()["error"]["details"] == {"export_state": "done"}
+    review.app.state.jobs.notion = None  # NOTION_MODE=off
+    assert "NOTION_MODE=off" in host.post(url).json()["error"]["message"]
+
+
+def test_retry_turns_a_fake_export_into_a_real_one(review):
+    review.confirm()
+    url = f"{A}/meetings/{review.mid}/export/notion/retry"
+    assert review.host.post(url).status_code == 409  # still the fake client: nothing new to do
+    real = review.app.state.jobs.notion = Notion()
+    assert review.host.post(url).status_code == 202
+    review.app.state.jobs.wait_idle()
+    assert len(real.created) == len(review.kept) and review.export.state == "done"
+
+
 def test_command_line(review, notion, monkeypatch, capsys):
     monkeypatch.setattr(export_notion, "get_settings", lambda: review.app.state.settings)
     monkeypatch.setattr(export_notion, "make_client", lambda cfg: notion)
@@ -334,3 +480,29 @@ def test_downgrade_removes_the_tables(tmp_path):
     assert {"notion_exports", "notion_task_pages"} <= tables()
     command.downgrade(cfg, "0007")
     assert tables() == set()
+
+
+def test_flag_resolution_resolved_0010(review, notion):
+    """0010 rebuilds task_flags so `resolved` passes its CHECK; going back turns it into `kept` (history kept)."""
+    from alembic import command
+    from alembic.config import Config
+
+    review.confirm()
+    review.vy.post(f"{A}/me/tasks/{review.mid}/{review.kept[0]}/flag", json={"reason": "other", "note": "n"})
+    fid = review.host.get(f"{A}/flags").json()["items"][0]["flag_id"]
+    assert review.host.post(f"{A}/flags/{fid}/resolve", json={"reply": "ok"}).status_code == 200
+    db = review.app.state.settings.data_dir / "meetingone.db"
+    c = sqlite3.connect(db)
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("UPDATE task_flags SET resolution = 'fixed'")
+    c.close()
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db.as_posix()}")
+    command.downgrade(cfg, "0009")
+    c = sqlite3.connect(db)
+    assert c.execute("SELECT resolution, reply, note FROM task_flags").fetchall() == [("kept", "ok", "n")]
+    idx = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_flags'")}
+    assert {"task_flags_open", "task_flags_meeting"} <= idx
+    c.close()
+    command.upgrade(cfg, "head")

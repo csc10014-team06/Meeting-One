@@ -48,14 +48,14 @@ def can_resolve(user: m.User, mt: m.Meeting) -> bool:
 
 
 def work_item(s: Session, t: m.Task, mt: m.Meeting, flags: list[m.TaskFlag], cache: dict,
-              me: int | None = None, private: bool = False) -> dict:
+              me: int | None = None, private: bool = False, show_errors: bool = False) -> dict:
     """A confirmed task with its meeting, project and open flags. With `me`, `flag` is that person's own open flag
     (D17); `flags` always lists every open flag. `private` (a member's own My tasks): other people's flags keep only
-    who/why, not their note or suggestion, which are meant for the host."""
+    who/why, not their note or suggestion, which are meant for the host. `show_errors`: Notion export errors (host)."""
     if mt.meeting_id not in cache:
         cache[mt.meeting_id] = {g.segment_id: g for g in repo.segments(s, mt.meeting_id)}
     flag = my_flag(flags, me) if me is not None else (flags[0] if flags else None)
-    return {**serialize.task(t, cache[mt.meeting_id]),
+    return {**serialize.task(t, cache[mt.meeting_id], show_errors=show_errors),
             "meeting": {"meeting_id": mt.meeting_id, "title": mt.title, "meeting_date": mt.meeting_date,
                         "host": serialize.brief_or_none(mt.host)},
             "project": serialize.project_brief(mt.project) if mt.project else None,

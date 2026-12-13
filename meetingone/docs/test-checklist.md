@@ -106,3 +106,17 @@ Run through the shared HTTPS link from **3 laptops and 1 phone**, Chrome and Edg
 | 60 | Host machine restarts, then `scripts\share.ps1` again | same `*.ts.net` link works; meetings and tasks are still there | |
 | 61 | `python -m backend.admin users` / `usage` / `lock <email>` on the host | usage per person; a locked account is signed out and cannot sign in | pytest |
 | 62 | `scripts\backup.ps1`, then restore the copy on another member's laptop (`--restore <copy> --to var`) | same meetings and tasks, audio plays | pytest |
+
+## Notion export (D20 plan 2)
+Once, with the team's real Notion database (`docs/notion-setup.md`) and the keys in the host's `.env`.
+
+| # | Check | Expected | Auto |
+|---|---|---|---|
+| 63 | Start the server | the log says `Notion export: REAL` | |
+| 64 | Confirm the demo meeting `[Demo xử lý sẵn]` | the confirm answers at once; `export_state` goes `pending` -> `done` | pytest |
+| 65 | Open the Notion database | one page per approved task: name, assignees, deadline with time, deadline text, meeting, project, evidence lines + quote blocks, confidence, link back; Status untouched; no page for removed tasks | pytest (fake) |
+| 66 | Click "MeetingOne link" on a Notion page | the meeting opens on the tasks tab | |
+| 67 | `python -m backend.services.export_notion <meeting_id>` twice | no new page in Notion (no duplicates) | pytest |
+| 68 | Remove the integration from the database's Connections, confirm another meeting, add it back, Retry | `failed` with a reason, then `done` after Retry, no duplicates | pytest (scripted) |
+| 69 | As a member, flag an exported task; as host, fix it in Notion and resolve with a reply | the member gets the bell with the reply; the task in the app is unchanged | pytest |
+

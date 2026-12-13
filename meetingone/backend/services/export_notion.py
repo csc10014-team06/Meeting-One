@@ -7,7 +7,8 @@ commit, the job is queued. The row survives a restart: JobRunner.recover() queue
 No duplicates: each finished task is committed at once, tasks that have a page are never sent again, and before creating
 anything Notion is asked which pages of this meeting it already has (a stop between "created" and "saved").
 
-Try again by hand on the host (until the app has a Retry button):
+The host retries from the app (POST /meetings/{id}/export/notion/retry). On the host machine, also for meetings
+confirmed before this feature or exported with the fake client:
     python -m backend.services.export_notion <meeting_id>"""
 from __future__ import annotations
 
@@ -17,9 +18,10 @@ import sys
 
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from ..db import models as m
-from ..db.notion_models import NotionExport, NotionTaskPage
+from ..db.models import NotionExport, NotionTaskPage
 from ..db.session import Database, upgrade
 from ..settings import Settings, get_settings
 from .notion import (FAKE_PREFIX, NotionClient, NotionError, Page, external_id, make_client, page_children,
@@ -43,7 +45,9 @@ def install(db: Database, runner, settings: Settings) -> None:
             if s.get(NotionExport, mt.meeting_id) is not None:
                 continue
             allowed = _may_export(mt, settings)
-            s.add(NotionExport(meeting_id=mt.meeting_id, state="pending" if allowed else "skipped"))
+            row = NotionExport(meeting_id=mt.meeting_id, state="pending" if allowed else "skipped")
+            s.add(row)
+            set_committed_value(mt, "notion_export", row)  # the confirm's answer already shows the state
             if allowed:
                 s.info.setdefault(QUEUE, []).append(mt.meeting_id)
 

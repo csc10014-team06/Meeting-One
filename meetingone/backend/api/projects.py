@@ -87,7 +87,8 @@ def stats(s: Session, p: m.Project, user: m.User) -> dict:
     flags = work.open_flags(s, [(t.meeting_id, t.task_id) for t, _ in rows])  # flagged = >= 1 open flag
     last = s.execute(select(func.max(m.Meeting.meeting_date)).where(
         m.Meeting.project_id == p.project_id, m.Meeting.meeting_id.in_(vis))).scalar_one()
-    return {"meetings": n_meet, "tasks": len(rows), "flagged": len(flags), "last_meeting_date": last}
+    return {"meetings": n_meet, "tasks": len(rows), "exported": sum(serialize.exported(t) for t, _ in rows),
+            "flagged": len(flags), "last_meeting_date": last}
 
 
 def _hidden(request: Request, s: Session, user: m.User, ids: list[int]) -> list[int]:
@@ -206,11 +207,12 @@ def overview(project_id: int, s: Session = Depends(db), user: m.User = Depends(c
     cache: dict = {}
     tasks = sorted((work.work_item(s, t, mt, flags.get((t.meeting_id, t.task_id), []), cache) for t, mt in rows),
                    key=work.sort_key)
-    by_member = []  # D17: a member counts every task they are one of the assignees of; flagged = their own flag
+    by_member = []  # D17: every task they are one of the assignees of; exported = in Notion; flagged = their flag
     for x in sorted(p.members, key=lambda x: (x.role != "owner", x.user.display_name.lower())):
         theirs = [t for t, _ in rows if any(a.user_id == x.user_id for a in t.assignees)]
         flagged = sum(1 for t in theirs if work.my_flag(flags.get((t.meeting_id, t.task_id), []), x.user_id))
-        by_member.append({**serialize.user_brief(x.user), "role": x.role, "total": len(theirs), "flagged": flagged})
+        by_member.append({**serialize.user_brief(x.user), "role": x.role, "total": len(theirs),
+                          "exported": sum(serialize.exported(t) for t in theirs), "flagged": flagged})
     summaries = [{"meeting_id": mt.meeting_id, "title": mt.title, "meeting_date": mt.meeting_date,
                   "summary": mt.summary} for mt in meetings if mt.review_state == "confirmed" and mt.summary][:3]
     return {"project": _out(s, p, user), "by_member": by_member, "tasks": tasks,

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ..db import models as m
+from ..services.notion import FAKE_PREFIX
 
 
 def avatar_url(u: m.User | None) -> str | None:
@@ -64,6 +65,8 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "project": project_brief(mt.project) if mt.project else None,
         "simulated": simulated(mt),
         "created_at": mt.created_at, "updated_at": mt.updated_at, "confirmed_at": mt.confirmed_at,
+        "export_state": mt.notion_export.state if mt.notion_export else None,
+        "export_error": mt.notion_export.error if mt.notion_export and my_role == "host" else None,
     }
 
 
@@ -124,11 +127,13 @@ def assignee(a: m.TaskAssignee) -> dict:
 NO_ASSIGNEE = {"speaker_id": None, "display_name": None, "user_id": None, "guest_id": None}
 
 
-def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
+def task(t: m.Task, segs: dict[str, m.Segment], show_errors: bool = True) -> dict:
     """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup.
 
     D17: `assignees` lists every person; `assignee` is the first of them (or the all-null object, P02) for the
-    tasks.schema.json shape. No work status since D20: work is tracked in Notion."""
+    tasks.schema.json shape. No work status since D20: work is tracked in Notion, so a task carries its Notion page
+    (`notion_url` is null for a page of the fake client: the UI says "Xuất thử", D07). `export_error` only with
+    `show_errors` (the host): it can describe the server's Notion setup."""
     ev = []
     for e in t.evidence:
         g = segs.get(e.segment_id)
@@ -140,4 +145,15 @@ def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
             "assignee": {k: getattr(first, k) for k in NO_ASSIGNEE} if first else dict(NO_ASSIGNEE),
             "assignees": [assignee(a) for a in rows],
             "deadline": t.deadline, "deadline_text": t.deadline_text, "evidence": ev, "confidence": t.confidence,
-            "status": t.review_status, "source": t.source, "updated_at": t.updated_at}
+            "status": t.review_status, "source": t.source, "updated_at": t.updated_at, **notion(t, show_errors)}
+
+
+def exported(t: m.Task) -> bool:
+    return t.notion_page is not None and t.notion_page.exported_at is not None
+
+
+def notion(t: m.Task, show_errors: bool = True) -> dict:
+    page = t.notion_page
+    real = exported(t) and not page.page_id.startswith(FAKE_PREFIX)
+    return {"notion_url": page.url if real else None, "exported_at": page.exported_at if page else None,
+            "export_error": page.error if page and show_errors else None}

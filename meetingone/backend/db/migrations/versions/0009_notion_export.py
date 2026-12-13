@@ -1,6 +1,6 @@
 """Notion export state (D20, plan 2): one row per confirmed meeting, one row per approved task.
 
-Separate tables on purpose: `tasks` and `meetings` stay as they are, and deleting a meeting or a task removes its rows.
+Separate tables, so `tasks` and `meetings` stay as they are; deleting a meeting or a task removes its rows.
 Plan 1 (planned meetings) owns revision 0008. Whoever merges second points down_revision at the other one.
 
 Revision ID: 0009
