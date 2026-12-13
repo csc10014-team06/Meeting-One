@@ -7,7 +7,7 @@ import { MeetingPage } from "@/features/meetings/MeetingPage";
 import { PrintPage } from "@/features/meetings/PrintPage";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { ReviewPage } from "@/features/review/ReviewPage";
-import { TaskManagerPage } from "@/features/tasks/TaskManagerPage";
+import { MyTasksPage } from "@/features/tasks/MyTasksPage";
 import { FlagsPage } from "@/features/tasks/FlagsPage";
 import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectPage } from "@/features/projects/ProjectPage";
@@ -43,7 +43,7 @@ export const router = createBrowserRouter([
       { path: "/meetings/:id", element: <MeetingPage /> },
       { path: "/projects", element: <ProjectsPage /> },
       { path: "/projects/:id", element: <ProjectPage /> },
-      { path: "/tasks", element: <TaskManagerPage /> },
+      { path: "/tasks", element: <MyTasksPage /> },
       { path: "/my-tasks", element: <Navigate to="/tasks" replace /> },
       { path: "/flags", element: <FlagsPage /> },
       { path: "/search", element: <SearchPage /> },

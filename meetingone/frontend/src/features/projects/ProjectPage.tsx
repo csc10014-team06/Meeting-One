@@ -8,26 +8,24 @@ import type { Meeting, MyTask, ProjectOverview } from "@/api/types";
 import { useProjectMember, useProjectOverview } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { asViewed, useViewAs } from "@/app/viewAs";
-import { daysUntil, fmtDate, fmtShort } from "@/lib/time";
+import { fmtDate, fmtShort } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Avatar, Button, Chip, DuePill, Empty, ErrorBox, Icon, Input, Modal, Pill, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "@/features/meetings/common";
 import { attachError } from "@/features/meetings/guestNames";
-import { WorkPill } from "@/features/tasks/TaskManagerPage";
-import { AssigneeList, personStatus } from "@/features/tasks/AssigneeStatus";
-import { Avatars, Pbar } from "./ProjectsPage";
+import { AssigneeList, FlagPill } from "@/features/tasks/AssigneeStatus";
+import { Avatars } from "./ProjectsPage";
 import { ProjectForm } from "./ProjectForm";
 import { errorText } from "@/api/errorText";
 
 type Tab = "overview" | "meetings" | "tasks" | "members";
-const overdue = (x: MyTask) => x.column !== "done" && x.column !== "flagged" && !!x.deadline && daysUntil(x.deadline) < 0;
 
 /** D17: a person filter matches a task when they are ANY of its assignees. */
 export const hasAssignee = (x: Pick<MyTask, "assignees">, uid: number) => x.assignees.some((a) => a.user_id === uid);
-/** Tasks where this member's OWN part is still open (to do / in progress, not flagged by them). */
-export const openFor = (tasks: MyTask[], uid: number) => tasks.filter((x) => x.assignees.some((a) => a.user_id === uid
-  && ["todo", "in_progress"].includes(personStatus(a, x.flags) ?? ""))).length;
+/** How many of the project's tasks this member is on (any part). */
+export const tasksFor = (tasks: MyTask[], uid: number) => tasks.filter((x) => hasAssignee(x, uid)).length;
+const isFlagged = (x: MyTask) => x.flags.length > 0;
 
 const meetingName = (m: Meeting) => m.title || m.audio?.file_name || m.meeting_id;
 
@@ -114,41 +112,29 @@ export function MeetingList({ items, detach }: { items: Meeting[]; detach?: bool
 
 function Overview({ d }: { d: ProjectOverview }) {
   const st = d.project.stats;
-  const cnt = (c: string) => d.tasks.filter((x) => x.column === c).length;
-  const od = d.tasks.filter(overdue).length;
   return (
     <>
       <div className="two-col">
         <div className="col-stack">
           <section className="card box">
-            <h2>{t.project.progress}</h2>
+            <h2>{t.project.taskCount}</h2>
             <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-              <span className="big-num">{Math.round(st.progress * 100)}%</span>
-              <span style={{ color: "var(--ink-400)", fontWeight: 600 }}>{t.project.doneOf(st.done, st.tasks)}</span>
+              <span className="big-num">{st.tasks}</span>
+              <span style={{ color: "var(--ink-400)", fontWeight: 600 }}>{t.projects.meetingsTasks(st.meetings, st.tasks)}</span>
             </div>
-            <div style={{ margin: "12px 0 10px" }}><Pbar pct={st.progress} /></div>
-            <div className="chips">
-              <Pill tone="success">{cnt("done")} {t.tm.cols.done}</Pill>
-              <Pill tone="info">{cnt("in_progress")} {t.tm.cols.in_progress}</Pill>
-              <Pill>{cnt("todo")} {t.tm.cols.todo}</Pill>
-              <Pill tone="danger">{cnt("flagged")} {t.tm.cols.flagged}</Pill>
-              {od > 0 && <Pill tone="warning">{od} {t.project.overdue}</Pill>}
-            </div>
-            <p className="hint" style={{ marginTop: 10 }}>{t.project.progressHint}</p>
+            {st.flagged > 0 && <div className="chips" style={{ marginTop: 10 }}><Pill tone="danger">{t.projects.flags(st.flagged)}</Pill></div>}
+            <p className="hint" style={{ marginTop: 10 }}>{t.project.taskHint}</p>
           </section>
           <section className="card box">
             <h2>{t.project.byMember}</h2>
-            {d.by_member.map((x) => {
-              const pct = x.total ? x.done / x.total : 0;
-              return (
-                <div key={x.user_id} className="member-row">
-                  <Avatar name={x.display_name} id={x.user_id} src={x.avatar_url} size={26} />
-                  <span>{x.full_name || x.display_name}</span>
-                  <Pbar pct={pct} blue={!(x.total && pct >= 0.75)} />
-                  <span className="r">{t.project.doneCount(x.done, x.total)}</span>
-                </div>
-              );
-            })}
+            {d.by_member.map((x) => (
+              <div key={x.user_id} className="member-row">
+                <Avatar name={x.display_name} id={x.user_id} src={x.avatar_url} size={26} />
+                <span>{x.full_name || x.display_name}</span>
+                <span>{x.flagged > 0 && <FlagPill />}</span>
+                <span className="r">{t.project.tasksN(x.total)}</span>
+              </div>
+            ))}
           </section>
         </div>
         <section className="card box">
@@ -172,11 +158,10 @@ function Overview({ d }: { d: ProjectOverview }) {
 
 function Tasks({ d, owner, meId }: { d: ProjectOverview; owner: boolean; meId: number }) {
   const [who, setWho] = useState<number | "all" | "none">("all");
-  const [st, setSt] = useState<string>("any");
+  const [st, setSt] = useState<"any" | "flagged">("any");
   const list = d.tasks.filter((x) => (who === "all" || (who === "none" ? !x.assignees.some((a) => a.user_id || a.guest_id) : hasAssignee(x, who)))
-    && (st === "any" || (st === "overdue" ? overdue(x) : x.column === st)));
-  const statuses: [string, string][] = [["any", t.project.any], ["todo", t.tm.cols.todo], ["in_progress", t.tm.cols.in_progress],
-    ["done", t.tm.cols.done], ["flagged", t.tm.cols.flagged], ["overdue", t.project.overdue]];
+    && (st === "any" || isFlagged(x)));
+  const statuses: ["any" | "flagged", string][] = [["any", t.project.any], ["flagged", t.tm.flagged]];
   return (
     <>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -188,14 +173,14 @@ function Tasks({ d, owner, meId }: { d: ProjectOverview; owner: boolean; meId: n
           </div>
         </div>
         <div className="filter-row">
-          <span>{t.project.status}</span>
+          <span>{t.project.flagFilter}</span>
           <div className="chips">{statuses.map(([k, l]) => <Chip key={k} pressed={st === k} onClick={() => setSt(k)}>{l}</Chip>)}</div>
         </div>
       </div>
       <section className="card" style={{ padding: "8px 12px" }}>
         {list.length ? (
           <table className="tbl">
-            <thead><tr><th>{t.cols.task}</th><th>{t.cols.assignee}</th><th>{t.cols.deadline}</th><th>{t.cols.status}</th><th /></tr></thead>
+            <thead><tr><th>{t.cols.task}</th><th>{t.cols.assignee}</th><th>{t.cols.deadline}</th><th /></tr></thead>
             <tbody>
               {list.map((x) => (
                 <tr key={`${x.meeting.meeting_id}/${x.task_id}`}>
@@ -206,9 +191,8 @@ function Tasks({ d, owner, meId }: { d: ProjectOverview; owner: boolean; meId: n
                     </small>
                   </td>
                   <td><AssigneeList rows={x.assignees} flags={x.flags} /></td>
-                  <td><DuePill deadline={x.deadline} done={x.column === "done"} /></td>
-                  <td><WorkPill status={x.column} /></td>
-                  <td style={{ textAlign: "right" }}>{x.column === "flagged" && (owner || x.meeting.host?.user_id === meId) && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}</td>
+                  <td><DuePill deadline={x.deadline} /></td>
+                  <td style={{ textAlign: "right" }}>{isFlagged(x) && (owner || x.meeting.host?.user_id === meId) && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}</td>
                 </tr>
               ))}
             </tbody>
@@ -226,19 +210,18 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
   const search = useUserSearch(q);
   const { privateDirectory } = useServerFlags();
   const others = (search.data ?? []).filter((u) => !d.project.members.some((m) => m.user_id === u.user_id));
-  const open = (uid: number) => openFor(d.tasks, uid);
   const fail = (e: unknown) => toast(errorText(e));
   return (
     <>
       <section className="card" style={{ padding: "8px 12px" }}>
         <table className="tbl">
-          <thead><tr><th>{t.project.colMember}</th><th>{t.project.colRole}</th><th>{t.project.colOpen}</th><th /></tr></thead>
+          <thead><tr><th>{t.project.colMember}</th><th>{t.project.colRole}</th><th>{t.project.colTasks}</th><th /></tr></thead>
           <tbody>
             {d.project.members.map((m) => (
               <tr key={m.user_id}>
                 <td className="t"><span className="who-cell"><Avatar name={m.display_name} id={m.user_id} src={m.avatar_url} size={28} /> <span>{m.full_name || m.display_name}<small>{m.email}</small></span></span></td>
                 <td>{m.role === "owner" ? <Pill tone="info">{t.project.owner}</Pill> : <Pill>{t.project.member}</Pill>}</td>
-                <td>{open(m.user_id)}</td>
+                <td>{tasksFor(d.tasks, m.user_id)}</td>
                 <td style={{ textAlign: "right" }}>
                   {owner && m.role !== "owner" && (
                     <Button variant="danger-outline" size="sm" disabled={member.isPending}
@@ -275,7 +258,7 @@ function Members({ d, owner }: { d: ProjectOverview; owner: boolean }) {
   );
 }
 
-/** 13 · Project overview (v2): progress, by member, summaries, meetings, tasks, members. Members see it; the owner
+/** 13 · Project overview (v2): task and flag counts, by member, summaries, meetings, tasks, members. Members see it; the owner
  *  edits settings and members. */
 export function ProjectPage() {
   const { id = "0" } = useParams();

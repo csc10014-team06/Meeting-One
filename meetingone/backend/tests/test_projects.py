@@ -1,4 +1,4 @@
-"""Projects, task manager (4 columns, note, flag), host resolving flags and the notification bell (D15)."""
+"""Projects, My tasks (read-only, flag), host resolving flags and the notification bell (D15; D20: no work status)."""
 import pytest
 
 from backend.tests.conftest import new_client, signup
@@ -32,8 +32,7 @@ def test_projects_crud_and_access(team):
     p = r.json()
     pid = p["project_id"]
     assert p["my_role"] == "owner" and [x["display_name"] for x in p["members"]] == ["Long", "Vy"]
-    assert p["stats"] == {"meetings": 0, "tasks": 0, "done": 0, "open": 0, "flagged": 0, "progress": 0.0,
-                          "last_meeting_date": None}
+    assert p["stats"] == {"meetings": 0, "tasks": 0, "flagged": 0, "last_meeting_date": None}
     assert host.post(f"{A}/projects", json={"name": "x", "start_date": "2026-12-01", "end_date": "2026-11-01"}).status_code == 422
     assert host.post(f"{A}/projects", json={"name": ""}).status_code == 422
     assert "project_added" in kinds(vy)
@@ -88,38 +87,38 @@ def open_wav():
     return wav_bytes(6)
 
 
-def test_task_manager_flag_and_resolve(confirmed):
+def test_my_tasks_flag_and_resolve(confirmed):
     host, vy, an = confirmed["host"], confirmed["vy"], confirmed["an"]
     mid, pid, ids = confirmed["mid"], confirmed["pid"], confirmed["ids"]
     n = vy.get(f"{A}/me/notifications").json()
     assert n["unread"] >= 1 and n["items"][0]["kind"] == "tasks_assigned" and n["items"][0]["params"]["count"] == len(ids)
 
     tm = vy.get(f"{A}/me/tasks").json()
-    assert tm["counts"] == {"todo": len(ids), "in_progress": 0, "done": 0, "flagged": 0}
+    assert len(tm["items"]) == len(ids) and tm["flagged"] == 0
     assert tm["projects"] == [{"project_id": pid, "name": "Library app", "archived": False}]
     first = tm["items"][0]
-    assert first["column"] == "todo" and first["project"]["project_id"] == pid and first["meeting"]["title"] == "Sprint 3"
+    assert first["flag"] is None and first["project"]["project_id"] == pid and first["meeting"]["title"] == "Sprint 3"
+    assert "work_status" not in first and "column" not in first  # D20: no work status in the app
     assert vy.get(f"{A}/me/tasks", params={"project_id": pid + 99}).json()["items"] == []
 
-    t0, t1 = ids[0], ids[1]
-    r = vy.patch(f"{A}/me/tasks/{mid}/{t0}", json={"work_status": "done", "progress_note": "  UI done, API next "})
-    assert r.status_code == 200 and r.json()["column"] == "done" and r.json()["progress_note"] == "UI done, API next"
-    assert "task_done" in kinds(host)
+    t1 = ids[1]
+    # D20: the work-status endpoints are gone
+    assert vy.patch(f"{A}/me/tasks/{mid}/{ids[0]}", json={"work_status": "done"}).status_code in (404, 405)
 
-    # flag: column Flagged, status cannot change meanwhile, host notified
+    # flag: the host is notified
     assert vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "made_up"}).status_code == 422
     assert vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task",
                                                              "suggested_user_id": confirmed["vy_id"]}).status_code == 422
     r = vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task", "note": "An has access",
                                                           "suggested_user_id": confirmed["an_id"]})
-    assert r.status_code == 201 and r.json()["column"] == "flagged" and r.json()["flag"]["suggested"]["display_name"] == "An"
+    assert r.status_code == 201 and r.json()["flag"]["reason"] == "not_my_task"
+    assert r.json()["flag"]["suggested"]["display_name"] == "An"
     assert vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "other"}).status_code == 409
-    assert vy.patch(f"{A}/me/tasks/{mid}/{t1}", json={"work_status": "done"}).status_code == 409
-    assert vy.get(f"{A}/me/tasks").json()["counts"]["flagged"] == 1
+    assert vy.get(f"{A}/me/tasks").json()["flagged"] == 1
     assert "flag_sent" in kinds(host)
 
-    # withdraw gives the task back its own status
-    assert vy.delete(f"{A}/me/tasks/{mid}/{t1}/flag").json()["column"] == "todo"
+    # withdraw closes my flag
+    assert vy.delete(f"{A}/me/tasks/{mid}/{t1}/flag").json()["flag"] is None
     assert vy.delete(f"{A}/me/tasks/{mid}/{t1}/flag").status_code == 404
     vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task", "suggested_user_id": confirmed["an_id"]})
 
@@ -156,9 +155,10 @@ def test_task_manager_flag_and_resolve(confirmed):
 
     # project overview
     ov = vy.get(f"{A}/projects/{pid}/overview").json()
-    assert ov["project"]["stats"]["meetings"] == 1 and ov["project"]["stats"]["done"] == 1
+    st = ov["project"]["stats"]
+    assert st["meetings"] == 1 and st["flagged"] == 0 and st["tasks"] == len(ov["tasks"])
     by = {x["display_name"]: x for x in ov["by_member"]}
-    assert by["Vy"]["done"] == 1 and by["An"]["total"] == 1
+    assert by["An"]["total"] == 1 and by["Vy"]["flagged"] == 0
     assert ov["meetings"][0]["meeting_id"] == mid and ov["summaries"][0]["summary"]
     assert ov["can_resolve_flags"] is False and host.get(f"{A}/projects/{pid}/overview").json()["can_resolve_flags"]
     assert [x["meeting_id"] for x in host.get(f"{A}/meetings", params={"project_id": pid}).json()["items"]] == [mid]
@@ -235,13 +235,13 @@ def test_project_stats_count_only_visible_meetings(app, team):
     assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 200
     assert host.get(f"{A}/projects/{pid}").json()["stats"]["tasks"] > 0
     assert vy.get(f"{A}/projects/{pid}").json()["stats"] == {
-        "meetings": 0, "tasks": 0, "done": 0, "open": 0, "flagged": 0, "progress": 0.0, "last_meeting_date": None}
+        "meetings": 0, "tasks": 0, "flagged": 0, "last_meeting_date": None}
     assert vy.get(f"{A}/projects/{pid}/overview").json()["tasks"] == []
 
 
-def test_multi_assignee_progress_and_flags(app, team):
-    """D17: a task is done only when every assignee (guest rows too) is done; by_member counts each person's own
-    part; two assignees can flag one task; reassign replaces only the flagger; remove resolves every flag."""
+def test_multi_assignee_counts_and_flags(app, team):
+    """D17: by_member counts every task a person is one of the assignees of; two assignees can flag one task;
+    reassign replaces only the flagger; remove resolves every flag. D20: no work status anywhere."""
     host, vy, an = team["host"], team["vy"], team["an"]
     vy_id, an_id, host_id = team["vy_id"], team["an_id"], team["h"]["user_id"]
     pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [vy_id, an_id]}).json()["project_id"]
@@ -265,53 +265,43 @@ def test_multi_assignee_progress_and_flags(app, team):
     def stats():
         return host.get(f"{A}/projects/{pid}").json()["stats"]
 
-    assert stats()["tasks"] == 3 and stats()["done"] == 0
-    vy.patch(f"{A}/me/tasks/{mid}/{t0}", json={"work_status": "done"})
-    an.patch(f"{A}/me/tasks/{mid}/{t0}", json={"work_status": "done"})
-    ov = host.get(f"{A}/projects/{pid}/overview").json()
-    assert stats()["done"] == 0  # the guest's part is still todo
-    assert next(t for t in ov["tasks"] if t["task_id"] == t0)["column"] == "in_progress"
-    assert host.patch(f"{url}/{t0}/assignees/guest/{gid}", json={"work_status": "done"}).status_code == 200
-    st = stats()
-    assert st["done"] == 1 and st["open"] == 2 and st["progress"] == round(1 / 3, 3)
-    vy.patch(f"{A}/me/tasks/{mid}/{t1}", json={"work_status": "done"})  # only Vy's part of t1
+    assert stats() == {"meetings": 1, "tasks": 3, "flagged": 0, "last_meeting_date": "2026-11-18"}
+    assert host.patch(f"{url}/{t0}/assignees/guest/{gid}", json={"work_status": "done"}).status_code in (404, 405)  # D20
+    assert all("work_status" not in a for a in host.get(f"{url}/{t0}").json()["assignees"])
     by = {x["display_name"]: x for x in host.get(f"{A}/projects/{pid}/overview").json()["by_member"]}
-    assert (by["Vy"]["total"], by["Vy"]["done"], by["Vy"]["open"]) == (3, 2, 1)
-    assert (by["An"]["total"], by["An"]["done"], by["An"]["open"]) == (3, 1, 2)
-    assert by["Long"]["total"] == 0
+    assert (by["Vy"]["total"], by["Vy"]["flagged"]) == (3, 0) and (by["An"]["total"], by["Long"]["total"]) == (3, 0)
 
-    # two flags on one task (one per person); each blocks only its own flagger
+    # two flags on one task (one per person)
     assert vy.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "not_my_task",
                                                           "suggested_user_id": host_id}).status_code == 201
     assert vy.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "other"}).status_code == 409
     assert an.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "wrong_deadline"}).status_code == 201
-    assert vy.patch(f"{A}/me/tasks/{mid}/{t2}", json={"work_status": "done"}).status_code == 409
     an.delete(f"{A}/me/tasks/{mid}/{t2}/flag")
-    assert an.patch(f"{A}/me/tasks/{mid}/{t2}", json={"work_status": "in_progress"}).status_code == 200
     an.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "wrong_deadline"})
-    st = stats()
-    assert st["flagged"] == 1 and st["done"] == 1 and st["open"] == 1
+    assert stats()["flagged"] == 1  # one task, two flags
+    by = {x["display_name"]: x for x in host.get(f"{A}/projects/{pid}/overview").json()["by_member"]}
+    assert by["Vy"]["flagged"] == 1 and by["An"]["flagged"] == 1
     flags = host.get(f"{A}/flags").json()["items"]
     assert len(flags) == 2 and {f["task"]["task_id"] for f in flags} == {t2}
     assert all(len(f["task"]["flags"]) == 2 and f["task"]["flag"]["flag_id"] == f["flag_id"] for f in flags)
     vy_flag = next(f for f in flags if f["by"]["user_id"] == vy_id)
     an_flag = next(f for f in flags if f["by"]["user_id"] == an_id)
-    assert an_flag["task"]["work_status"] == "in_progress" and vy_flag["task"]["work_status"] == "todo"
+    assert an_flag["task"]["flag"]["by"]["user_id"] == an_id and vy_flag["task"]["flag"]["by"]["user_id"] == vy_id
     # a co-assignee sees that Vy flagged, but not Vy's suggestion / note (those are for the host)
     assert vy_flag["suggested"]["user_id"] == host_id
     seen = next(t for t in an.get(f"{A}/me/tasks").json()["items"] if t["task_id"] == t2)["flags"]
     other = next(f for f in seen if f["by"]["user_id"] == vy_id)
     assert other["reason"] == "not_my_task" and other["suggested"] is None and other["note"] is None
 
-    # reassign Vy's flag: Long replaces only Vy's row; An keeps hers (status and flag)
+    # reassign Vy's flag: Long replaces only Vy's row; An keeps hers (and her flag)
     assert host.post(f"{A}/flags/{vy_flag['flag_id']}/resolve",
                      json={"action": "reassign", "user_id": vy_id}).status_code == 422  # the flagger
     r = host.post(f"{A}/flags/{vy_flag['flag_id']}/resolve", json={"action": "reassign", "user_id": host_id})
     assert r.status_code == 200
-    rows = [(a["user_id"], a["work_status"]) for a in r.json()["task"]["assignees"]]
-    assert rows == [(host_id, "todo"), (an_id, "in_progress")]
+    assert [a["user_id"] for a in r.json()["task"]["assignees"]] == [host_id, an_id]
     assert t2 not in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
-    assert [t["column"] for t in an.get(f"{A}/me/tasks").json()["items"] if t["task_id"] == t2] == ["flagged"]
+    assert [t["flag"]["reason"] for t in an.get(f"{A}/me/tasks").json()["items"] if t["task_id"] == t2] == \
+        ["wrong_deadline"]
 
     # reassigning to someone already on the task just removes the flagger
     vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task"})
@@ -320,12 +310,12 @@ def test_multi_assignee_progress_and_flags(app, team):
     assert [a["user_id"] for a in r.json()["task"]["assignees"]] == [an_id]
     assert "task_reassigned" not in [n["kind"] for n in an.get(f"{A}/me/notifications").json()["items"]]
 
-    # edit resets only the flagger's part; remove rejects the task and closes every flag on it
+    # edit changes the task and closes the flag; remove rejects the task and closes every flag on it
     an_fid = next(f["flag_id"] for f in host.get(f"{A}/flags").json()["items"] if f["task"]["task_id"] == t2)
-    host.patch(f"{A}/me/tasks/{mid}/{t2}", json={"work_status": "in_progress"})
     r = host.post(f"{A}/flags/{an_fid}/resolve", json={"action": "edit", "deadline": "2026-11-30T17:00"})
-    assert [(a["user_id"], a["work_status"]) for a in r.json()["task"]["assignees"]] == \
-        [(host_id, "in_progress"), (an_id, "todo")]
+    assert r.status_code == 200 and r.json()["resolution"] == "edited"
+    assert r.json()["task"]["deadline"] == "2026-11-30T17:00"
+    assert [a["user_id"] for a in r.json()["task"]["assignees"]] == [host_id, an_id]
     an.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "not_a_task"})
     host.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "other"})  # Long is an assignee of t2 now
     open_t2 = [f for f in host.get(f"{A}/flags").json()["items"] if f["task"]["task_id"] == t2]

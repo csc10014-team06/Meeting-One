@@ -2,7 +2,7 @@ import { confirmBlockers, isUnresolved, localBlockers } from "./tasks";
 import type { Task, TaskAssignee } from "./types";
 
 const row = (x: Partial<TaskAssignee>): TaskAssignee =>
-  ({ speaker_id: null, display_name: null, user_id: null, guest_id: null, work_status: null, progress_note: null, ...x });
+  ({ speaker_id: null, display_name: null, user_id: null, guest_id: null, ...x });
 
 const task = (id: string, status: Task["status"], user_id: number | null): Task => ({
   task_id: id, title: id, status, confidence: null, deadline: null, evidence: [{ segment_id: "seg_0001", quote: "x" }],

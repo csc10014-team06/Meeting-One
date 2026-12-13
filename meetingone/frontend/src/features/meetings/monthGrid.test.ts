@@ -1,4 +1,4 @@
-import { byDeadlineDay, monthGrid, monthOf, shiftMonth } from "./calendarGrid";
+import { byDay, monthGrid, monthOf, shiftMonth } from "./monthGrid";
 
 test("monthGrid starts on Monday and pads the first and last week", () => {
   const weeks = monthGrid({ year: 2026, month: 11 }); // December 2026: the 1st is a Tuesday
@@ -15,11 +15,8 @@ test("shiftMonth crosses year boundaries; monthOf reads YYYY-MM-DD", () => {
   expect(monthOf("2026-12-04")).toEqual({ year: 2026, month: 11 });
 });
 
-test("byDeadlineDay groups by the deadline's day, sorted by time, and skips tasks without one", () => {
-  const m = byDeadlineDay([
-    { id: 1, deadline: "2026-12-05T23:59" }, { id: 2, deadline: "2026-12-05T09:00" },
-    { id: 3, deadline: null }, { id: 4, deadline: "2026-12-06T10:00" }, { id: 5, deadline: "junk" },
-  ]);
-  expect([...m.keys()].sort()).toEqual(["2026-12-05", "2026-12-06"]);
-  expect(m.get("2026-12-05")?.map((x) => x.id)).toEqual([2, 1]);
+test("byDay groups by the day part and skips items without a valid date", () => {
+  const m = byDay([{ id: 1, date: "2026-12-05" }, { id: 2, date: "2026-12-05T09:00" }, { id: 3, date: null }, { id: 4, date: "junk" }]);
+  expect([...m.keys()]).toEqual(["2026-12-05"]);
+  expect(m.get("2026-12-05")?.map((x) => x.id)).toEqual([1, 2]);
 });

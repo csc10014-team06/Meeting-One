@@ -1,4 +1,5 @@
-"""Shared helpers for the task manager, flags and projects: which tasks are live work, open flags, who may resolve."""
+"""Shared helpers for My tasks, flags and projects: which tasks are confirmed work, open flags, who may resolve.
+No work status since D20: people track their work in Notion; the app keeps the confirmed tasks and their flags."""
 from __future__ import annotations
 
 from sqlalchemy import or_, select
@@ -46,35 +47,20 @@ def can_resolve(user: m.User, mt: m.Meeting) -> bool:
     return mt.host_user_id == user.user_id or bool(mt.project and mt.project.owner_user_id == user.user_id)
 
 
-def column(t: m.Task, flags: list[m.TaskFlag], me: int | None = None) -> str:
-    """Board column. For one person (My tasks): flagged while their own flag is open, else their own row's status.
-    For the whole task (projects, flags): flagged while anyone's flag is open, else the computed task status."""
-    if me is not None:
-        if my_flag(flags, me):
-            return "flagged"
-        row = next((a for a in t.assignees if a.user_id == me), None)
-        if row is not None:
-            return row.work_status or "todo"
-        return t.work_status or "todo"
-    return "flagged" if flags else (t.work_status or "todo")
-
-
 def work_item(s: Session, t: m.Task, mt: m.Meeting, flags: list[m.TaskFlag], cache: dict,
               me: int | None = None, private: bool = False) -> dict:
-    """A task as the task manager shows it: task + meeting + project + open flags + board column. With `me`, the
-    work status / note / flag / column are that person's own (D17); `flags` always lists every open flag.
-    `private` (a member's own My tasks): other people's flags keep only who/why, not their note or suggestion,
-    which are meant for the host."""
+    """A confirmed task with its meeting, project and open flags. With `me`, `flag` is that person's own open flag
+    (D17); `flags` always lists every open flag. `private` (a member's own My tasks): other people's flags keep only
+    who/why, not their note or suggestion, which are meant for the host."""
     if mt.meeting_id not in cache:
         cache[mt.meeting_id] = {g.segment_id: g for g in repo.segments(s, mt.meeting_id)}
     flag = my_flag(flags, me) if me is not None else (flags[0] if flags else None)
-    return {**serialize.task(t, cache[mt.meeting_id], me),
+    return {**serialize.task(t, cache[mt.meeting_id]),
             "meeting": {"meeting_id": mt.meeting_id, "title": mt.title, "meeting_date": mt.meeting_date,
                         "host": serialize.brief_or_none(mt.host)},
             "project": serialize.project_brief(mt.project) if mt.project else None,
             "flag": serialize.flag(flag) if flag else None,
-            "flags": [_shown(f, me if private else None) for f in flags],
-            "column": column(t, flags, me)}
+            "flags": [_shown(f, me if private else None) for f in flags]}
 
 
 def _shown(f: m.TaskFlag, viewer: int | None) -> dict:

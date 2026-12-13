@@ -1,10 +1,10 @@
-// Projects, task manager, flags and notifications (D15). Query keys are shared so one mutation refreshes every
-// screen that shows the same task (task manager, project page, home, flags page, sidebar badges).
+// Projects, My tasks, flags and notifications (D15). Query keys are shared so one mutation refreshes every
+// screen that shows the same task (My tasks, project page, home, flags page, sidebar badges). No work status (D20).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { keys as meetingKeys } from "./meetings";
 import type {
-  FlagItem, FlagReason, Meeting, MyTask, NotificationList, Page, Project, ProjectBrief, ProjectOverview, TaskColumn, WorkStatus,
+  FlagItem, FlagReason, Meeting, MyTask, NotificationList, Page, Project, ProjectBrief, ProjectOverview,
 } from "./types";
 
 export const wk = {
@@ -16,7 +16,7 @@ export const wk = {
   notes: ["notifications"] as const,
 };
 
-/** Everything that shows work status, flags or project progress. */
+/** Everything that shows my tasks, flags or project counts. */
 function useRefreshWork() {
   const qc = useQueryClient();
   return () => {
@@ -24,32 +24,13 @@ function useRefreshWork() {
   };
 }
 
-// ---- task manager -----------------------------------------------------------------------------------------------
+// ---- my tasks (read-only, D20) -----------------------------------------------------------------------------------
 
-export type MyTasksResponse = { items: MyTask[]; counts: Record<TaskColumn, number>; projects: ProjectBrief[] };
+/** `flagged` = how many of my tasks carry my own open flag. */
+export type MyTasksResponse = { items: MyTask[]; flagged: number; projects: ProjectBrief[] };
 
 export function useMyTasks() {
   return useQuery({ queryKey: wk.myTasks, queryFn: () => api<MyTasksResponse>("/me/tasks") });
-}
-
-export type MyTaskPatch = { work_status?: WorkStatus; progress_note?: string | null };
-
-export function useUpdateMyTask() {
-  const refresh = useRefreshWork();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ task, patch }: { task: MyTask; patch: MyTaskPatch }) =>
-      api<MyTask>(`/me/tasks/${task.meeting.meeting_id}/${task.task_id}`, { method: "PATCH", json: patch }),
-    // optimistic: the card moves at once (drag and drop), rolled back by the refetch if the server refuses
-    onMutate: ({ task, patch }) => {
-      qc.setQueryData<MyTasksResponse>(wk.myTasks, (d) => d && {
-        ...d,
-        items: d.items.map((x) => x.task_id === task.task_id && x.meeting.meeting_id === task.meeting.meeting_id
-          ? { ...x, ...patch, column: (patch.work_status ?? x.column) as TaskColumn } : x),
-      });
-    },
-    onSettled: refresh,
-  });
 }
 
 export function useFlagTask() {

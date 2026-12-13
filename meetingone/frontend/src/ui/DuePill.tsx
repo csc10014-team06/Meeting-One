@@ -2,8 +2,7 @@ import { daysUntil, fmtDeadline } from "@/lib/time";
 import { t } from "@/i18n";
 import { Pill } from "./Chip";
 
-export function DuePill({ deadline, done }: { deadline: string | null | undefined; done?: boolean }) {
-  if (done) return <Pill tone="success">{t.tasks.work.done}</Pill>;
+export function DuePill({ deadline }: { deadline: string | null | undefined }) {
   if (!deadline) return <Pill>{t.myTasks.noDate}</Pill>;
   const d = daysUntil(deadline);
   if (d < 0) return <Pill tone="danger">{t.myTasks.overdue} · {fmtDeadline(deadline)}</Pill>;

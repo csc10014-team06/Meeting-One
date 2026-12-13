@@ -52,7 +52,7 @@ def test_definition_of_done(app, client):  # client: runs the app startup (migra
         mine = c.get(f"{A}/me/tasks").json()["items"]
         assert mine, "every person has tasks"
         for t in mine:
-            assert t["meeting"]["meeting_id"] == mid and t["work_status"] == "todo"
+            assert t["meeting"]["meeting_id"] == mid and t["flag"] is None
             for e in t["evidence"]:
                 assert 0 <= e["start_ms"] <= e["end_ms"] <= 60_500 and e["quote"] in e["text"]
                 head = c.get(f"{A}/meetings/{mid}/audio", headers={"Range": "bytes=0-"})

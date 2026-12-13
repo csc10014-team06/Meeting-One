@@ -21,7 +21,6 @@ from .errors import ApiError, conflict, invalid, not_found
 router = APIRouter(tags=["Tasks"])
 DEADLINE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$")
 REVIEW = ("draft", "approved", "rejected")
-WORK = ("todo", "in_progress", "done")
 MAX_ASSIGNEES = 30
 
 
@@ -286,9 +285,6 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
         if t.review_status == "draft":  # only reached with approve_drafts
             t.review_status, t.reviewed_at = "approved", now
             t.reviewed_by_user_id, t.reviewed_by = a.user.user_id, a.user.display_name
-        if t.review_status == "approved":
-            for x in t.assignees:  # every person's own status, accounts and guests
-                x.work_status, x.work_updated_at = "todo", now
     mt.review_state, mt.confirmed_at = "confirmed", now
     per_person: dict[int, int] = {}  # accounts only: guests get no notifications (D16)
     for t in tasks:
@@ -300,44 +296,6 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
                                           "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
     s.flush()
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
-
-
-class GuestWorkIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    work_status: str | None = None
-    progress_note: str | None = Field(None, max_length=500)
-
-
-@router.patch("/meetings/{meeting_id}/tasks/{task_id}/assignees/guest/{guest_id}")
-def update_guest_work(task_id: str, guest_id: int, body: GuestWorkIn, a: MeetingAccess = Depends(access),
-                      s: Session = Depends(db)):
-    """Guests cannot sign in (D16), so the host sets the work status / note of a guest's part of a task (D17). Host
-    only, once the meeting is confirmed and the task approved; account rows are changed by their owner (My tasks)."""
-    a.require_host()
-    mt = a.meeting
-    if mt.review_state != "confirmed":
-        raise conflict("guest work can be updated once the meeting is confirmed")
-    t = _task(s, mt.meeting_id, task_id)
-    if t.review_status != "approved":
-        raise conflict("the task was removed", {"status": t.review_status})
-    row = next((x for x in t.assignees if x.guest_id == guest_id), None)
-    if row is None:
-        raise not_found("guest assignee")
-    f = body.model_fields_set
-    if not f:
-        raise invalid("give work_status and/or progress_note")
-    now = m.now_iso()
-    if "work_status" in f:
-        if body.work_status not in WORK:
-            raise invalid("work_status must be todo, in_progress or done", {"allowed": list(WORK)})
-        if body.work_status != row.work_status:
-            row.work_status, row.work_updated_at = body.work_status, now
-    if "progress_note" in f:
-        row.progress_note = (body.progress_note or "").strip() or None
-        row.progress_note_at = now if row.progress_note else None
-    t.updated_at = now
-    s.flush()
-    return serialize.task(t, _segs(s, mt.meeting_id))
 
 
 @router.delete("/meetings/{meeting_id}", status_code=204, tags=["Meetings"])

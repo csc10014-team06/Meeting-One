@@ -1,5 +1,5 @@
-// Pure helpers of the task manager's calendar view (no React, unit-tested in calendarGrid.test.ts).
-// Dates are local "YYYY-MM-DD" strings, the same day part as a task deadline "YYYY-MM-DDTHH:MM" (D10).
+// Pure helpers of the home page's meeting calendar (no React, unit-tested in monthGrid.test.ts).
+// Dates are local "YYYY-MM-DD" strings, like `meeting_date`.
 
 export type Month = { year: number; month: number }; // month 0-11
 
@@ -27,14 +27,13 @@ export function monthGrid({ year, month }: Month): (string | null)[][] {
   return weeks;
 }
 
-/** Tasks grouped by the day of their deadline; tasks without a deadline are left out (never guessed, rule 6). */
-export function byDeadlineDay<T extends { deadline?: string | null }>(items: T[]): Map<string, T[]> {
+/** Items grouped by their day ("YYYY-MM-DD..."); items without a valid date are left out. Keeps the input order. */
+export function byDay<T extends { date?: string | null }>(items: T[]): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const x of items) {
-    if (!x.deadline || !/^\d{4}-\d{2}-\d{2}/.test(x.deadline)) continue;
-    const day = x.deadline.slice(0, 10);
+    if (!x.date || !/^\d{4}-\d{2}-\d{2}/.test(x.date)) continue;
+    const day = x.date.slice(0, 10);
     out.set(day, [...(out.get(day) ?? []), x]);
   }
-  for (const list of out.values()) list.sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""));
   return out;
 }

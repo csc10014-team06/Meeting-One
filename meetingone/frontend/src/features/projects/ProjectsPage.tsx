@@ -7,10 +7,6 @@ import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Pill, Spinner } from "@/ui
 import { t } from "@/i18n";
 import { ProjectForm } from "./ProjectForm";
 
-export function Pbar({ pct, blue }: { pct: number; blue?: boolean }) {
-  return <span className={`pbar ${blue ? "blue" : ""}`}><i style={{ width: `${Math.round(pct * 100)}%` }} /></span>;
-}
-
 /** v2 avs(): avatars side by side (not stacked). */
 export function Avatars({ people, size = 26 }: { people: { user_id: number; display_name: string; avatar_url?: string | null }[]; size?: number }) {
   return (
@@ -23,7 +19,7 @@ export function Avatars({ people, size = 26 }: { people: { user_id: number; disp
 // project dot colours, same order as the sidebar list
 const DOTS = ["d-info", "d-success", "d-warning", "d-rec", "d-neutral"];
 
-/** v3 (Figma 12): dot + name, members · meetings, progress "x/y done", avatars; flags and archived as pills. */
+/** v3 (Figma 12): dot + name, members · meetings, task count, avatars; flags and archived as pills. */
 function ProjectCard({ p, i }: { p: Project; i: number }) {
   const st = p.stats;
   return (
@@ -36,8 +32,7 @@ function ProjectCard({ p, i }: { p: Project; i: number }) {
         </span>
       </div>
       <span className="pc-prog">
-        <span className="pc-prog-row"><span>{t.project.progress}</span><span>{t.project.doneOf(st.done, st.tasks)}</span></span>
-        <Pbar pct={st.progress} />
+        <span className="pc-prog-row"><span>{t.project.taskCount}</span><span>{t.project.tasksN(st.tasks)}</span></span>
       </span>
       <span className="pc-foot">
         <Avatars people={p.members} size={22} />

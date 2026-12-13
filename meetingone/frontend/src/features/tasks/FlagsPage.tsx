@@ -131,7 +131,7 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
   );
 }
 
-/** 17 · Flags to resolve (v2, host): flags members sent from their task manager on meetings I host or projects I
+/** 17 · Flags to resolve (v2, host): flags members sent from My tasks on meetings I host or projects I
  *  own. Keep (with a reply), edit, reassign or remove; the people involved are notified. */
 export function FlagsPage() {
   const q = useFlags();
