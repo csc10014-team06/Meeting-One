@@ -205,7 +205,7 @@ account link.
 | Recording | timer, level meter, **Dừng**; mic denied: how to allow it |
 | Voice saved | play + Ghi lại + Xoá |
 | Trello not linked | C4 username field + **Liên kết** |
-| Trello linking | (proof step, pending D22 open point: code in Trello bio or owner approval) |
+| Trello linking | spinner on **Liên kết** while the app checks the username with Trello; unknown username → "Không có tài khoản Trello tên này" |
 | Trello linked | "@username" + Bỏ liên kết; 409 → "Tài khoản Trello này đã liên kết với người khác" |
 | Trello off on server | C4 hidden |
 
