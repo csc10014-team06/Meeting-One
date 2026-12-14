@@ -324,6 +324,12 @@ class TrelloBoard(Base):
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
 
 
+class TrelloInstall(Base):
+    """One random id per database: part of each board's ID line, so servers sharing a token keep their own boards."""
+    __tablename__ = "trello_install"
+    install_id: Mapped[str] = mapped_column(String, primary_key=True)
+
+
 class TrelloBoardMember(Base):
     """A Trello member the app added to a project's board. The app removes only these, never people added by hand."""
     __tablename__ = "trello_board_members"

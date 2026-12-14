@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ..db import models as m
 from ..db import repo
 from ..services import directory, quota, storage
+from ..services.trello import FAKE_PREFIX
 from ..settings import Settings
 from . import serialize
 from .deps import MeetingAccess, access, current_user, db, settings
@@ -242,9 +243,13 @@ class MeetingProjectIn(BaseModel):
 def set_project(body: MeetingProjectIn, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
     """Attach the meeting to a project the host is a member of (also after confirm), or detach it with null.
     Attaching gives the project owner flag rights on the meeting, so the caller must own the project or its owner must
-    have taken part in the meeting. The current project again is a no-op. Participants are not added to the project."""
+    have taken part in the meeting. The current project again is a no-op. Participants are not added to the project.
+    Once tasks of the meeting are on a project's Trello board, the meeting stays in that project (D20): its other
+    tasks would land on another board."""
     a.require_host()
     mt = a.meeting
+    if body.project_id != mt.project_id and _on_trello(s, mt.meeting_id):
+        raise conflict("tasks of this meeting are already on the project's Trello board: it stays in that project")
     if body.project_id is None:
         mt.project_id = None
     elif body.project_id != mt.project_id:
@@ -257,3 +262,10 @@ def set_project(body: MeetingProjectIn, a: MeetingAccess = Depends(access), s: S
     s.flush()
     s.refresh(mt)
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+def _on_trello(s: Session, meeting_id: str) -> bool:
+    """A real card exists (cards of the fake client do not count: nothing was sent)."""
+    return s.execute(select(m.TrelloCard.task_id).where(
+        m.TrelloCard.meeting_id == meeting_id, m.TrelloCard.card_id.is_not(None),
+        m.TrelloCard.card_id.not_like(FAKE_PREFIX + "%")).limit(1)).first() is not None

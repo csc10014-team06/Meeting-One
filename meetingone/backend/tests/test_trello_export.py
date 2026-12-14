@@ -12,7 +12,14 @@ from backend.db.models import TrelloBoard, TrelloBoardMember, TrelloCard, Trello
 from backend.db.session import MIGRATIONS, upgrade
 from backend.services import export_trello
 from backend.services.pipeline_adapter import FakeAdapter
-from backend.services.trello import Board, Card, Member, TrelloError, card_key
+from backend.services.trello import (
+    Board,
+    Card,
+    FakeTrelloClient,
+    Member,
+    TrelloError,
+    card_key,
+)
 from backend.settings import Settings
 from backend.tests.conftest import new_client, signup
 from backend.tests.test_meetings_flow import upload, voice
@@ -27,7 +34,8 @@ class Trello:
     def __init__(self):
         self.cards, self.fields, self.created, self.lookups, self.fail = {}, {}, [], 0, {}
         self.lookup_error = self.board_error = self.member_error = None
-        self.boards, self.opened, self.on_board, self.removed = {}, [], {}, []
+        self.boards, self.opened, self.keys, self.on_board, self.removed = {}, [], [], {}, []
+        self.add_error, self.remove_error = {}, None  # {member_id: error}; an error for every removal
         self.accounts = {"vy_t": "m-vy", "long_h": "m-long", "an_n": "m-an"}
 
     def find_member(self, username):
@@ -35,17 +43,26 @@ class Trello:
             raise self.member_error
         return Member(self.accounts[username], username) if username in self.accounts else None
 
-    def open_board(self, project_id, name):
+    def open_board(self, key, name):
+        project_id = int(key.split("/")[1])
         self.opened.append(project_id)
+        self.keys.append(key)
         if self.board_error:
             raise self.board_error
         return self.boards.setdefault(project_id, Board(f"board-{project_id}", f"https://trello.com/b/{project_id}",
                                                         f"list-{project_id}"))
 
+    def board_members(self, board_id):
+        return set(self.on_board.get(board_id, set()))
+
     def add_board_member(self, board_id, member_id):
+        if member_id in self.add_error:
+            raise self.add_error[member_id]
         self.on_board.setdefault(board_id, set()).add(member_id)
 
     def remove_board_member(self, board_id, member_id):
+        if self.remove_error:
+            raise self.remove_error
         self.removed.append(member_id)
         self.on_board.setdefault(board_id, set()).discard(member_id)
 
@@ -313,11 +330,13 @@ def test_a_bug_marks_the_export_failed(review, trello):
 def test_a_fake_export_can_be_done_for_real_later(review):
     review.confirm()
     assert review.export.state == "fake"
+    with review.app.state.db.session() as s:  # the fake client stores no board
+        assert s.get(TrelloBoard, review.pid) is None
     real = review.app.state.jobs.trello = Trello()
     review.export_again()
     assert len(real.created) == len(review.kept) and review.export.state == "done"
     assert not any(c.card_id.startswith("fake-") for c in review.cards.values())
-    with review.app.state.db.session() as s:  # the fake board was replaced by the real one
+    with review.app.state.db.session() as s:
         assert s.get(TrelloBoard, review.pid).board_id == f"board-{review.pid}"
 
 
@@ -406,7 +425,7 @@ def test_link_a_trello_account(review, trello, app):
     r = link(vy, " @Vy_T ")
     assert r.status_code == 200 and r.json()["trello_username"] == "vy_t"
     assert vy.get(f"{A}/me").json()["trello_username"] == "vy_t"
-    for name, status in [("x!", 422), ("no_such_person", 422)]:
+    for name, status in [("x!", 422), ("abc\n", 422), ("no_such_person", 422)]:
         res = link(vy, name)
         assert res.status_code == status and res.json()["error"]["details"]["field"] == "trello_username"
     other = new_client(app)
@@ -444,6 +463,111 @@ def test_board_members_follow_the_project(review, trello, app):
     assert trello.on_board[board] == {"m-long", "m-teacher"} and sorted(trello.removed) == ["m-an", "m-vy"]
     with app.state.db.session() as s:
         assert {r.member_id for r in s.query(TrelloBoardMember)} == {"m-long"}
+
+
+def test_a_member_added_by_hand_is_never_removed(review, trello):
+    """Vy was on the board before the app made her a member: the app does not track her, so it never removes her."""
+    assert link(review.vy, "vy_t").status_code == 200
+    trello.boards[review.pid] = Board(f"board-{review.pid}", "u", f"list-{review.pid}")
+    trello.on_board[f"board-{review.pid}"] = {"m-vy"}
+    review.confirm()
+    assert trello.fields[review.key(review.kept[0])]["idMembers"] == "m-vy"  # on the board, so on her cards
+    assert review.host.delete(f"{A}/projects/{review.pid}/members/{review.vy_id}").status_code == 200
+    review.app.state.jobs.wait_idle()
+    assert trello.removed == [] and "m-vy" in trello.on_board[f"board-{review.pid}"]
+
+
+def test_an_add_trello_refuses_leaves_only_that_person_off(review, trello):
+    """A closed Trello account: the person is not put on the cards, the rest of the export goes on."""
+    assert link(review.host, "long_h").status_code == 200
+    assert link(review.vy, "vy_t").status_code == 200
+    trello.add_error["m-vy"] = TrelloError("Trello HTTP 404: member not found", stop=True, status=404)
+    review.confirm()
+    assert review.export.state == "done" and trello.on_board[f"board-{review.pid}"] == {"m-long"}
+    assert all("idMembers" not in f for f in trello.fields.values())  # Vy is not on the board
+    with review.app.state.db.session() as s:
+        assert {r.member_id for r in s.query(TrelloBoardMember)} == {"m-long"}
+
+
+def test_a_failed_removal_stops_the_export(review, trello, app):
+    """Someone who left the project must not see new cards: the export waits until the removal works."""
+    assert link(review.vy, "vy_t").status_code == 200
+    review.confirm()
+    with app.state.db.session() as s:  # some cards still to send when Vy leaves
+        s.get(TrelloExport, review.mid).state = "partial"
+        for tid in review.kept[1:]:
+            s.delete(s.get(TrelloCard, (review.mid, tid)))
+    trello.cards.clear()
+    trello.created.clear()
+    trello.remove_error = TrelloError("Trello HTTP 500: server error")
+    assert review.host.delete(f"{A}/projects/{review.pid}/members/{review.vy_id}").status_code == 200
+    app.state.jobs.wait_idle()
+    assert review.retry().status_code == 202
+    app.state.jobs.wait_idle()
+    assert (review.export.state, review.export.error) == ("partial", "Trello HTTP 500: server error")
+    assert trello.created == [] and "m-vy" in trello.on_board[f"board-{review.pid}"]
+    trello.remove_error = None
+    assert review.retry().status_code == 202
+    app.state.jobs.wait_idle()
+    assert review.export.state == "done" and trello.removed == ["m-vy"]
+    assert len(trello.created) == len(review.kept) - 1
+
+
+def test_start_up_checks_every_board(review, trello, monkeypatch):
+    """A removal queued just before the server stopped is done at the next start."""
+    assert link(review.vy, "vy_t").status_code == 200
+    review.confirm()
+    jobs = review.app.state.jobs
+    monkeypatch.setattr(jobs, "submit_sync", lambda project_id: None)  # the stop: the queued update is lost
+    assert review.host.delete(f"{A}/projects/{review.pid}/members/{review.vy_id}").status_code == 200
+    monkeypatch.undo()
+    assert "m-vy" in trello.on_board[f"board-{review.pid}"]
+    jobs.recover()  # the next start
+    jobs.wait_idle()
+    assert trello.removed == ["m-vy"]
+
+
+def test_the_fake_client_never_touches_real_boards(review, trello):
+    """Running with fake keys for a while does not forget who the app put on the real boards."""
+    assert link(review.vy, "vy_t").status_code == 200
+    review.confirm()
+    jobs = review.app.state.jobs
+    jobs.trello = FakeTrelloClient()
+    assert review.host.delete(f"{A}/projects/{review.pid}/members/{review.vy_id}").status_code == 200
+    jobs.wait_idle()
+    with review.app.state.db.session() as s:
+        assert {r.member_id for r in s.query(TrelloBoardMember)} == {"m-vy"}  # still tracked
+    jobs.trello = trello
+    jobs.recover()
+    jobs.wait_idle()
+    assert trello.removed == ["m-vy"]
+
+
+def test_a_meeting_with_cards_in_trello_stays_in_its_project(review, trello):
+    review.confirm()
+    other = review.host.post(f"{A}/projects", json={"name": "Other"}).json()["project_id"]
+    for project_id in (other, None):
+        r = review.host.put(f"{A}/meetings/{review.mid}/project", json={"project_id": project_id})
+        assert r.status_code == 409 and "stays in that project" in r.json()["error"]["message"]
+    assert review.host.put(f"{A}/meetings/{review.mid}/project", json={"project_id": review.pid}).status_code == 200
+
+
+def test_a_fake_export_does_not_pin_the_project(review):
+    review.confirm()
+    other = review.host.post(f"{A}/projects", json={"name": "Other"}).json()["project_id"]
+    assert review.host.put(f"{A}/meetings/{review.mid}/project", json={"project_id": other}).status_code == 200
+
+
+def test_each_server_has_its_own_boards(review, trello, tmp_path):
+    """Boards are found by "<install id>/<project id>": another database's project 1 is not this project 1."""
+    review.confirm()
+    other = create_app(Settings(data_dir=tmp_path / "other", env_file=tmp_path / "missing.env", fake_delay=0),
+                       FakeAdapter(delay=0))
+    upgrade(other.state.settings.db_url)
+    with review.app.state.db.session() as s1, other.state.db.session() as s2:
+        mine, theirs = export_trello.board_key_of(s1, 1), export_trello.board_key_of(s2, 1)
+        assert trello.keys == [export_trello.board_key_of(s1, review.pid)]
+    assert mine != theirs and mine.endswith("/1") and len(mine.split("/")[0]) == 16
 
 
 def test_a_link_before_the_board_exists_waits_for_the_first_export(review, trello):

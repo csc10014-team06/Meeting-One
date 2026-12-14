@@ -89,8 +89,11 @@ class JobRunner:
             log.warning("sign-up is open and TRELLO_EXPORT_EMAILS is empty: anyone can write to the team's Trello")
         with self.db.session() as s:
             waiting = export_trello.pending_meetings(s)
+            boards = [] if self.trello.fake else export_trello.board_projects(s)
         for meeting_id in waiting:
             self.submit_export(meeting_id)
+        for project_id in boards:  # a member change queued just before the stop is not lost
+            self.submit_sync(project_id)
 
     def shutdown(self) -> None:
         self.pool.shutdown(wait=False, cancel_futures=True)

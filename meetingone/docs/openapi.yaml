@@ -568,6 +568,8 @@ paths:
         participant of the meeting: otherwise 403 `{"error": {"code": "forbidden", "message": "the project owner must
         take part in the meeting", "details": {"field": "project_id"}}}`. Sending the meeting's current project_id is a
         no-op 200 (even if that project is archived). null detaches. Participants are not added to the project.
+        D20: once tasks of the meeting are on its project's Trello board (real cards, not the fake client's), moving or
+        detaching it answers 409: its other tasks would land on another board.
       operationId: setMeetingProject
       requestBody:
         required: true
@@ -576,6 +578,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/status:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]

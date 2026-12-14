@@ -85,40 +85,45 @@ def test_open_board_creates_a_private_board_with_the_three_lists():
                            Answer(body={"id": "b1", "shortUrl": "https://trello.com/b/b1"}),
                            Answer(body=[]), Answer(body={"id": "l1"}), Answer(body={"id": "l2"}),
                            Answer(body={"id": "l3"}))
-    assert client.open_board(7, "Library app") == Board("b1", "https://trello.com/b/b1", "l1")
+    assert client.open_board("i1/7", "Library app") == Board("b1", "https://trello.com/b/b1", "l1")
     assert [(c[0], c[1]) for c in http.calls] == [("GET", "/members/me/boards"), ("POST", "/boards"),
                                                   ("GET", "/boards/b1/lists"), ("POST", "/lists"), ("POST", "/lists"),
                                                   ("POST", "/lists")]
     made = http.calls[1][2]["json"]
     assert made["name"] == "Library app" and made["prefs_permissionLevel"] == "private"
     assert made["idOrganization"] == "ws1" and made["defaultLists"] is False
-    assert made["desc"].endswith("MeetingOne project: 7")
+    assert made["desc"].endswith("MeetingOne project: i1/7")
     assert [c[2]["json"]["name"] for c in http.calls[3:]] == ["Cần làm", "Đang làm", "Xong"]
 
 
 def test_open_board_finds_the_board_made_before_a_stop():
     """The board was created, then the server stopped before saving it: it is found by its ID line, and the missing
-    lists are added."""
-    boards = [{"id": "b9", "desc": trello.board_description(7), "idOrganization": "ws1", "closed": False, "url": "u9"},
-              {"id": "b8", "desc": trello.board_description(77), "idOrganization": "ws1"},
-              {"id": "b7", "desc": trello.board_description(7), "idOrganization": "other-ws"}]
+    lists are added. Another server's project 7 (another install id) is not this one."""
+    boards = [{"id": "b9", "desc": trello.board_description("i1/7"), "idOrganization": "ws1", "closed": False,
+               "url": "u9"},
+              {"id": "b8", "desc": trello.board_description("i1/77"), "idOrganization": "ws1"},
+              {"id": "b6", "desc": trello.board_description("i2/7"), "idOrganization": "ws1"},
+              {"id": "b7", "desc": trello.board_description("i1/7"), "idOrganization": "other-ws"}]
     client, http, _ = make(Answer(body=boards), Answer(body=LISTS[:1]), Answer(body={"id": "l2"}),
                            Answer(body={"id": "l3"}))
-    assert client.open_board(7, "Library app") == Board("b9", "u9", "l1")
+    assert client.open_board("i1/7", "Library app") == Board("b9", "u9", "l1")
     assert [c[2]["json"]["name"] for c in http.calls if c[1] == "/lists"] == ["Đang làm", "Xong"]
     assert not any(c[1] == "/boards" for c in http.calls)
 
 
 def test_a_closed_board_is_reported_not_replaced():
-    client, http, _ = make(Answer(body=[{"id": "b9", "desc": trello.board_description(7), "idOrganization": "ws1",
+    client, http, _ = make(Answer(body=[{"id": "b9", "desc": trello.board_description("i1/7"), "idOrganization": "ws1",
                                          "closed": True}]))
     with pytest.raises(TrelloError, match="closed") as e:
-        client.open_board(7, "Library app")
+        client.open_board("i1/7", "Library app")
     assert e.value.stop and len(http.calls) == 1
 
 
 def test_board_members():
-    client, http, _ = make(Answer(body={}), Answer(body={}), Answer(404, text="not a member"), Answer(401, text="no"))
+    client, http, _ = make(Answer(body=[{"id": "m1"}, {"id": "m2"}, {}]), Answer(body={}), Answer(body={}),
+                           Answer(404, text="not a member"), Answer(401, text="no"))
+    assert client.board_members("b1") == {"m1", "m2"}
+    assert http.calls.pop(0)[:2] == ("GET", "/boards/b1/members")
     client.add_board_member("b1", "m1")
     client.remove_board_member("b1", "m1")
     client.remove_board_member("b1", "m2")  # not on the board any more
@@ -127,6 +132,7 @@ def test_board_members():
     assert [(c[0], c[1]) for c in http.calls[:2]] == [("PUT", "/boards/b1/members/m1"),
                                                      ("DELETE", "/boards/b1/members/m1")]
     assert http.calls[0][2]["json"] == {"type": "normal"}
+    assert all(c[2]["allow_redirects"] is False for c in http.calls)  # a redirect would carry the key and token
 
 
 def test_existing_cards_include_archived_ones_and_need_the_id_line():
@@ -209,8 +215,10 @@ def test_missing_keys_are_named(keys):
 
 def test_the_fake_client_sends_nothing():
     fake = FakeTrelloClient()
-    board = fake.open_board(3, "P")
-    assert fake.open_board(3, "P") == board and board.board_id.startswith("fake-")
+    board = fake.open_board("i1/3", "P")
+    assert fake.open_board("i1/3", "P") == board and board.board_id.startswith("fake-")
+    fake.add_board_member(board.board_id, "m1")
+    assert fake.board_members(board.board_id) == {"m1"}
     assert fake.find_member("vy_t").member_id == "fake-member-vy_t"
     card = fake.create_card(board.todo_list_id, fields())
     assert card.card_id.startswith("fake-") and "trello.example" in card.url and fake.existing_cards("x") == {}
@@ -277,6 +285,16 @@ def test_long_text_keeps_the_id_line():
     f = fields(title="t" * 20000, evidence=[("seg_0001", "q" * 30000), ("seg_0002", "r" * 30000)])
     assert len(f["name"]) == trello.TEXT_LIMIT and len(f["desc"]) <= trello.TEXT_LIMIT
     assert card_key(f["desc"]) == "mtg_1/task_0001" and "…" in f["desc"]
+
+
+def test_user_text_cannot_make_a_link():
+    """A spoken "[x](http://...)" or a crafted name stays text in Trello's markdown."""
+    f = fields(evidence=[("seg_0001", "xem [ở đây](http://evil.example) nhé")], assignees=["**An**"],
+               meeting="<b>Họp</b> (2026-12-13)", deadline_text="ngay")
+    d = f["desc"]
+    assert "\\[ở đây\\](http://evil.example)" in d and "](http://evil" not in d.replace("\\]", "")
+    assert "\\<b\\>Họp\\</b\\>" in d and "**An**" in d and "(2026-12-13)" in d
+    assert "[Mở trong MeetingOne](https://app.example/" in d  # the app's own link stays a link
 
 
 def test_line_breaks_in_quotes_stay_inside_the_quote():

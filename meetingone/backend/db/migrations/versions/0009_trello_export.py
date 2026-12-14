@@ -8,6 +8,8 @@ person's linked Trello account.
   added by hand).
 - users.trello_username / trello_member_id: the account a person linked in their profile; one app account per Trello
   account.
+- trello_install: one random id for this server's database. Boards are found again by "<install id>/<project id>", so
+  two servers that share a token (a laptop and the shared host) never take each other's boards.
 Separate tables, so `tasks`, `meetings` and `projects` stay as they are; deleting a meeting, task or project removes
 its rows. Plan 1 (planned meetings) owns revision 0008. Whoever merges second points down_revision at the other one.
 
@@ -59,6 +61,11 @@ CREATE TABLE trello_boards (
     created_at   TEXT NOT NULL DEFAULT {NOW}
 );
 
+CREATE TABLE trello_install (
+    install_id TEXT PRIMARY KEY CHECK (length(install_id) = 16)
+);
+INSERT INTO trello_install (install_id) VALUES (lower(hex(randomblob(8))));
+
 CREATE TABLE trello_board_members (
     project_id INTEGER NOT NULL REFERENCES trello_boards (project_id) ON DELETE CASCADE,
     member_id  TEXT NOT NULL,
@@ -75,6 +82,7 @@ DROP INDEX IF EXISTS users_trello_member;
 ALTER TABLE users DROP COLUMN trello_member_id;
 ALTER TABLE users DROP COLUMN trello_username;
 DROP TABLE IF EXISTS trello_board_members;
+DROP TABLE IF EXISTS trello_install;
 DROP TABLE IF EXISTS trello_boards;
 DROP TABLE IF EXISTS trello_cards;
 DROP TABLE IF EXISTS trello_exports;

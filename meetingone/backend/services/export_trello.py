@@ -7,7 +7,9 @@ exports again. A meeting in no project is `skipped`: boards are per project (att
 
 Board members: the project's members with a linked Trello account are added to its private board, and removed when
 they leave the project or unlink their account (only people the app added, never people added by hand). This runs at
-each export and, through `request_sync()`, after a change of project members or of a person's linked account.
+each export, through `request_sync()` after a change of project members or of a person's linked account, and for every
+board at start-up (a change queued just before a stop is not lost). The fake client stores no board and tracks no
+member, so switching between fake and real never touches the real boards.
 
 One run at a time: "pending" means queued or running. The app's Retry and the command line both take the export with
 `claim()`, a single UPDATE that only succeeds when no other run holds it, so two runs never create the same cards.
@@ -31,7 +33,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
 from ..db import models as m
-from ..db.models import TrelloBoard, TrelloBoardMember, TrelloCard, TrelloExport
+from ..db.models import (
+    TrelloBoard,
+    TrelloBoardMember,
+    TrelloCard,
+    TrelloExport,
+    TrelloInstall,
+)
 from ..db.session import Database, upgrade
 from ..settings import Settings, get_settings
 from .trello import (
@@ -122,7 +130,8 @@ def pending_meetings(s: Session) -> list[str]:
 
 # ---- job ----
 def export_meeting(db: Database, meeting_id: str, client: TrelloClient, base_url: str) -> str | None:
-    """Send what is not in Trello yet; returns the new state (None: the meeting was deleted or is not confirmed)."""
+    """Send what is not in Trello yet; returns the new state (None: the meeting was deleted or is not confirmed).
+    Order: the board, then its members, then the cards, so a card only names people who are on the board now."""
     with db.session() as s:
         mt = s.get(m.Meeting, meeting_id)
         if mt is None or mt.review_state != "confirmed":  # rule 1: nothing leaves before a person confirmed it
@@ -130,15 +139,17 @@ def export_meeting(db: Database, meeting_id: str, client: TrelloClient, base_url
         if mt.project is None:
             _set_state(s, meeting_id, "skipped", NO_PROJECT)
             return "skipped"
-        project_id, project_name = mt.project.project_id, mt.project.name
-        on_board = _linked_members(mt.project, client.fake)
-        todo = _payloads(s, mt, client, base_url, on_board)
+        project_id, project_name, key = mt.project.project_id, mt.project.name, board_key_of(s, mt.project.project_id)
     error = None
-    board: Board | None = None
-    known: dict = {}
+    todo: list[tuple[str, dict | TrelloError]] = []
     try:
-        board = _board(db, client, project_id, project_name)
-        _sync_members(db, client, project_id, board.board_id)
+        board = _board(db, client, project_id, key, project_name)
+        on_board = _sync_members(db, client, project_id, board.board_id)
+        with db.session() as s:
+            mt = s.get(m.Meeting, meeting_id)
+            if mt is None:
+                return None
+            todo = _payloads(s, mt, client, base_url, on_board)
         known = client.existing_cards(board.board_id) if todo else {}
     except TrelloError as e:
         todo, error = [], str(e)
@@ -160,73 +171,109 @@ def export_meeting(db: Database, meeting_id: str, client: TrelloClient, base_url
 
 
 def sync_project(db: Database, client: TrelloClient, project_id: int) -> None:
-    """Board members after a change of project members or of a linked account. A project without a board yet gets its
-    members when its first meeting is exported."""
+    """Board members after a change of project members or of a linked account, and for every board at start-up. A
+    project without a board yet gets its members when its first meeting is exported."""
+    if client.fake:  # fake boards are never stored and real ones are not the fake client's to change
+        return
     with db.session() as s:
         row = s.get(TrelloBoard, project_id)
         board_id = row.board_id if row else None
-    if board_id is None or (board_id.startswith(FAKE_PREFIX) and not client.fake):  # the real one is made at export
+    if board_id is None:
         return
     try:
         _sync_members(db, client, project_id, board_id)
-    except TrelloError as e:  # the next export of the project tries again
+    except TrelloError as e:  # the next export of the project, or the next start, tries again
         log.warning("board members of project %s not updated: %s", project_id, e)
 
 
-def _linked_members(p: m.Project, fake: bool) -> dict[int, str]:
-    """user_id -> Trello member id of the project's members who linked an account: the people on its board. An account
-    linked while the server used the fake client has a fake id: the real client leaves it out (link it again)."""
-    return {x.user_id: x.user.trello_member_id for x in p.members
+def board_projects(s: Session) -> list[int]:
+    """Projects that have a board: their members are checked again at start-up (a change may have been lost)."""
+    return list(s.execute(select(TrelloBoard.project_id).order_by(TrelloBoard.project_id)).scalars())
+
+
+def board_key_of(s: Session, project_id: int) -> str:
+    """"<install id>/<project id>": the ID line of the project's board, unique to this server's database."""
+    return f"{s.execute(select(TrelloInstall.install_id)).scalar_one()}/{project_id}"
+
+
+def _linked_members(p: m.Project, fake: bool) -> set[str]:
+    """Trello member ids of the project's members who linked an account: the people who belong on its board. An
+    account linked while the server used the fake client has a fake id: the real client leaves it out (link again)."""
+    return {x.user.trello_member_id for x in p.members
             if x.user is not None and x.user.trello_member_id
             and (fake or not x.user.trello_member_id.startswith(FAKE_PREFIX))}
 
 
-def _board(db: Database, client: TrelloClient, project_id: int, name: str) -> Board:
+def _board(db: Database, client: TrelloClient, project_id: int, key: str, name: str) -> Board:
+    if client.fake:  # never stored: the project's real board, if it has one, stays its board
+        return client.open_board(key, name)
     with db.session() as s:
         row = s.get(TrelloBoard, project_id)
-        if row is not None and (client.fake or not row.board_id.startswith(FAKE_PREFIX)):
+        if row is not None:
             return Board(row.board_id, row.url, row.todo_list_id)
-    board = client.open_board(project_id, name)
+    board = client.open_board(key, name)
     with db.session() as s:  # saved at once: the next run does not look for it again
-        row = s.get(TrelloBoard, project_id)
-        if row is None:
-            row = TrelloBoard(project_id=project_id)
-            s.add(row)
-        elif row.board_id != board.board_id:  # a fake board replaced by the real one: its members were fake too
-            s.query(TrelloBoardMember).filter_by(project_id=project_id).delete()
+        row = s.get(TrelloBoard, project_id) or TrelloBoard(project_id=project_id)
         row.board_id, row.url, row.todo_list_id = board.board_id, board.url, board.todo_list_id
+        s.add(row)
     return board
 
 
-def _sync_members(db: Database, client: TrelloClient, project_id: int, board_id: str) -> None:
-    """Add the project's linked members, remove the ones the app added who left or unlinked. One commit per change."""
+def _sync_members(db: Database, client: TrelloClient, project_id: int, board_id: str) -> set[str]:
+    """Make the board's members match the project's linked members; returns who may be put on cards.
+
+    Removals come first and stop the export when they fail, so a person who left never sees new cards. A person
+    already on the board (added by hand) is not tracked, so the app never removes them. The tracking row is written
+    before the add, so a stop right after the add still lets the app remove them later. An add that Trello refuses
+    for that person only (a closed account) leaves them off the cards and does not stop the rest."""
     with db.session() as s:
         p = s.get(m.Project, project_id)
-        want = set(_linked_members(p, client.fake).values()) if p else set()
+        want = _linked_members(p, client.fake) if p else set()
+    if client.fake:  # nothing is tracked for fake boards
+        for member_id in sorted(want):
+            client.add_board_member(board_id, member_id)
+        return want
+    with db.session() as s:
         added = set(s.execute(select(TrelloBoardMember.member_id)
                               .where(TrelloBoardMember.project_id == project_id)).scalars())
-    for member_id in sorted(want - added):
-        client.add_board_member(board_id, member_id)
-        with db.session() as s:
-            if s.get(TrelloBoard, project_id) is not None:
-                s.add(TrelloBoardMember(project_id=project_id, member_id=member_id))
     for member_id in sorted(added - want):
         client.remove_board_member(board_id, member_id)
+        _untrack(db, project_id, member_id)
+    present = client.board_members(board_id)
+    for member_id in sorted(want - added - present):
         with db.session() as s:
-            row = s.get(TrelloBoardMember, (project_id, member_id))
-            if row is not None:
-                s.delete(row)
+            if s.get(TrelloBoard, project_id) is None:  # the project was deleted meanwhile
+                return set()
+            s.add(TrelloBoardMember(project_id=project_id, member_id=member_id))
+        try:
+            client.add_board_member(board_id, member_id)
+        except TrelloError as e:
+            if e.status not in (400, 403, 404):
+                raise
+            log.warning("Trello member %s not added to the board of project %s: %s", member_id, project_id, e)
+            _untrack(db, project_id, member_id)
+            continue
+        present.add(member_id)
+    return want & present
+
+
+def _untrack(db: Database, project_id: int, member_id: str) -> None:
+    with db.session() as s:
+        row = s.get(TrelloBoardMember, (project_id, member_id))
+        if row is not None:
+            s.delete(row)
 
 
 def _payloads(s: Session, mt: m.Meeting, client: TrelloClient, base_url: str,
-              on_board: dict[int, str]) -> list[tuple[str, dict | TrelloError]]:
+              on_board: set[str]) -> list[tuple[str, dict | TrelloError]]:
     cards = {c.task_id: c for c in s.execute(select(TrelloCard).where(TrelloCard.meeting_id == mt.meeting_id)).scalars()}
     out: list[tuple[str, dict | TrelloError]] = []
     for t in _approved(s, mt.meeting_id):
         if _exported(cards.get(t.task_id), client.fake):
             continue
         rows = sorted(t.assignees, key=lambda a: a.position)
-        members = list(dict.fromkeys(on_board[a.user_id] for a in rows if a.user_id in on_board))
+        members = list(dict.fromkeys(a.user.trello_member_id for a in rows
+                                     if a.user is not None and a.user.trello_member_id in on_board))
         try:
             fields: dict | TrelloError = card_fields(
                 meeting_id=mt.meeting_id, task_id=t.task_id, title=t.title,

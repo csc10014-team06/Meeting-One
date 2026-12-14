@@ -36,9 +36,10 @@ LISTS = ("Cần làm", "Đang làm", "Xong")  # the columns of the old in-app bo
 CARD_MARK = "MeetingOne ID: "
 BOARD_MARK = "MeetingOne project: "
 FAKE_PREFIX = "fake-"
-USERNAME = re.compile(r"^[a-z0-9_]{3,100}$")  # what Trello allows in a username
+USERNAME = re.compile(r"[a-z0-9_]{3,100}")  # what Trello allows in a username (use fullmatch)
 _CARD_ID = re.compile(r"^" + re.escape(CARD_MARK) + r"(\S+/\S+)\s*$", re.MULTILINE)
-_BOARD_ID = re.compile(r"^" + re.escape(BOARD_MARK) + r"(\d+)\s*$", re.MULTILINE)
+_BOARD_ID = re.compile(r"^" + re.escape(BOARD_MARK) + r"(\S+)\s*$", re.MULTILINE)
+_LINK_CHARS = re.compile(r"([\\\[\]<>])")  # enough to stop [text](url) and <url> links; the rest stays readable
 
 
 class TrelloError(Exception):
@@ -75,8 +76,12 @@ class TrelloClient(Protocol):
     def find_member(self, username: str) -> Member | None:
         """The Trello account with this username; None when there is none."""
 
-    def open_board(self, project_id: int, name: str) -> Board:
-        """The project's board (found by its ID line, else created private in the workspace) with its lists."""
+    def open_board(self, key: str, name: str) -> Board:
+        """The project's board (found by its ID line "<install id>/<project id>", else created private in the
+        workspace) with its lists."""
+
+    def board_members(self, board_id: str) -> set[str]:
+        """The member ids on the board now, however they got there."""
 
     def add_board_member(self, board_id: str, member_id: str) -> None: ...
 
@@ -109,10 +114,10 @@ class HttpTrelloClient:
             raise TrelloError("unexpected answer from Trello (no member id)")
         return Member(data["id"], data.get("username") or username)
 
-    def open_board(self, project_id: int, name: str) -> Board:
+    def open_board(self, key: str, name: str) -> Board:
         boards = self._call("GET", "/members/me/boards",
                             params={"filter": "all", "fields": "name,desc,closed,url,shortUrl,idOrganization"})
-        mine = [b for b in boards if isinstance(b, dict) and _board_project(b.get("desc")) == project_id
+        mine = [b for b in boards if isinstance(b, dict) and board_key(b.get("desc")) == key
                 and b.get("idOrganization") == self.workspace_id]
         if any(not b.get("closed") for b in mine):
             board = next(b for b in mine if not b.get("closed"))
@@ -120,11 +125,15 @@ class HttpTrelloClient:
             raise TrelloError("the project's Trello board is closed: reopen it in Trello, then Retry", stop=True)
         else:
             board = self._call("POST", "/boards", {
-                "name": name[:TEXT_LIMIT], "desc": board_description(project_id), "defaultLists": False,
+                "name": name[:TEXT_LIMIT], "desc": board_description(key), "defaultLists": False,
                 "idOrganization": self.workspace_id, "prefs_permissionLevel": "private"})
-            if not board.get("id"):
+            if not isinstance(board, dict) or not board.get("id"):
                 raise TrelloError("unexpected answer from Trello (no board id)", stop=True)
         return Board(board["id"], board.get("shortUrl") or board.get("url"), self._todo_list(board["id"]))
+
+    def board_members(self, board_id: str) -> set[str]:
+        members = self._call("GET", f"/boards/{_path(board_id)}/members", params={"fields": "id"})
+        return {x["id"] for x in members if isinstance(x, dict) and x.get("id")} if isinstance(members, list) else set()
 
     def add_board_member(self, board_id: str, member_id: str) -> None:
         self._call("PUT", f"/boards/{_path(board_id)}/members/{_path(member_id)}", {"type": "normal"})
@@ -178,7 +187,8 @@ class HttpTrelloClient:
             try:  # key and token as query parameters, as Trello documents; never put the URL in a message
                 r = self._session.request(method, API + path, json=body, timeout=TIMEOUT_S,
                                           params={**(params or {}), "key": self._key, "token": self._token},
-                                          headers={"Accept": "application/json"})
+                                          headers={"Accept": "application/json"},
+                                          allow_redirects=False)  # a redirect would carry the key and token on
             except requests.Timeout:
                 if read_only and not last:
                     self._sleep(2 ** n)
@@ -236,18 +246,22 @@ class HttpTrelloClient:
 class FakeTrelloClient:
     """Sends nothing and remembers what it was asked to do (tests read it)."""
     fake: bool = True
-    boards: dict[int, Board] = field(default_factory=dict)
+    boards: dict[str, Board] = field(default_factory=dict)
     members: dict[str, set[str]] = field(default_factory=dict)  # board id -> member ids
     created: list[tuple[str, dict]] = field(default_factory=list)
 
     def find_member(self, username: str) -> Member | None:
         return Member(FAKE_PREFIX + "member-" + username, username)
 
-    def open_board(self, project_id: int, name: str) -> Board:
-        if project_id not in self.boards:
-            bid = f"{FAKE_PREFIX}board-{project_id}"
-            self.boards[project_id] = Board(bid, f"https://trello.example/b/{bid}", f"{FAKE_PREFIX}list-{project_id}")
-        return self.boards[project_id]
+    def open_board(self, key: str, name: str) -> Board:
+        if key not in self.boards:
+            slug = re.sub(r"[^A-Za-z0-9]+", "-", key)
+            bid = f"{FAKE_PREFIX}board-{slug}"
+            self.boards[key] = Board(bid, f"https://trello.example/b/{bid}", f"{FAKE_PREFIX}list-{slug}")
+        return self.boards[key]
+
+    def board_members(self, board_id: str) -> set[str]:
+        return set(self.members.get(board_id, set()))
 
     def add_board_member(self, board_id: str, member_id: str) -> None:
         self.members.setdefault(board_id, set()).add(member_id)
@@ -289,14 +303,14 @@ def card_key(desc: str | None) -> str | None:
     return m.group(1) if m else None
 
 
-def board_description(project_id: int) -> str:
+def board_description(key: str) -> str:
     return ("Bảng công việc của dự án, tạo bởi MeetingOne. Mỗi thẻ là một việc đã được chủ trì xác nhận.\n\n"
-            f"{BOARD_MARK}{project_id}")
+            f"{BOARD_MARK}{key}")
 
 
-def _board_project(desc: str | None) -> int | None:
+def board_key(desc: str | None) -> str | None:
     m = _BOARD_ID.search(desc or "")
-    return int(m.group(1)) if m else None
+    return m.group(1) if m else None
 
 
 def due_utc(deadline: str, timezone: str) -> str:
@@ -312,6 +326,12 @@ def _line(text: str) -> str:
     return " ".join((text or "").split())
 
 
+def _text(text: str) -> str:
+    """One line of user text in the card description: no line breaks (so it cannot fake the ID line) and no link
+    (a spoken "[x](http://...)" stays text)."""
+    return _LINK_CHARS.sub(r"\\\1", _line(text))
+
+
 def card_fields(*, meeting_id: str, task_id: str, title: str, assignees: list[str], member_ids: list[str],
                 deadline: str | None, timezone: str, deadline_text: str | None, meeting: str,
                 evidence: list[tuple[str, str]], base_url: str) -> dict:
@@ -320,14 +340,14 @@ def card_fields(*, meeting_id: str, task_id: str, title: str, assignees: list[st
     link = f"{base_url}/meetings/{quote(meeting_id)}?tab=tasks&task={quote(task_id)}"
     when = (deadline.replace("T", " ") + f" ({timezone})") if deadline else "chưa rõ"
     if deadline_text:
-        when += f' — "{_line(deadline_text)}"'
-    names = [_line(n) for n in assignees if _line(n)]
+        when += f' — "{_text(deadline_text)}"'
+    names = [_text(n) for n in assignees if _line(n)]
     head = (f"**Người phụ trách:** {', '.join(names) or 'chưa xác định'}\n"
             f"**Hạn:** {when}\n"
-            f"**Cuộc họp:** {_line(meeting)}\n\n"
+            f"**Cuộc họp:** {_text(meeting)}\n\n"
             "**Bằng chứng:**\n")
     tail = f"\n[Mở trong MeetingOne]({link})\n\n{CARD_MARK}{external_id(meeting_id, task_id)}"
-    quotes = "".join(f'> {seg}: "{_line(q)}"\n' for seg, q in evidence)
+    quotes = "".join(f'> {seg}: "{_text(q)}"\n' for seg, q in evidence)
     room = TEXT_LIMIT - len(head) - len(tail)
     if len(quotes) > room:
         quotes = quotes[:max(0, room - 2)] + "…\n"

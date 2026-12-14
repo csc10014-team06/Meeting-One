@@ -211,6 +211,8 @@ Setup, board rules and states: [`trello-setup.md`](trello-setup.md). Plan 1 (pla
 - `GET /me/tasks?flag=open`: only my flagged tasks. Projects: `stats.exported` and `by_member[].exported` = tasks in
   Trello.
 - Deleting a meeting does not delete its Trello cards.
+- `PUT /meetings/{id}/project` -> `409` once real cards of the meeting are on its project's board (they would be
+  split over two boards).
 
 ## Profile pictures
 | Method | Path | Notes |

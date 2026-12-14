@@ -12,10 +12,16 @@ read-only and can be flagged. API: contract 0.4.0 (`docs/api-contract.md`, "v0.4
   view.
 - **Board members = the project's members who linked their Trello account** in their profile. They are added when the
   board is made, when they join the project or link their account, and removed when they leave the project or unlink.
-  The app only removes people it added itself: someone added to the board by hand in Trello (a teacher) stays.
+  The app only removes people it added itself: someone who was already on the board (added by hand in Trello, a
+  teacher) stays, even if they also link their account. Every board is checked again at each start of the server, so
+  a change made just before a stop is not lost.
+- **Removals come first.** If Trello refuses to remove someone who left, the export stops with the reason and no new
+  card goes to that board until a Retry works. If Trello refuses to add one person (a closed account), only that
+  person is left off the board and the cards.
 - **Card members = the task's assignees who are on the board.** Every assignee is also named in the card description,
   so guests, people who have not linked, and assignees outside the project still appear (as text).
-- A meeting in **no project is not exported** (`skipped`): attach it to a project, then Retry.
+- A meeting in **no project is not exported** (`skipped`): attach it to a project, then Retry. Once its cards are on a
+  board, the meeting **stays in that project** (moving it answers 409), so its cards are never split over two boards.
 - One task has one card and one status. Two assignees share the card (D17's "own status per assignee" is not kept).
 
 ## Set up Trello (once)
@@ -42,8 +48,10 @@ read-only and can be flagged. API: contract 0.4.0 (`docs/api-contract.md`, "v0.4
 Restart the server after a change. The start-up log says `Trello export: REAL` or `FAKE`.
 
 - One token serves the whole server. If people outside the team can sign up, fill in `TRELLO_EXPORT_EMAILS`.
-- Use real mode **only on the shared host**. Every laptop has its own database with its own project numbers, and boards
-  are found by project number: two servers with the same token would share boards.
+- Use real mode **only on the shared host**. Boards are found by `<server id>/<project id>`, where the server id is a
+  random id made by the database migration, so a laptop that borrows the token does not write to the host's boards;
+  it still makes boards of its own in the team's workspace.
+- The fake client stores no board and tracks no member, so running fake for a while never changes the real boards.
 - A quick tunnel gets a new address on every start, so links already in Trello stop working. Use the named tunnel (D18).
 
 ## Each member: link your Trello account
@@ -59,9 +67,10 @@ again.
 1. `POST /meetings/{id}/confirm` stores a `trello_exports` row (`pending`, or `skipped` with the reason) in the same
    transaction; the job is queued once that transaction commits. The confirm answers at once and never depends on
    Trello. Only the confirm starts an export: a script that sets `review_state` itself sends nothing.
-2. A background thread of its own opens the project's board (found by the `MeetingOne project: <id>` line in its
-   description, else created private in the workspace with the three lists), updates its members, then sends the
-   tasks one by one and saves each card id before the next task.
+2. A background thread of its own opens the project's board (found by the `MeetingOne project: <server id>/<project
+   id>` line in its description, else created private in the workspace with the three lists), updates its members,
+   then sends the tasks one by one and saves each card id before the next task. Card members are the assignees who
+   are on the board after that update.
 3. The final state is stored:
 
 | State | Meaning |
@@ -114,6 +123,14 @@ crashes, it marks the export `failed`.
 **Deleting a meeting** is allowed while its export is `pending`. The job stops at the next task, so at most one more
 card can appear in Trello; cards already in Trello are kept (one way). Blocking the delete instead could lock a meeting
 for good when the export never runs (for example `TRELLO_MODE` switched to `off`).
+
+## Open: a linked account is not proven to be the person's
+The server checks that the Trello username exists and is not linked to another MeetingOne account, but not that it
+belongs to the person who enters it. So a member could link someone else's username: that Trello account would then
+be put on the member's project boards (and the real owner could not link it until it is unlinked). With sign-up closed
+to the 7 team accounts (D18) the risk is small. Options, to decide: a "Connect Trello" button that asks Trello for the
+person's own token (proves the account), or the project owner confirms each link. Until then, the host can check a
+board's members in Trello.
 
 ## Not checked against Trello's documentation
 The developer site could not be reached while this was written; the calls follow the widely used `py-trello` client.
