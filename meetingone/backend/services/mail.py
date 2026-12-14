@@ -12,7 +12,7 @@ from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..db import models as m
@@ -30,6 +30,7 @@ BATCH_LIMIT = 50
 MAX_ATTEMPTS = 5
 PAUSE_SECONDS = 300
 TICK_SECONDS = 30
+KEEP_SENT_DAYS = 30
 
 
 def _iso(d: dt.datetime) -> str:
@@ -132,6 +133,7 @@ def render(
 def enqueue(
     s: Session,
     user_id: int,
+    kind: str,
     subject: str,
     body_text: str,
     body_html: str,
@@ -146,6 +148,7 @@ def enqueue(
         m.EmailOutbox(
             user_id=user_id,
             plan_id=plan_id,
+            kind=kind,
             subject=subject,
             body_text=body_text,
             body_html=body_html,
@@ -236,9 +239,32 @@ class Mailer:
             now_utc = (now if now.tzinfo is not None else now.replace(tzinfo=dt.timezone.utc)).astimezone(
                 dt.timezone.utc
             )
+        self._purge_old_sent(now_utc)
         if self._paused_until is not None and now_utc < self._paused_until:
             return
         self._send_batch(now_utc)
+
+    def _purge_old_sent(self, now_utc: dt.datetime) -> None:
+        cutoff = _iso(now_utc - dt.timedelta(days=KEEP_SENT_DAYS))
+        with self.db.session() as s:
+            s.execute(
+                delete(m.EmailOutbox).where(
+                    m.EmailOutbox.sent_at.is_not(None),
+                    m.EmailOutbox.sent_at < cutoff,
+                )
+            )
+
+    def _record_attempt(self, email_id: int, attempts: int, exc: Exception, now_utc: dt.datetime) -> str:
+        err = safe_error(exc)
+        new_attempts = attempts + 1
+        next_try = _iso(now_utc + dt.timedelta(minutes=5 * (2 ** new_attempts)))
+        with self.db.session() as s:
+            row = s.get(m.EmailOutbox, email_id)
+            if row is not None:
+                row.attempts = new_attempts
+                row.next_try_at = next_try
+                row.last_error = err
+        return err
 
     def _connect(self) -> smtplib.SMTP:
         ctx = ssl.create_default_context()
@@ -323,16 +349,8 @@ class Mailer:
                     except smtplib.SMTPServerDisconnected:
                         raise
                     except smtplib.SMTPException as exc:
-                        err = safe_error(exc)
+                        err = self._record_attempt(email_id, attempts, exc, now_utc)
                         log.warning("smtp send refused for email_id=%d: %s", email_id, err)
-                        new_attempts = attempts + 1
-                        next_try = _iso(now_utc + dt.timedelta(minutes=5 * (2 ** new_attempts)))
-                        with self.db.session() as s:
-                            row = s.get(m.EmailOutbox, email_id)
-                            if row is not None:
-                                row.attempts = new_attempts
-                                row.next_try_at = next_try
-                                row.last_error = err
                         if hasattr(smtp, "rset"):
                             try:
                                 smtp.rset()
@@ -346,7 +364,8 @@ class Mailer:
                                     break
                         continue
                 except (smtplib.SMTPServerDisconnected, OSError) as exc:
-                    log.warning("smtp connection dropped: %s", safe_error(exc))
+                    err = self._record_attempt(email_id, attempts, exc, now_utc)
+                    log.warning("smtp connection dropped for email_id=%d: %s", email_id, err)
                     self._paused_until = now_utc + dt.timedelta(seconds=PAUSE_SECONDS)
                     break
 

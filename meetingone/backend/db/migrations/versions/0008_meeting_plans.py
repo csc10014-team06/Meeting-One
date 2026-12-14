@@ -29,6 +29,9 @@ CREATE TABLE meeting_plans (
     ends_at            TEXT NOT NULL,
     status             TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'cancelled')),
     meet_url           TEXT,
+    meet_state         TEXT NOT NULL DEFAULT 'none' CHECK (meet_state IN ('none', 'created', 'manual', 'failed')),
+    meet_error         TEXT,
+    meeting_id         TEXT REFERENCES meetings (meeting_id) ON DELETE SET NULL,
     created_at         TEXT NOT NULL DEFAULT {NOW},
     updated_at         TEXT NOT NULL DEFAULT {NOW}
 );
@@ -45,6 +48,7 @@ CREATE TABLE email_outbox (
     email_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id      INTEGER NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
     plan_id      INTEGER REFERENCES meeting_plans (plan_id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL,
     subject      TEXT NOT NULL,
     body_text    TEXT NOT NULL,
     body_html    TEXT NOT NULL,

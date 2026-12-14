@@ -88,28 +88,31 @@ Mọi đường dẫn đều bắt đầu bằng `/api/v1`. Kiểu dữ liệu �
 | Việc | API | Ai dùng được |
 |---|---|---|
 | Tạo lịch | `POST /meeting-plans` | Mọi người đã đăng nhập; người tạo là host |
-| Danh sách, cho calendar | `GET /meeting-plans?from=2026-12-01&to=2026-12-31&project_id=2` | Host, người được mời, thành viên project |
+| Danh sách, cho calendar | `GET /meeting-plans?from=2026-12-01&to=2026-12-31&project_id=2&include_cancelled=true` | Host, người được mời, thành viên project |
 | Chi tiết | `GET /meeting-plans/{plan_id}` | Như trên |
 | Sửa | `PATCH /meeting-plans/{plan_id}` | Host |
 | Huỷ | `POST /meeting-plans/{plan_id}/cancel` | Host |
 | Tạo link Meet khi chưa có | `POST /meeting-plans/{plan_id}/meet-link` | Host |
+| Upload bản ghi gắn vào lịch | `POST /meetings` (form field `plan_id`) | Host hoặc người được mời |
 
-`from`, `to` và `project_id` đều không bắt buộc; không lọc theo project thì bỏ hẳn `project_id`, đừng gửi giá trị rỗng.
+`from`, `to`, `project_id` và `include_cancelled` đều không bắt buộc; không lọc theo project thì bỏ hẳn `project_id`, đừng gửi giá trị rỗng.
 
 Cần nhớ khi làm màn hình:
 - `starts_at` và `ends_at` là giờ Việt Nam dạng `YYYY-MM-DDTHH:MM`, không có múi giờ. Giờ bắt đầu phải ở tương lai, cuộc họp dài tối đa 8 tiếng.
+- Mặc định `GET /meeting-plans` chỉ trả các lịch chưa huỷ (`status = 'planned'`) và chưa bắt đầu (`starts_at >= hiện tại`). Muốn xem lịch đã qua phải truyền `from`; muốn xem cả lịch đã huỷ thì truyền `include_cancelled=true`.
 - `attendee_ids` khi sửa là **toàn bộ danh sách mới**, không phải phần thêm vào. Host luôn được tự thêm.
-- `meet_url` có thể là `null` nếu Google lỗi hoặc chưa cài đặt. Nên hiện nút "Tạo link Meet" và ô dán link tay.
-  Chỉ nhận link `https://meet.google.com/...`.
-- `my_role` (`organizer`, `attendee`, `member`) cho biết có hiện nút Sửa và Huỷ hay không.
-- Danh sách có cả lịch đã huỷ (`status` là `cancelled`); giao diện tự ẩn hoặc gạch ngang.
+- `meet_url` có thể là `null` nếu Google lỗi hoặc chưa cài đặt. Dùng `meet_state` (`none`, `created`, `manual`, `failed`) và `meet_error` để hiện trạng thái: khi `failed` hoặc `none` thì hiện nút "Tạo link Meet" và ô dán link tay. Chỉ nhận link `https://meet.google.com/...`.
+- `meeting_id` cho biết bản ghi âm đã gắn vào lịch (hoặc `null`). Xoá cuộc họp (`DELETE /meetings/{id}`) sẽ đưa `meeting_id` về lại `null` để upload lại được.
+- Khi upload qua `POST /meetings` với `plan_id`: chỉ cần gửi file ghi âm, server tự điền `title`, `participant_ids` (danh sách người được mời) và `project_id` (nếu hợp lệ theo rule upload) cho các trường không gửi; giá trị client gửi luôn được ưu tiên.
+- `my_role` (`organizer`, `attendee`, `member`) cho biết có hiện nút Sửa, Huỷ hay Upload hay không (`member` chỉ xem được qua project, upload với `plan_id` sẽ bị `403`).
+- Thông báo chuông (`GET /me/notifications`, gửi cả khi tắt mail, bỏ qua host): `meeting_planned` (`title`, `starts_at`, `by`), `meeting_plan_changed` (`title`, `starts_at`, `by` — khi đổi tiêu đề, nội dung, giờ hoặc link Meet), `meeting_plan_cancelled` (`title`, `by`), `href` là `/plans/{plan_id}`.
 
 | Mã lỗi | Nghĩa |
 |---|---|
-| 403 | Không phải host |
+| 403 | Không phải host (khi sửa/huỷ/tạo link), hoặc chỉ là thành viên project mà không được mời (khi upload với `plan_id`) |
 | 404 | Không có lịch này, hoặc không được xem |
-| 409 | Lịch đã huỷ, đã bắt đầu, hoặc đã có link Meet |
-| 422 | Dữ liệu sai; tên ô sai nằm trong `error.details.field`, hoặc trong `error.details.errors` |
+| 409 | Lịch đã huỷ, đã bắt đầu (khi sửa/huỷ/tạo link), đã có link Meet; hoặc lịch đã huỷ / chưa bắt đầu / đã có bản ghi (khi upload với `plan_id`) |
+| 422 | Dữ liệu sai (hoặc `plan_id` không tồn tại / không được xem); tên ô sai nằm trong `error.details.field`, hoặc trong `error.details.errors` |
 | 503 | Google không tạo được link Meet (`meet_failed`) |
 
 ## 4. Gửi email khác, ví dụ email về task
@@ -125,7 +128,14 @@ if cfg.mail_on:
         [("Công việc", task.title), ("Hạn", "20/12/2026")],           # các dòng thông tin
         ("Mở MeetingOne", cfg.app_url),                               # nút bấm
     )
-    mail.enqueue(s, user.user_id, mail.subject_line(f"Công việc mới: {task.title}"), text, html)
+    mail.enqueue(
+        s,
+        user.user_id,
+        "task",                                                       # loại mail: đặt tên riêng, không dùng lại tên của mail lịch họp
+        mail.subject_line(f"Công việc mới: {task.title}"),
+        text,
+        html,
+    )
 ```
 - `s` là session database, `cfg` lấy bằng `Depends(settings)` từ `backend/api/deps.py`.
 - Mail chỉ được gửi sau khi `s` được commit.
@@ -133,7 +143,7 @@ if cfg.mail_on:
 - `render` đã xử lý ký tự HTML, không cần tự escape.
 - Chỉ đưa tên, tiêu đề, hạn và link vào email. Không đưa nội dung transcript (quyết định D06).
 
-Migration của phần này là `0008`. Migration tiếp theo cần `down_revision = "0008"`.
+Migration của phần này là `0008`. Migration tiếp theo cần `down_revision = "0008"`. Database nào đã chạy bản `0008` cũ thì phải downgrade về `0007` bằng code cũ trước khi cập nhật, hoặc xoá đi tạo lại.
 
 ## 5. Lỗi thường gặp
 | Hiện tượng | Cách xử lý |
@@ -150,5 +160,5 @@ Migration của phần này là `0008`. Migration tiếp theo cần `down_revisi
 ## 6. Giới hạn hiện tại
 - App phải đang chạy thì mail mới được gửi. App tắt đúng lúc cần nhắc thì mail gửi khi app chạy lại, miễn là cuộc họp chưa bắt đầu.
 - Link Meet được tạo ở chế độ mở: ai có link đều vào phòng được, không phải chờ duyệt. Không đăng link ở nơi công khai.
-- Chưa có: màn hình lịch họp, gắn bản ghi âm vào lịch họp, thông báo chuông, sự kiện Google Calendar.
-- D20 trong `decisions.md` còn ghi app không tự gửi email và dùng Google Calendar. Cần Long cập nhật trước khi merge.
+- Chưa có: màn hình lịch họp (frontend).
+- Long đã chốt quyết định D21: app tự tạo link Meet và tự gửi email qua SMTP (không tạo sự kiện Google Calendar).

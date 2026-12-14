@@ -10,10 +10,6 @@ from ..db import models as m
 from ..settings import Settings
 from . import mail
 
-INVITE_PREFIX = "[MeetingOne] Lời mời họp:"
-CHANGED_PREFIX = "[MeetingOne] Lịch họp thay đổi:"
-REMOVED_PREFIX = "[MeetingOne] Bạn không còn trong lịch họp:"
-
 
 def _parse_local(value: str) -> dt.datetime:
     return dt.datetime.strptime(value, "%Y-%m-%dT%H:%M").replace(tzinfo=mail.VN_TZ)
@@ -52,6 +48,7 @@ def _queue_for_users(
     plan: m.MeetingPlan,
     users: list[m.User],
     *,
+    kind: str,
     subject: str,
     heading: str,
     intro: str,
@@ -68,6 +65,7 @@ def _queue_for_users(
         mail.enqueue(
             s,
             u.user_id,
+            kind,
             subject,
             text,
             html_body,
@@ -83,6 +81,7 @@ def invited(s: Session, cfg: Settings, plan: m.MeetingPlan, users: list[m.User])
         cfg,
         plan,
         users,
+        kind="invite",
         subject=mail.subject_line(f"Lời mời họp: {plan.title}"),
         heading="Lời mời tham dự cuộc họp",
         intro="Bạn được mời tham dự cuộc họp sau:",
@@ -96,6 +95,7 @@ def changed(s: Session, cfg: Settings, plan: m.MeetingPlan, users: list[m.User])
         cfg,
         plan,
         users,
+        kind="changed",
         subject=mail.subject_line(f"Lịch họp thay đổi: {plan.title}"),
         heading="Lịch họp đã thay đổi",
         intro="Thông tin cuộc họp sau đã được cập nhật:",
@@ -109,6 +109,7 @@ def cancelled(s: Session, cfg: Settings, plan: m.MeetingPlan, users: list[m.User
         cfg,
         plan,
         users,
+        kind="cancelled",
         subject=mail.subject_line(f"Đã huỷ lịch họp: {plan.title}"),
         heading="Cuộc họp đã bị huỷ",
         intro="Cuộc họp sau đã bị huỷ:",
@@ -129,6 +130,7 @@ def removed(
         cfg,
         plan,
         users,
+        kind="removed",
         subject=mail.subject_line(f"Bạn không còn trong lịch họp: {plan.title}"),
         heading="Bạn không còn trong lịch họp",
         intro="Bạn đã được rút khỏi danh sách tham dự cuộc họp sau:",
@@ -150,6 +152,7 @@ def schedule_reminder(s: Session, cfg: Settings, plan: m.MeetingPlan) -> None:
         cfg,
         plan,
         users,
+        kind="reminder",
         subject=mail.subject_line(f"Sắp họp lúc {start_local:%H:%M}: {plan.title}"),
         heading=f"Nhắc lịch họp lúc {start_local:%H:%M}",
         intro="Cuộc họp của bạn sắp bắt đầu trong 60 phút:",
@@ -164,17 +167,18 @@ def drop_unsent(s: Session, plan_id: int) -> None:
         delete(m.EmailOutbox).where(
             m.EmailOutbox.plan_id == plan_id,
             m.EmailOutbox.sent_at.is_(None),
-            m.EmailOutbox.subject.not_like(f"{REMOVED_PREFIX}%"),
+            m.EmailOutbox.kind != "removed",
         )
     )
 
 
-def unsent_user_ids(s: Session, plan_id: int, prefix: str) -> set[int]:
+def unsent_user_ids(s: Session, plan_id: int, kind: str) -> set[int]:
+    """Users with an unsent row of this kind (keep failed rows too, so the next edit sends a new invite)."""
     rows = s.execute(
         select(m.EmailOutbox.user_id).where(
             m.EmailOutbox.plan_id == plan_id,
             m.EmailOutbox.sent_at.is_(None),
-            m.EmailOutbox.subject.startswith(prefix),
+            m.EmailOutbox.kind == kind,
         )
     ).scalars()
     return set(rows)

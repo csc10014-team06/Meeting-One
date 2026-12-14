@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..services import directory, mail, meet, plan_mail
+from ..services.notify import notify
 from ..settings import Settings
 from . import serialize
 from .deps import current_user, db, settings
@@ -143,6 +144,15 @@ def _require_organizer_editable(plan: m.MeetingPlan, user: m.User) -> None:
         raise conflict("the meeting has already started")
 
 
+def _notify_plan(s: Session, user_ids: list[int], kind: str, plan: m.MeetingPlan, actor: m.User) -> None:
+    params = {"title": plan.title, "by": actor.display_name}
+    if kind != "meeting_plan_cancelled":
+        params["starts_at"] = plan.starts_at
+    href = f"/plans/{plan.plan_id}"
+    for uid in user_ids:
+        notify(s, uid, kind, params, href, skip=actor.user_id)
+
+
 @router.post("/meeting-plans", status_code=201)
 def create_plan(
     body: PlanIn,
@@ -160,12 +170,17 @@ def create_plan(
     # End any open SQLite write transaction (e.g. session last_seen_at) before calling Google.
     s.commit()
 
+    meet_state = "manual" if meet_url is not None else "none"
+    meet_error: str | None = None
     if meet_url is None and cfg.meet_on:
         try:
             meet_url = meet.create_link(cfg)
+            meet_state = "created"
         except meet.MeetError as exc:
             log.warning("meet link creation failed: %s", exc)
             meet_url = None
+            meet_state = "failed"
+            meet_error = str(exc)
 
     plan = m.MeetingPlan(
         title=body.title,
@@ -176,6 +191,8 @@ def create_plan(
         ends_at=body.ends_at,
         status="planned",
         meet_url=meet_url,
+        meet_state=meet_state,
+        meet_error=meet_error,
     )
     plan.attendees = [m.MeetingPlanAttendee(user_id=uid) for uid in ids]
     s.add(plan)
@@ -183,6 +200,7 @@ def create_plan(
     s.refresh(plan)
     plan_mail.invited(s, cfg, plan, [a.user for a in plan.attendees])
     plan_mail.schedule_reminder(s, cfg, plan)
+    _notify_plan(s, ids, "meeting_planned", plan, user)
     s.commit()  # here and below: deps.db commits only after the response is sent, so an immediate refetch could miss it
     return serialize.meeting_plan(plan, user)
 
@@ -192,6 +210,7 @@ def list_plans(
     from_date: str | None = Query(None, alias="from"),
     to_date: str | None = Query(None, alias="to"),
     project_id: int | None = None,
+    include_cancelled: bool = False,
     s: Session = Depends(db),
     user: m.User = Depends(current_user),
 ):
@@ -204,9 +223,14 @@ def list_plans(
             m.MeetingPlan.project_id.in_(my_projects),
         )
     )
+    if not include_cancelled:
+        stmt = stmt.where(m.MeetingPlan.status == "planned")
     if from_date is not None:
         d = _parse_date(from_date, "from")
         stmt = stmt.where(m.MeetingPlan.starts_at >= f"{d}T00:00")
+    else:
+        now_local = dt.datetime.now(mail.VN_TZ).strftime("%Y-%m-%dT%H:%M")
+        stmt = stmt.where(m.MeetingPlan.starts_at >= now_local)
     if to_date is not None:
         d = _parse_date(to_date, "to")
         stmt = stmt.where(m.MeetingPlan.starts_at <= f"{d}T23:59")
@@ -259,12 +283,13 @@ def update_plan(
         new_ids_list = old_ids_list
     new_id_set = set(new_ids_list)
 
+    meet_changed = new_meet_url != plan.meet_url
     content_changed = (
         new_title != plan.title
         or new_agenda != plan.agenda
         or new_starts_at != plan.starts_at
         or new_ends_at != plan.ends_at
-        or new_meet_url != plan.meet_url
+        or meet_changed
     )
     attendees_changed = new_id_set != old_id_set
     project_changed = new_project_id != plan.project_id
@@ -278,12 +303,13 @@ def update_plan(
     kept_ids = [uid for uid in new_ids_list if uid in old_id_set]
 
     if content_changed or attendees_changed:
-        unsent_invites = plan_mail.unsent_user_ids(s, plan.plan_id, plan_mail.INVITE_PREFIX)
-        unsent_changes = plan_mail.unsent_user_ids(s, plan.plan_id, plan_mail.CHANGED_PREFIX)
+        unsent_invites = plan_mail.unsent_user_ids(s, plan.plan_id, "invite")
+        unsent_changes = plan_mail.unsent_user_ids(s, plan.plan_id, "changed")
         plan_mail.drop_unsent(s, plan.plan_id)
-        if removed_users:
+        removed_to_mail = [u for u in removed_users if u.user_id not in unsent_invites]
+        if removed_to_mail:
             # Removed email uses the OLD title and time before plan is mutated.
-            plan_mail.removed(s, cfg, plan, removed_users, expires_at=plan_mail._expires_iso(new_starts_at))
+            plan_mail.removed(s, cfg, plan, removed_to_mail, expires_at=plan_mail._expires_iso(new_starts_at))
 
     plan.title = new_title
     plan.agenda = new_agenda
@@ -291,6 +317,9 @@ def update_plan(
     plan.starts_at = new_starts_at
     plan.ends_at = new_ends_at
     plan.meet_url = new_meet_url
+    if meet_changed:
+        plan.meet_state = "manual" if new_meet_url is not None else "none"
+        plan.meet_error = None
     if attendees_changed:
         plan.attendees.clear()
         s.flush()
@@ -307,6 +336,9 @@ def update_plan(
         plan_mail.invited(s, cfg, plan, need_invite)
         plan_mail.changed(s, cfg, plan, need_changed)
         plan_mail.schedule_reminder(s, cfg, plan)
+        _notify_plan(s, added_ids, "meeting_planned", plan, user)
+        if content_changed:
+            _notify_plan(s, kept_ids, "meeting_plan_changed", plan, user)
 
     s.commit()
     return serialize.meeting_plan(plan, user)
@@ -324,6 +356,7 @@ def cancel_plan(
     plan.status = "cancelled"
     plan_mail.drop_unsent(s, plan.plan_id)
     plan_mail.cancelled(s, cfg, plan, [a.user for a in plan.attendees])
+    _notify_plan(s, [a.user_id for a in plan.attendees], "meeting_plan_cancelled", plan, user)
     s.commit()
     s.refresh(plan)
     return serialize.meeting_plan(plan, user)
@@ -347,6 +380,11 @@ def create_meet_link(
     try:
         url = meet.create_link(cfg)
     except meet.MeetError as exc:
+        s.refresh(plan)
+        if plan.meet_url is None and plan.status != "cancelled":
+            plan.meet_state = "failed"
+            plan.meet_error = str(exc)
+            s.commit()
         raise ApiError(503, "meet_failed", str(exc))
 
     s.refresh(plan)
@@ -358,10 +396,12 @@ def create_meet_link(
         raise conflict("the meeting plan changed while creating the Meet link")
 
     plan.meet_url = url
+    plan.meet_state = "created"
+    plan.meet_error = None
     s.flush()
     s.refresh(plan)
 
-    unsent_invites = plan_mail.unsent_user_ids(s, plan.plan_id, plan_mail.INVITE_PREFIX)
+    unsent_invites = plan_mail.unsent_user_ids(s, plan.plan_id, "invite")
     plan_mail.drop_unsent(s, plan.plan_id)
     users = [a.user for a in plan.attendees]
     need_invite = [u for u in users if u.user_id in unsent_invites]
@@ -369,5 +409,6 @@ def create_meet_link(
     plan_mail.invited(s, cfg, plan, need_invite)
     plan_mail.changed(s, cfg, plan, need_changed)
     plan_mail.schedule_reminder(s, cfg, plan)
+    _notify_plan(s, [u.user_id for u in users], "meeting_plan_changed", plan, user)
     s.commit()
     return serialize.meeting_plan(plan, user)

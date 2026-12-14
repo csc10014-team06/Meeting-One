@@ -1264,7 +1264,7 @@ export interface components {
          * @description task_done is no longer created (D20) but older notifications can still have it
          * @enum {string}
          */
-        NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "task_edited" | "project_added";
+        NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "task_edited" | "project_added" | "meeting_planned" | "meeting_plan_changed" | "meeting_plan_cancelled";
         Notification: {
             notification_id: number;
             kind: components["schemas"]["NotificationKind"];
@@ -1383,6 +1383,10 @@ export interface components {
             /** @enum {string} */
             status: "planned" | "cancelled";
             meet_url: string | null;
+            /** @enum {string} */
+            meet_state: "none" | "created" | "manual" | "failed";
+            meet_error: string | null;
+            meeting_id: string | null;
             attendees: components["schemas"]["UserBrief"][];
             /** @enum {string} */
             my_role: "organizer" | "attendee" | "member";
@@ -2287,6 +2291,8 @@ export interface operations {
                     participant_ids?: string;
                     /** @description Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project) */
                     project_id?: number;
+                    /** @description Planned meeting to link this recording to (organizer or attendee only; must be planned, started, and not already linked). Defaults title, participants and project (when upload rules allow) unless sent. */
+                    plan_id?: number;
                     /**
                      * @description Repeated form field, one guest (no account) per value. Names are stored Unicode NFC with whitespace
                      *     collapsed; blank values are ignored. 422 (`details.field = guest_names`) for more than 20 names, a
@@ -2309,6 +2315,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             /** @description file_too_large, or audio_too_long (details.max_audio_min, details.audio_min) */
             413: {
                 headers: {
@@ -2926,9 +2933,11 @@ export interface operations {
     listMeetingPlans: {
         parameters: {
             query?: {
+                /** @description Local YYYY-MM-DD; when omitted, defaults to starts_at >= now (upcoming only) */
                 from?: string;
                 to?: string;
                 project_id?: number;
+                include_cancelled?: boolean;
             };
             header?: never;
             path?: never;

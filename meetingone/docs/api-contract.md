@@ -180,26 +180,35 @@ Tasks are tracked outside the app (Notion export, D20 plan 2). Removed: `PATCH /
 `stats`, `done` in `by_member`. No new `task_done` notifications are sent; old ones stay readable. The database columns
 from migration 0005 stay but are no longer used (no migration).
 
-## v0.4: planned meetings (D20)
-Schedule meetings ahead of time, optionally create a Google Meet link via Meet REST API (`accessType: OPEN`), and queue
-SMTP invitations, updates, cancellations, and 1-hour reminders for all attendees (including the organizer).
+## v0.4: planned meetings (D21)
+Schedule meetings ahead of time, optionally create a Google Meet link via Meet REST API (`accessType: OPEN`), queue
+SMTP invitations, updates, cancellations, and 1-hour reminders for all attendees (including the organizer), send
+in-app bell notifications, and link the uploaded recording to the plan.
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/meeting-plans` | Create a planned meeting (`201`); caller = organizer (always included in attendees). Auto-creates a Meet link when `meet_url` is omitted and Google Meet is configured (on Meet error, logs and saves `meet_url: null`) |
-| GET | `/meeting-plans?from=&to=&project_id=` | List plans where caller is organizer, attendee, or member of the plan's project (cancelled included, sorted by `starts_at`). `from`/`to` are `YYYY-MM-DD` inclusive on `starts_at` |
-| GET | `/meeting-plans/{plan_id}` | Get one planned meeting (same visibility; strangers `404`) |
-| PATCH | `/meeting-plans/{plan_id}` | Update title, agenda, project, time, attendees, or `meet_url` (organizer only, `403` otherwise; `409` if cancelled or already started) |
+| POST | `/meeting-plans` | Create a planned meeting (`201`); caller = organizer (always included in attendees). Auto-creates a Meet link when `meet_url` is omitted and Google Meet is configured (`meet_state`: `manual` when pasted, `created` when auto-created, `failed` + `meet_error` on Meet error, `none` when Meet is off) |
+| GET | `/meeting-plans?from=&to=&project_id=&include_cancelled=` | List plans where caller is organizer, attendee, or member of the plan's project (sorted by `starts_at`). Defaults to `status = planned` (`include_cancelled=true` includes cancelled) and `starts_at >= now` in `Asia/Ho_Chi_Minh` (`from`/`to` are `YYYY-MM-DD` inclusive on `starts_at`; an explicit `from` includes past plans from that day) |
+| GET | `/meeting-plans/{plan_id}` | Get one planned meeting (same visibility; strangers `404`), including `meet_state`, `meet_error`, and `meeting_id` |
+| PATCH | `/meeting-plans/{plan_id}` | Update title, agenda, project, time, attendees, or `meet_url` (organizer only, `403` otherwise; `409` if cancelled or already started). Updates `meet_state` (`manual`, or `none` when cleared) and clears `meet_error` only when `meet_url` actually changes |
 | POST | `/meeting-plans/{plan_id}/cancel` | Cancel the plan (organizer only; `409` if already cancelled or started) |
-| POST | `/meeting-plans/{plan_id}/meet-link` | Create a Google Meet link when `meet_url` is null (organizer only; `409` if link exists, cancelled, or started; `503 meet_failed` if Meet fails or is not configured) |
+| POST | `/meeting-plans/{plan_id}/meet-link` | Create a Google Meet link when `meet_url` is null (organizer only; `409` if link exists, cancelled, or started; `503 meet_failed` if Meet fails — saving `meet_state = failed` and `meet_error` — or if Meet is not configured) |
 
 - Validation: `starts_at` / `ends_at` are local `Asia/Ho_Chi_Minh` `YYYY-MM-DDTHH:MM`, `starts_at > now`, `ends_at > starts_at`, max 8 hours; `attendee_ids` de-duplicated 1-50 users (`PRIVATE_DIRECTORY` hidden users act as unknown); `meet_url` allows only `https://meet.google.com/...` (`""` = `null`).
-- E-mail rules (no-op when `SMTP_HOST` is empty; every plan e-mail expires at `starts_at` UTC):
-  - Create: queues `"Lời mời họp: {title}"` + reminder `"Sắp họp lúc HH:MM: {title}"` at `starts_at - 60 min` (skipped if that moment has already passed).
-  - `PATCH`: no-op or changing only `project_id` sends nothing and leaves the queue untouched. Otherwise drops unsent rows for the plan (except "removed" notices), sends `"Lời mời họp: {title}"` to newly added attendees (and staying attendees whose invitation was still unsent), `"Bạn không còn trong lịch họp: {title}"` (using the old title/time, no Meet link) to removed attendees, `"Lịch họp thay đổi: {title}"` to other staying attendees when content changed (or an earlier change e-mail was still unsent), and re-schedules the 1-hour reminder.
+- E-mail rules (no-op when `SMTP_HOST` is empty; every plan e-mail expires at `starts_at` UTC; tracked by `kind` in `email_outbox` and sent rows purged after 30 days):
+  - Create: queues `invite` (`"Lời mời họp: {title}"`) + `reminder` (`"Sắp họp lúc HH:MM: {title}"`) at `starts_at - 60 min` (skipped if that moment has already passed).
+  - `PATCH`: no-op or changing only `project_id` sends nothing and leaves the queue untouched. Otherwise drops unsent rows for the plan (except `removed` notices), sends `invite` to newly added attendees (and staying attendees whose invitation was still unsent, even if a prior invitation exhausted attempts), `removed` (`"Bạn không còn trong lịch họp: {title}"`, using the old title/time, no Meet link) to removed attendees whose invitation had already been sent, `changed` (`"Lịch họp thay đổi: {title}"`) to other staying attendees when content changed (or an earlier `changed` e-mail was still unsent), and re-schedules the 1-hour `reminder`.
   - `/meet-link`: same e-mail transition as a `meet_url` change.
-  - `/cancel`: drops unsent rows and sends `"Đã huỷ lịch họp: {title}"` (no Meet row or button) to all attendees.
-- Not in v0.4 yet: linking an uploaded recording to a plan (`plan_id` on `POST /meetings`), in-app bell notifications for plans, and Google Calendar events.
+  - `/cancel`: drops unsent rows and sends `cancelled` (`"Đã huỷ lịch họp: {title}"`, no Meet row or button) to all attendees.
+- Bell notifications (also when mail is off, organizer never notified, `href = /plans/{plan_id}`):
+  - `meeting_planned {title, starts_at, by}`: attendees at creation, and newly added attendees on `PATCH`.
+  - `meeting_plan_changed {title, starts_at, by}`: kept attendees when title, agenda, time, or Meet link changed (including after `/meet-link` success); not sent for project-only or attendees-only changes.
+  - `meeting_plan_cancelled {title, by}`: attendees on cancel.
+- Linking a recording (`plan_id` on `POST /meetings`):
+  - Unknown or hidden plan -> `422` (`details.field = "plan_id"`). Project member who is neither organizer nor attendee -> `403`. Cancelled, not started yet, or already linked -> `409`.
+  - Defaults `title`, `participants` (plan's attendees, never hidden), and `project` (only if caller is a member, not archived, and project owner takes part; otherwise omitted without failing) for fields the client did not send; client values always win.
+  - Linked atomically inside the insert transaction; deleting the meeting frees the plan (`ON DELETE SET NULL`).
+- Out of scope (D21): Google Calendar events.
 
 ## Profile pictures
 | Method | Path | Notes |
@@ -213,8 +222,8 @@ The UI crops the picture to a 256 px square before upload, which also drops the 
 
 ## Upload
 `POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`),
-`guest_names` (repeated, optional; see D16 above).
-Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
+`participant_ids`, `project_id`, `plan_id` (optional planned meeting to link; see v0.4 above), `guest_names` (repeated, optional; see D16 above).
+Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`, `403 forbidden`, `409 conflict`.
 
 ## Status
 `status` is one of `queued → diarizing → transcribing → summarizing → done`, or `failed` (at any step). The AI pipeline diarizes **before** it transcribes (see `docs/ai-pipeline.md`).

@@ -10,6 +10,9 @@ Kinds and params:
     task_edited       {task_title, by}                    the other account assignees, when a flag's "edit"
                                                           changed the task's title / deadline (D17)
     project_added     {project_name, by}                  a new project member
+    meeting_planned        {title, starts_at, by}         attendees when a meeting is planned or they are added
+    meeting_plan_changed   {title, starts_at, by}         kept attendees when title, agenda, time or Meet link changes
+    meeting_plan_cancelled {title, by}                    attendees when a planned meeting is cancelled
 Old rows may still have kind task_done (removed in D20: no work status in the app); the bell keeps showing them.
 No push; e-mails are in services/mail.py."""
 from __future__ import annotations

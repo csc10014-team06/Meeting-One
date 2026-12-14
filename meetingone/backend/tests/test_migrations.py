@@ -254,18 +254,29 @@ def test_meeting_plans_0008(tmp_path):
     assert {r[0] for r in c.execute(idx)} == {"meeting_plans_starts", "meeting_plan_attendees_user", "email_outbox_plan"}
 
     c.execute("PRAGMA foreign_keys = ON")
+    cols = {r[1] for r in c.execute("PRAGMA table_info(meeting_plans)")}
+    assert {"meet_state", "meet_error", "meeting_id"} <= cols
+    assert "kind" in {r[1] for r in c.execute("PRAGMA table_info(email_outbox)")}
+
     c.execute("INSERT INTO users (email, password_hash, full_name, display_name) VALUES ('a@b.vn','h','A','An')")
     c.execute("INSERT INTO projects (name, owner_user_id) VALUES ('Proj', 1)")
     with pytest.raises(sqlite3.IntegrityError):
         c.execute("INSERT INTO meeting_plans (title, starts_at, ends_at, status) VALUES ('X','2028-01-01T10:00','2028-01-01T11:00','bad')")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO meeting_plans (title, starts_at, ends_at, meet_state) VALUES ('X','2028-01-01T10:00','2028-01-01T11:00','bad')")
     c.execute(
         "INSERT INTO meeting_plans (title, project_id, organizer_user_id, starts_at, ends_at) "
         "VALUES ('Họp tuần', 1, 1, '2028-01-01T10:00', '2028-01-01T11:00')"
     )
+    assert c.execute("SELECT meet_state, meet_error, meeting_id FROM meeting_plans WHERE plan_id = 1").fetchone() == ("none", None, None)
+    c.execute("INSERT INTO meetings (meeting_id, meeting_date, audio_path) VALUES ('mtg_1', '2028-01-01', 'a.wav')")
+    c.execute("UPDATE meeting_plans SET meeting_id = 'mtg_1' WHERE plan_id = 1")
+    c.execute("DELETE FROM meetings WHERE meeting_id = 'mtg_1'")
+    assert c.execute("SELECT meeting_id FROM meeting_plans WHERE plan_id = 1").fetchone() == (None,)
     c.execute("INSERT INTO meeting_plan_attendees (plan_id, user_id) VALUES (1, 1)")
     c.execute(
-        "INSERT INTO email_outbox (user_id, plan_id, subject, body_text, body_html, created_at, next_try_at) "
-        "VALUES (1, 1, 'S', 'T', 'H', '2028-01-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z')"
+        "INSERT INTO email_outbox (user_id, plan_id, kind, subject, body_text, body_html, created_at, next_try_at) "
+        "VALUES (1, 1, 'invite', 'S', 'T', 'H', '2028-01-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z')"
     )
     c.execute("DELETE FROM projects WHERE project_id = 1")
     assert c.execute("SELECT project_id FROM meeting_plans WHERE plan_id = 1").fetchone() == (None,)

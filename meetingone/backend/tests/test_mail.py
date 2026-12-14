@@ -152,6 +152,7 @@ def test_future_send_at_waits_until_due(settings, monkeypatch):
         mail.enqueue(
             s,
             u.user_id,
+            "reminder",
             mail.subject_line("Nhắc họp"),
             text,
             body_html,
@@ -184,13 +185,13 @@ def test_retry_pause_expiry_and_reserved_domains(settings, monkeypatch):
         t0 = dt.datetime(2028, 1, 12, 1, 0, tzinfo=dt.timezone.utc)
         t0_iso = mail._iso(t0)
         s.add_all([
-            m.EmailOutbox(user_id=u_test.user_id, subject="[MeetingOne] T", body_text="t", body_html="<p>t</p>",
+            m.EmailOutbox(user_id=u_test.user_id, kind="test", subject="[MeetingOne] T", body_text="t", body_html="<p>t</p>",
                           created_at=t0_iso, next_try_at=t0_iso),
-            m.EmailOutbox(user_id=u_bad.user_id, subject="[MeetingOne] B", body_text="b", body_html="<p>b</p>",
+            m.EmailOutbox(user_id=u_bad.user_id, kind="test", subject="[MeetingOne] B", body_text="b", body_html="<p>b</p>",
                           created_at=t0_iso, next_try_at=t0_iso),
-            m.EmailOutbox(user_id=u_ok.user_id, subject="[MeetingOne] O", body_text="o", body_html="<p>o</p>",
+            m.EmailOutbox(user_id=u_ok.user_id, kind="test", subject="[MeetingOne] O", body_text="o", body_html="<p>o</p>",
                           created_at=t0_iso, next_try_at=t0_iso),
-            m.EmailOutbox(user_id=u_ok.user_id, subject="[MeetingOne] Expired", body_text="e", body_html="<p>e</p>",
+            m.EmailOutbox(user_id=u_ok.user_id, kind="test", subject="[MeetingOne] Expired", body_text="e", body_html="<p>e</p>",
                           created_at=t0_iso, next_try_at=t0_iso, expires_at=mail._iso(t0 - dt.timedelta(minutes=1))),
         ])
 
@@ -229,12 +230,12 @@ def test_retry_pause_expiry_and_reserved_domains(settings, monkeypatch):
     assert rows["[MeetingOne] B"].next_try_at > mail._iso(t1)
     assert rows["[MeetingOne] Expired"].sent_at is None
 
-    # 3) Connection dropping mid-send -> no attempt counted, pauses for 5 minutes
+    # 3) Connection dropping mid-send -> counts an attempt + back-off, pauses for 5 minutes
     with app.state.db.session() as s:
         u_ok2 = s.execute(select(m.User).where(m.User.email == "ok@b.vn")).scalar_one()
         t2 = t1 + dt.timedelta(minutes=1)
         t2_iso = mail._iso(t2)
-        s.add(m.EmailOutbox(user_id=u_ok2.user_id, subject="[MeetingOne] Drop", body_text="d", body_html="<p>d</p>",
+        s.add(m.EmailOutbox(user_id=u_ok2.user_id, kind="test", subject="[MeetingOne] Drop", body_text="d", body_html="<p>d</p>",
                             created_at=t2_iso, next_try_at=t2_iso))
     drop_connects = 0
 
@@ -247,9 +248,75 @@ def test_retry_pause_expiry_and_reserved_domains(settings, monkeypatch):
     mailer.tick(t2)
     assert drop_connects == 1
     drop_row = {r.subject: r for r in _outbox(app)}["[MeetingOne] Drop"]
-    assert drop_row.attempts == 0 and drop_row.sent_at is None
+    assert drop_row.attempts == 1
+    assert drop_row.last_error == "SMTPServerDisconnected"
+    assert drop_row.next_try_at == mail._iso(t2 + dt.timedelta(minutes=10))
+    assert drop_row.sent_at is None
     mailer.tick(t2 + dt.timedelta(minutes=2))
     assert drop_connects == 1
+
+
+def test_drop_reaches_max_attempts_and_purges_old_sent(settings, monkeypatch):
+    monkeypatch.setattr(Mailer, "start", lambda self: None)
+    cfg = _mail_settings(settings)
+    upgrade(cfg.db_url)
+    app = create_app(cfg, FakeAdapter(delay=0))
+
+    t0 = dt.datetime(2028, 3, 1, 8, 0, tzinfo=dt.timezone.utc)
+    t0_iso = mail._iso(t0)
+    with app.state.db.session() as s:
+        u_drop = m.User(email="drop@b.vn", password_hash="h", full_name="Drop", display_name="Drop")
+        u_ok = m.User(email="ok@b.vn", password_hash="h", full_name="Ok", display_name="Ok")
+        s.add_all([u_drop, u_ok])
+        s.flush()
+        s.add_all([
+            m.EmailOutbox(user_id=u_drop.user_id, kind="invite", subject="[MeetingOne] AlwaysDrop", body_text="d",
+                          body_html="<p>d</p>", created_at=t0_iso, next_try_at=t0_iso),
+            m.EmailOutbox(user_id=u_ok.user_id, kind="invite", subject="[MeetingOne] NextRow", body_text="o",
+                          body_html="<p>o</p>", created_at=t0_iso, next_try_at=t0_iso),
+            m.EmailOutbox(user_id=u_ok.user_id, kind="test", subject="[MeetingOne] OldSent", body_text="x",
+                          body_html="<p>x</p>", created_at=t0_iso, next_try_at=t0_iso,
+                          sent_at=mail._iso(t0 - dt.timedelta(days=31))),
+            m.EmailOutbox(user_id=u_ok.user_id, kind="test", subject="[MeetingOne] RecentSent", body_text="y",
+                          body_html="<p>y</p>", created_at=t0_iso, next_try_at=t0_iso,
+                          sent_at=mail._iso(t0 - dt.timedelta(days=29))),
+        ])
+
+    sent_msgs: list = []
+
+    def make_smtp(self):
+        smtp = FakeSMTP(drop_for={"drop@b.vn"})
+        smtp.sent = sent_msgs
+        return smtp
+
+    monkeypatch.setattr(Mailer, "_connect", make_smtp)
+    mailer = Mailer(app.state.db, cfg)
+
+    cur = t0
+    for attempt in range(1, mail.MAX_ATTEMPTS + 1):
+        mailer.tick(cur)
+        cur += dt.timedelta(minutes=5 * (2 ** attempt))
+
+    rows = {r.subject: r for r in _outbox(app)}
+    assert "[MeetingOne] OldSent" not in rows
+    assert "[MeetingOne] RecentSent" in rows
+    assert rows["[MeetingOne] AlwaysDrop"].attempts == mail.MAX_ATTEMPTS
+    assert rows["[MeetingOne] NextRow"].sent_at is None
+
+    # Next tick after pause: AlwaysDrop (attempts=5) no longer blocks NextRow; OldSent already purged even before pause
+    mailer.tick(cur)
+    assert [str(msg["To"]) for msg in sent_msgs] == ["ok@b.vn"]
+    rows = {r.subject: r for r in _outbox(app)}
+    assert rows["[MeetingOne] NextRow"].sent_at is not None
+
+    # Purge also runs even while mailer is paused
+    now2 = cur + dt.timedelta(days=31)
+    mailer._paused_until = now2 + dt.timedelta(minutes=5)
+    mailer.tick(now2)
+    rows = {r.subject: r for r in _outbox(app)}
+    assert "[MeetingOne] RecentSent" not in rows
+    assert "[MeetingOne] NextRow" not in rows
+    assert "[MeetingOne] AlwaysDrop" in rows  # unsent kept
 
 
 def test_reserved_domains_never_open_smtp(settings, monkeypatch):
@@ -270,7 +337,7 @@ def test_reserved_domains_never_open_smtp(settings, monkeypatch):
         s.add(u)
         s.flush()
         now_s = mail._iso(dt.datetime(2028, 1, 12, 1, 0, tzinfo=dt.timezone.utc))
-        s.add(m.EmailOutbox(user_id=u.user_id, subject="[MeetingOne] X", body_text="x", body_html="<p>x</p>",
+        s.add(m.EmailOutbox(user_id=u.user_id, kind="test", subject="[MeetingOne] X", body_text="x", body_html="<p>x</p>",
                             created_at=now_s, next_try_at=now_s))
     Mailer(app.state.db, cfg).tick(dt.datetime(2028, 1, 12, 1, 0, tzinfo=dt.timezone.utc))
     assert called is False

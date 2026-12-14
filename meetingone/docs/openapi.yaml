@@ -452,6 +452,7 @@ paths:
                 language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
                 participant_ids: { type: string, description: "Comma-separated user ids (the host is always added); default with project_id: every project member" }
                 project_id: { type: integer, description: "Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project)" }
+                plan_id: { type: integer, description: "Planned meeting to link this recording to (organizer or attendee only; must be planned, started, and not already linked). Defaults title, participants and project (when upload rules allow) unless sent." }
                 guest_names:
                   type: array
                   maxItems: 20
@@ -465,6 +466,7 @@ paths:
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "413": { description: "file_too_large, or audio_too_long (details.max_audio_min, details.audio_min)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "415": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
@@ -848,9 +850,10 @@ paths:
       summary: List planned meetings where the caller is organizer, attendee, or project member (sorted by starts_at)
       operationId: listMeetingPlans
       parameters:
-        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: "Local YYYY-MM-DD; when omitted, defaults to starts_at >= now (upcoming only)" }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: project_id, in: query, schema: { type: integer } }
+        - { name: include_cancelled, in: query, schema: { type: boolean, default: false } }
       responses:
         "200":
           description: OK
@@ -1324,7 +1327,7 @@ components:
     NotificationKind:
       type: string
       description: "task_done is no longer created (D20) but older notifications can still have it"
-      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added]
+      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added, meeting_planned, meeting_plan_changed, meeting_plan_cancelled]
     Notification:
       type: object
       required: [notification_id, kind, params, href, created_at, read]
@@ -1451,7 +1454,7 @@ components:
         citations: { type: array, items: { $ref: "#/components/schemas/Citation" }, description: "At least one when found is true" }
     MeetingPlan:
       type: object
-      required: [plan_id, title, agenda, project, organizer, starts_at, ends_at, status, meet_url, attendees, my_role, created_at, updated_at]
+      required: [plan_id, title, agenda, project, organizer, starts_at, ends_at, status, meet_url, meet_state, meet_error, meeting_id, attendees, my_role, created_at, updated_at]
       properties:
         plan_id: { type: integer }
         title: { type: string }
@@ -1462,6 +1465,9 @@ components:
         ends_at: { type: string, description: "Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh)" }
         status: { type: string, enum: [planned, cancelled] }
         meet_url: { type: [string, "null"] }
+        meet_state: { type: string, enum: [none, created, manual, failed] }
+        meet_error: { type: [string, "null"] }
+        meeting_id: { type: [string, "null"] }
         attendees: { type: array, items: { $ref: "#/components/schemas/UserBrief" } }
         my_role: { type: string, enum: [organizer, attendee, member] }
         created_at: { type: string, format: date-time }

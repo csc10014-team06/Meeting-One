@@ -293,6 +293,9 @@ class MeetingPlan(Base):
     ends_at: Mapped[str] = mapped_column(String)
     status: Mapped[str] = mapped_column(String, default="planned")
     meet_url: Mapped[str | None] = mapped_column(String)
+    meet_state: Mapped[str] = mapped_column(String, default="none")
+    meet_error: Mapped[str | None] = mapped_column(Text)
+    meeting_id: Mapped[str | None] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="SET NULL"))
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
@@ -316,6 +319,7 @@ class EmailOutbox(Base):
     email_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
     plan_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_plans.plan_id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String)
     subject: Mapped[str] = mapped_column(Text)
     body_text: Mapped[str] = mapped_column(Text)
     body_html: Mapped[str] = mapped_column(Text)
