@@ -1,5 +1,5 @@
 """Shared helpers for My tasks, flags and projects: which tasks are confirmed work, open flags, who may resolve.
-No work status since D20: people track their work in Notion; the app keeps the confirmed tasks and their flags."""
+No work status since D20: people track their work in Trello; the app keeps the confirmed tasks and their flags."""
 from __future__ import annotations
 
 from sqlalchemy import or_, select
@@ -51,7 +51,7 @@ def work_item(s: Session, t: m.Task, mt: m.Meeting, flags: list[m.TaskFlag], cac
               me: int | None = None, private: bool = False, show_errors: bool = False) -> dict:
     """A confirmed task with its meeting, project and open flags. With `me`, `flag` is that person's own open flag
     (D17); `flags` always lists every open flag. `private` (a member's own My tasks): other people's flags keep only
-    who/why, not their note or suggestion, which are meant for the host. `show_errors`: Notion export errors (host)."""
+    who/why, not their note or suggestion, which are meant for the host. `show_errors`: Trello export errors (host)."""
     if mt.meeting_id not in cache:
         cache[mt.meeting_id] = {g.segment_id: g for g in repo.segments(s, mt.meeting_id)}
     flag = my_flag(flags, me) if me is not None else (flags[0] if flags else None)

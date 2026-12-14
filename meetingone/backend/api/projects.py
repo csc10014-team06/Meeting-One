@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db import repo
-from ..services import directory
+from ..services import directory, export_trello
 from ..services.notify import notify
 from . import serialize, work
 from .deps import current_user, db
@@ -175,13 +175,15 @@ def add_member(project_id: int, body: MemberIn, request: Request, s: Session = D
     p.members.append(m.ProjectMember(user_id=u.user_id, role="member"))
     notify(s, u.user_id, "project_added", {"project_name": p.name, "by": user.display_name},
            f"/projects/{p.project_id}")
+    export_trello.request_sync(s, [p.project_id], request.app.state.settings)  # onto the project's Trello board
     s.flush()
     s.refresh(p)
     return _out(s, p, user)
 
 
 @router.delete("/projects/{project_id}/members/{user_id}")
-def remove_member(project_id: int, user_id: int, s: Session = Depends(db), user: m.User = Depends(current_user)):
+def remove_member(project_id: int, user_id: int, request: Request, s: Session = Depends(db),
+                  user: m.User = Depends(current_user)):
     p = member_project(s, project_id, user)
     _owner(p, user)
     if user_id == p.owner_user_id:
@@ -190,6 +192,7 @@ def remove_member(project_id: int, user_id: int, s: Session = Depends(db), user:
     if row is None:
         raise not_found("member")
     p.members.remove(row)
+    export_trello.request_sync(s, [p.project_id], request.app.state.settings)  # off the project's Trello board
     s.flush()
     return _out(s, p, user)
 
@@ -207,7 +210,7 @@ def overview(project_id: int, s: Session = Depends(db), user: m.User = Depends(c
     cache: dict = {}
     tasks = sorted((work.work_item(s, t, mt, flags.get((t.meeting_id, t.task_id), []), cache) for t, mt in rows),
                    key=work.sort_key)
-    by_member = []  # D17: every task they are one of the assignees of; exported = in Notion; flagged = their flag
+    by_member = []  # D17: every task they are one of the assignees of; exported = in Trello; flagged = their flag
     for x in sorted(p.members, key=lambda x: (x.role != "owner", x.user.display_name.lower())):
         theirs = [t for t, _ in rows if any(a.user_id == x.user_id for a in t.assignees)]
         flagged = sum(1 for t in theirs if work.my_flag(flags.get((t.meeting_id, t.task_id), []), x.user_id))

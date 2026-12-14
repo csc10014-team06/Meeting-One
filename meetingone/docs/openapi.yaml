@@ -18,10 +18,11 @@ info:
     v0.3.1 (D20 cleanup): no work status in the app any more (people track work in Notion). Removed
     `PATCH /me/tasks/{meeting_id}/{task_id}`, `PATCH /meetings/{meeting_id}/tasks/{task_id}/assignees/guest/{guest_id}`,
     `work_status` / `progress_note` on tasks and assignees, the My tasks board columns and the project progress counts.
-    v0.4 (D20 plan 2, Notion export): confirming queues a one-way export of the approved tasks to the team's Notion
-    database. `Meeting.export_state` / `export_error`, `Task.notion_url` / `exported_at` / `export_error`,
-    `POST /meetings/{meeting_id}/export/notion/retry`. A task in Notion is changed there: `PATCH` on it answers 409.
-    Flags only on tasks in Notion; resolving takes only `{reply}` (resolution `resolved`). Transcript text stays editable
+    v0.4 (D20 plan 2, Trello export): confirming queues a one-way export of the approved tasks to the meeting's
+    project board in Trello (one private board per project, a card per task in "Cần làm"). `Meeting.export_state` /
+    `export_error`, `Task.trello_url` / `exported_at` / `export_error`, `User.trello_username` (set with `PATCH /me`),
+    `POST /meetings/{meeting_id}/export/trello/retry`. A task in Trello is changed there: `PATCH` on it answers 409.
+    Flags only on tasks in Trello; resolving takes only `{reply}` (resolution `resolved`). Transcript text stays editable
     after confirm. `GET /me/tasks?flag=open`; project `stats.exported` and `by_member[].exported`.
     (Plan 1, planned meetings, adds its own part to 0.4.0.)
     Every endpoint except `/health`, `/auth/signup` and `/auth/login` needs the session cookie (401 otherwise).
@@ -115,8 +116,12 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
     patch:
       tags: [Users]
-      summary: Edit name, nicknames or password (password change needs current_password)
+      summary: Edit name, nicknames, password (needs current_password) or the linked Trello account
       operationId: updateMe
+      description: |
+        `trello_username` (D20): checked with Trello; 422 when no account has it, 409 when it is linked to another
+        MeetingOne account or the server's Trello export is off, 502 `trello_unavailable` when Trello cannot be asked.
+        "" or null unlinks. The person's project boards gain or lose them in the background.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/MeUpdate" } } }
@@ -125,6 +130,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /users:
     get:
       tags: [Users]
@@ -253,7 +259,7 @@ paths:
       tags: [MyTasks]
       summary: Flag one of my tasks for the host (it shows as Flagged for me until resolved or withdrawn)
       description: |
-        Only a task that is in Notion (`exported_at` set, D20): 409 before that. One open flag per (task, person);
+        Only a task that is in Trello (`exported_at` set, D20): 409 before that. One open flag per (task, person);
         409 when the caller already has an open flag on the task.
       operationId: flagMyTask
       requestBody:
@@ -396,9 +402,9 @@ paths:
       - { name: flag_id, in: path, required: true, schema: { type: integer } }
     post:
       tags: [Flags]
-      summary: Resolve a flag after fixing the task in Notion; the flagger gets `flag_resolved` with the reply
+      summary: Resolve a flag after fixing the task in Trello; the flagger gets `flag_resolved` with the reply
       description: |
-        D20: the app never changes the task after confirm; the host (or project owner) fixes it in Notion. Resolution
+        D20: the app never changes the task after confirm; the host (or project owner) fixes it in Trello. Resolution
         `resolved`. The old `action` / `title` / `deadline` / `user_id` fields are refused (422).
       operationId: resolveFlag
       requestBody:
@@ -508,7 +514,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
     delete:
       tags: [Meetings]
-      summary: Delete a meeting with its rows and files (host only); its Notion pages stay in Notion
+      summary: Delete a meeting with its rows and files (host only); its Trello cards stay in Trello
       operationId: deleteMeeting
       responses:
         "204": { description: Deleted }
@@ -615,8 +621,9 @@ paths:
         or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
         decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Every account
         assignee of an approved task then gets one `tasks_assigned` notification.
-        D20: the answer comes at once with `export_state` `pending` (or `skipped`, or null when the server's export is
-        off); the approved tasks are then sent to Notion in the background.
+        D20: the answer comes at once with `export_state` `pending` (or `skipped` when the meeting is in no project or
+        the host may not export, or null when the server's export is off); the approved tasks are then sent to the
+        project's Trello board in the background.
       operationId: confirmMeeting
       requestBody:
         required: false
@@ -633,16 +640,17 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
-  /meetings/{meeting_id}/export/notion/retry:
+  /meetings/{meeting_id}/export/trello/retry:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     post:
       tags: [Tasks]
-      summary: Send the approved tasks that are not in Notion yet (host only, D20)
+      summary: Send the approved tasks that are not in Trello yet (host only, D20)
       description: |
-        Allowed when `export_state` is `partial` or `failed`, or `fake` once the server has real Notion keys; 409
-        otherwise, and when the server's export is off. Pages that already exist are never created twice. Answers at once
-        with `export_state` `pending`.
-      operationId: retryNotionExport
+        Allowed when `export_state` is `partial` or `failed`, `fake` once the server has real Trello keys, or `skipped`
+        once the meeting is in a project and its host may export; 409 otherwise (the message says why), and when the
+        server's export is off. Cards that already exist are never created twice. Answers at once with `export_state`
+        `pending`.
+      operationId: retryTrelloExport
       responses:
         "202": { description: Queued, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "403": { $ref: "#/components/responses/Error" }
@@ -668,7 +676,7 @@ paths:
       summary: Edit the text of one segment (host only, also after confirm; segment_id never changes)
       description: |
         Refused with 409 and `details.task_ids` when an evidence quote would stop matching the new text, so the quotes
-        already in Notion stay true. Notion is not changed (D20: one-way export).
+        already in Trello stay true. Trello is not changed (D20: one-way export).
       operationId: updateSegment
       requestBody:
         required: true
@@ -740,7 +748,7 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
     post:
       tags: [Tasks]
-      summary: Host adds a task the AI missed (needs at least one evidence segment, rule 5); 409 after confirm (add it in Notion)
+      summary: Host adds a task the AI missed (needs at least one evidence segment, rule 5); 409 after confirm (add it in Trello)
       operationId: createTask
       requestBody:
         required: true
@@ -767,7 +775,7 @@ paths:
       summary: Edit / approve / reject a task (host only, before confirm)
       description: |
         Partial update. `evidence` and `confidence` are read-only. Returns the full task. 409 after confirm; for a
-        task in Notion the message says "the task is in Notion: change it there".
+        task in Trello the message says "the task is in Trello: change it there".
       operationId: updateTask
       requestBody:
         required: true
@@ -954,6 +962,7 @@ components:
         nicknames: { type: array, items: { type: string } }
         current_password: { type: string }
         new_password: { type: string, minLength: 8 }
+        trello_username: { type: [string, "null"], maxLength: 101, description: "Trello username (a leading @ is fine); \"\" or null unlinks" }
     User:
       type: object
       required: [user_id, email, full_name, display_name, nicknames, has_voice_sample]
@@ -965,6 +974,7 @@ components:
         nicknames: { type: array, items: { type: string } }
         has_voice_sample: { type: boolean }
         avatar_url: { type: [string, "null"], description: "Profile picture URL, null = show initials" }
+        trello_username: { type: [string, "null"], description: "The linked Trello account (D20), null = none" }
         created_at: { type: string, format: date-time }
     UserBrief:
       type: object
@@ -1029,13 +1039,14 @@ components:
         updated_at: { type: string, format: date-time }
         confirmed_at: { type: [string, "null"], format: date-time }
         export_state: { $ref: "#/components/schemas/ExportState" }
-        export_error: { type: [string, "null"], description: "Why the whole export failed (Notion unreachable, wrong key...); per-task reasons are on the tasks. Host only: null for others" }
+        export_error: { type: [string, "null"], description: "Why the whole export failed or was skipped (Trello unreachable, wrong key, no project...); per-task reasons are on the tasks. Host only: null for others" }
     ExportState:
       description: |
-        The Notion export of a confirmed meeting (D20). null = never queued (not confirmed, confirmed before D20, or the
-        server's export is off). pending = queued or running; done = every approved task is in Notion; partial / failed
+        The Trello export of a confirmed meeting (D20). null = never queued (not confirmed, confirmed before D20, or the
+        server's export is off). pending = queued or running; done = every approved task is in Trello; partial / failed
         = some / none could be sent (Retry); fake = written by the fake client, nothing was sent (label it, D07);
-        skipped = the host may not export on this server (NOTION_EXPORT_EMAILS).
+        skipped = the meeting is in no project (Retry once it is in one), or the host may not export on this server
+        (TRELLO_EXPORT_EMAILS); `export_error` says which.
       type: [string, "null"]
       enum: [pending, done, partial, failed, fake, skipped, null]
     MeetingStatusInfo:
@@ -1138,7 +1149,7 @@ components:
     Task:
       description: A task as in `schemas/tasks.schema.json` plus review fields.
       type: object
-      required: [task_id, title, assignee, assignees, deadline, evidence, confidence, status, notion_url, exported_at, export_error]
+      required: [task_id, title, assignee, assignees, deadline, evidence, confidence, status, trello_url, exported_at, export_error]
       properties:
         task_id: { type: string }
         title: { type: string }
@@ -1151,8 +1162,8 @@ components:
         status: { $ref: "#/components/schemas/TaskReviewStatus" }
         source: { type: string, enum: [ai, manual] }
         updated_at: { type: string, format: date-time }
-        notion_url: { type: [string, "null"], description: "The task's Notion page; null when not exported or exported by the fake client" }
-        exported_at: { type: [string, "null"], format: date-time, description: "Set once the task is in Notion (also by the fake client): read-only here, can be flagged" }
+        trello_url: { type: [string, "null"], description: "The task's Trello card; null when not exported or exported by the fake client" }
+        exported_at: { type: [string, "null"], format: date-time, description: "Set once the task is in Trello (also by the fake client): read-only here, can be flagged" }
         export_error: { type: [string, "null"], description: "Why the last export of this task failed. Only for the host (and the project owner on /flags): null elsewhere" }
     FlagReason:
       type: string
@@ -1209,7 +1220,7 @@ components:
       properties:
         meetings: { type: integer }
         tasks: { type: integer, description: "approved tasks of confirmed meetings" }
-        exported: { type: integer, description: "of those, the tasks in Notion" }
+        exported: { type: integer, description: "of those, the tasks in Trello" }
         flagged: { type: integer, description: "tasks with at least one open flag" }
         last_meeting_date: { type: [string, "null"], format: date }
     ProjectMember:
@@ -1251,7 +1262,7 @@ components:
         end_date: { type: [string, "null"], format: date }
         archived: { type: boolean }
     MemberLoad:
-      description: "total = tasks the member is one of the assignees of; exported = those in Notion; flagged = those with the member's own open flag (D17)"
+      description: "total = tasks the member is one of the assignees of; exported = those in Trello; flagged = those with the member's own open flag (D17)"
       allOf:
         - $ref: "#/components/schemas/ProjectMember"
         - type: object
@@ -1406,7 +1417,7 @@ components:
       properties:
         code:
           type: string
-          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full]
+          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full, trello_unavailable]
         message: { type: string }
         details: { type: object, additionalProperties: true }
     Error:

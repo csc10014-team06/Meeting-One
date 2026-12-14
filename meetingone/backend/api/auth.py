@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import delete, func, select
@@ -9,12 +10,14 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..schemas.auth import LoginIn, MeUpdate, SignupIn
-from ..services import security
+from ..services import export_trello, security
+from ..services.trello import USERNAME, TrelloError
 from ..settings import Settings
 from . import serialize
 from .deps import client_ip, current_user, db, settings
 from .errors import ApiError, conflict, invalid
 
+log = logging.getLogger("meetingone.trello")
 router = APIRouter(tags=["Auth"])
 
 
@@ -127,7 +130,36 @@ def update_me(body: MeUpdate, request: Request, s: Session = Depends(db), user: 
         s.flush()
         user.nicknames.extend(m.Nickname(nickname=n) for n in body.nicknames
                               if n.lower() != user.display_name.lower())
+    if "trello_username" in changes:
+        _link_trello(s, request, user, body.trello_username, cfg)
     user.updated_at = m.now_iso()
     s.flush()
     s.refresh(user)
     return serialize.user(user)
+
+
+def _link_trello(s: Session, request: Request, user: m.User, username: str | None, cfg: Settings) -> None:
+    """Link (or with None unlink) the Trello account whose cards and boards this person should be on (D20). The account
+    is checked with Trello; one MeetingOne account per Trello account. Their project boards are updated after commit."""
+    if username is None:
+        user.trello_username = user.trello_member_id = None
+    else:
+        client = request.app.state.jobs.trello
+        if client is None:
+            raise conflict("the Trello export is off on this server (TRELLO_MODE=off)")
+        if not USERNAME.match(username):
+            raise invalid("a Trello username has at least 3 lowercase letters, digits or _", {"field": "trello_username"})
+        try:
+            member = client.find_member(username)
+        except TrelloError as e:  # the reason can describe the server's setup: for the log, not for the member
+            log.warning("cannot check Trello username for user %s: %s", user.user_id, e)
+            raise ApiError(502, "trello_unavailable", "cannot check the Trello account now, try again later") from None
+        if member is None:
+            raise invalid("no Trello account has this username", {"field": "trello_username"})
+        if s.execute(select(m.User.user_id).where(m.User.trello_member_id == member.member_id,
+                                                  m.User.user_id != user.user_id)).first():
+            raise conflict("this Trello account is already linked to another MeetingOne account",
+                           {"field": "trello_username"})
+        user.trello_username, user.trello_member_id = member.username, member.member_id
+    projects = s.execute(select(m.ProjectMember.project_id).where(m.ProjectMember.user_id == user.user_id)).scalars()
+    export_trello.request_sync(s, list(projects), cfg)

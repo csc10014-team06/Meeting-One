@@ -24,6 +24,8 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String)
     display_name: Mapped[str] = mapped_column(String)
     avatar_file: Mapped[str | None] = mapped_column(String)  # file name in <DATA_DIR>/avatars, None = initials
+    trello_username: Mapped[str | None] = mapped_column(String)   # linked in the profile (D20); both set or both None
+    trello_member_id: Mapped[str | None] = mapped_column(String)  # Trello's id for it: card and board members
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
@@ -107,7 +109,7 @@ class Meeting(Base):
                                                passive_deletes=True)
     guests: Mapped[list["Guest"]] = relationship(cascade="all, delete-orphan", order_by="Guest.guest_id",
                                                  lazy="selectin", passive_deletes=True)
-    notion_export: Mapped["NotionExport | None"] = relationship(lazy="selectin", viewonly=True)  # D20, read only
+    trello_export: Mapped["TrelloExport | None"] = relationship(lazy="selectin", viewonly=True)  # D20, read only
 
 
 class Participant(Base):
@@ -175,14 +177,14 @@ class Task(Base):
     assignees: Mapped[list["TaskAssignee"]] = relationship(cascade="all, delete-orphan",
                                                            order_by="TaskAssignee.position", lazy="selectin",
                                                            passive_deletes=True)
-    notion_page: Mapped["NotionTaskPage | None"] = relationship(lazy="selectin", viewonly=True)  # D20, read only
+    trello_card: Mapped["TrelloCard | None"] = relationship(lazy="selectin", viewonly=True)  # D20, read only
 
 
 class TaskAssignee(Base):
     """One person on a task (D17): an account or a guest of the meeting.
     Neither user_id nor guest_id = an AI name nobody resolved yet (blocks confirm). No assignee = no rows (P02).
     The table still has work_status / work_updated_at / progress_note / progress_note_at from migration 0005; they
-    are not mapped since D20 (work is tracked in Notion), and no code reads or writes them."""
+    are not mapped since D20 (work is tracked in Trello), and no code reads or writes them."""
     __tablename__ = "task_assignees"
     __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
                                            ondelete="CASCADE"),
@@ -284,29 +286,47 @@ class Notification(Base):
     read_at: Mapped[str | None] = mapped_column(String)
 
 
-class NotionExport(Base):
-    """The export of one confirmed meeting. No row = never queued (not confirmed, or confirmed with NOTION_MODE=off).
+class TrelloExport(Base):
+    """The export of one confirmed meeting. No row = never queued (not confirmed, or confirmed with TRELLO_MODE=off).
 
-    pending  queued or running        done     every approved task has a Notion page
+    pending  queued or running        done     every approved task has a Trello card
     partial  some tasks failed        failed   no task could be exported (see `error`)
     fake     written by the fake client, nothing was sent (D07: must be labelled)
-    skipped  the host is not in NOTION_EXPORT_EMAILS"""
-    __tablename__ = "notion_exports"
+    skipped  the meeting is in no project, or the host is not in TRELLO_EXPORT_EMAILS (see `error`)"""
+    __tablename__ = "trello_exports"
     meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
     state: Mapped[str] = mapped_column(String, default="pending")
-    error: Mapped[str | None] = mapped_column(Text)  # short text for the host, never a token
+    error: Mapped[str | None] = mapped_column(Text)  # short text for the host, never a key or token
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
 
-class NotionTaskPage(Base):
-    """The Notion page of one task: page_id + url once exported, else `error` says why the last try failed."""
-    __tablename__ = "notion_task_pages"
+class TrelloCard(Base):
+    """The Trello card of one task: card_id + url once exported, else `error` says why the last try failed."""
+    __tablename__ = "trello_cards"
     __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
                                            ondelete="CASCADE"),)
     meeting_id: Mapped[str] = mapped_column(String, primary_key=True)
     task_id: Mapped[str] = mapped_column(String, primary_key=True)
-    page_id: Mapped[str | None] = mapped_column(String)
+    card_id: Mapped[str | None] = mapped_column(String)
     url: Mapped[str | None] = mapped_column(String)
     exported_at: Mapped[str | None] = mapped_column(String)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class TrelloBoard(Base):
+    """The board of one project (private: only its members see it) and the list new cards go to."""
+    __tablename__ = "trello_boards"
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.project_id", ondelete="CASCADE"), primary_key=True)
+    board_id: Mapped[str] = mapped_column(String)
+    url: Mapped[str | None] = mapped_column(String)
+    todo_list_id: Mapped[str] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+
+class TrelloBoardMember(Base):
+    """A Trello member the app added to a project's board. The app removes only these, never people added by hand."""
+    __tablename__ = "trello_board_members"
+    project_id: Mapped[int] = mapped_column(ForeignKey("trello_boards.project_id", ondelete="CASCADE"),
+                                            primary_key=True)
+    member_id: Mapped[str] = mapped_column(String, primary_key=True)

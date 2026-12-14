@@ -1,6 +1,7 @@
-"""/me/tasks ("My tasks"): my approved tasks of confirmed meetings, read-only. Since D20 people track their work in
-Notion, so there is no work status or progress note here. An assignee who sees a problem with a task that is in
-Notion flags it here; the host or project owner fixes it in Notion and answers the flag (the assignee can withdraw it).
+"""/me/tasks ("My tasks"): my approved tasks of confirmed meetings, read-only. Since D20 people track their work on
+their project's Trello board, so there is no work status or progress note here. An assignee who sees a problem with a
+task that is in Trello flags it here; the host or project owner fixes it in Trello and answers the flag (the assignee
+can withdraw it).
 D17: a task can have several assignees; each person sees and flags only their own part."""
 from __future__ import annotations
 
@@ -78,7 +79,7 @@ def flag_task(meeting_id: str, task_id: str, body: FlagIn, s: Session = Depends(
     """The flag stays open until the host resolves it or I withdraw it; the host and the project owner are notified."""
     t, mt = _row(s, user, meeting_id, task_id)
     if not serialize.exported(t):  # before that the host fixes it before confirming, or retries the export
-        raise conflict("the task is not in Notion yet")
+        raise conflict("the task is not in Trello yet")
     if body.reason not in REASONS:
         raise invalid("unknown reason", {"field": "reason", "allowed": list(REASONS)})
     if _my_flag(s, t, user):

@@ -1,7 +1,7 @@
 """Host review (checkpoint 2): list / edit / approve / reject / add tasks, edit segment text, summary, confirm,
 delete the meeting. AI tasks start as draft (rule 1); confidence is never used for a decision (rule 2).
-D20: confirming queues the export of the approved tasks to Notion (services/export_notion.py); from then on a task is
-changed in Notion, never here. Transcript text stays editable."""
+D20: confirming queues the export of the approved tasks to the project's Trello board (services/export_trello.py);
+from then on a task is changed in Trello, never here. Transcript text stays editable."""
 from __future__ import annotations
 
 import logging
@@ -15,13 +15,14 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db import repo
-from ..services import export_notion, storage
+from ..services import export_trello, storage
 from ..services.notify import notify
+from ..settings import Settings
 from . import serialize
 from .deps import MeetingAccess, access, db
 from .errors import ApiError, conflict, invalid, not_found
 
-log = logging.getLogger("meetingone.notion")
+log = logging.getLogger("meetingone.trello")
 router = APIRouter(tags=["Tasks"])
 DEADLINE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$")
 REVIEW = ("draft", "approved", "rejected")
@@ -138,7 +139,7 @@ class TaskUpdate(BaseModel):
         return v
 
 
-IN_NOTION = "the task is in Notion: change it there"
+IN_TRELLO = "the task is in Trello: change it there"
 
 
 @router.patch("/meetings/{meeting_id}/tasks/{task_id}")
@@ -148,7 +149,7 @@ def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(acces
     _need_tasks(mt)
     t = _task(s, mt.meeting_id, task_id)
     if serialize.exported(t):
-        raise conflict(IN_NOTION)
+        raise conflict(IN_TRELLO)
     a.require_editable()
     fields = body.model_fields_set
     if not fields:
@@ -205,10 +206,10 @@ class TaskCreate(BaseModel):
 @router.post("/meetings/{meeting_id}/tasks", status_code=201)
 def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
     """A task the AI missed. Evidence is mandatory (rule 5): each quote must be an exact part of its segment.
-    After confirm, missed work is added in Notion (D20)."""
+    After confirm, missed work is added in Trello (D20)."""
     a.require_host()
     if a.meeting.review_state == "confirmed":
-        raise conflict("the meeting is confirmed: add missed work in Notion")
+        raise conflict("the meeting is confirmed: add missed work in Trello")
     mt = a.meeting
     _need_tasks(mt)
     segs = _segs(s, mt.meeting_id)
@@ -253,7 +254,7 @@ class SegmentUpdate(BaseModel):
 @router.patch("/meetings/{meeting_id}/segments/{segment_id}", tags=["Transcript"])
 def update_segment(segment_id: str, body: SegmentUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
     """Text only; segment_id never changes (rule 4). Refused when an evidence quote would stop matching, so the quotes
-    already in Notion stay true. Allowed after confirm (D20: transcript fixes); Notion is not changed."""
+    already in Trello stay true. Allowed after confirm (D20: transcript fixes); Trello is not changed."""
     a.require_host()
     mt = a.meeting
     g = s.get(m.Segment, (mt.meeting_id, segment_id))
@@ -310,25 +311,28 @@ def confirm(request: Request, body: ConfirmIn | None = None, a: MeetingAccess = 
     for uid, n in per_person.items():
         notify(s, uid, "tasks_assigned", {"meeting_title": mt.title or mt.meeting_date, "count": n,
                                           "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
-    export_notion.request_export(s, mt, request.app.state.settings)  # D20: queued once this commits
+    export_trello.request_export(s, mt, request.app.state.settings)  # D20: queued once this commits
     s.flush()
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
 
 
-@router.post("/meetings/{meeting_id}/export/notion/retry", status_code=202)
+@router.post("/meetings/{meeting_id}/export/trello/retry", status_code=202)
 def retry_export(request: Request, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    """Send again the approved tasks that are not in Notion yet (host only). Pages that exist are never created twice.
-    Also turns a fake export into a real one once NOTION_TOKEN and NOTION_DATABASE_ID are set."""
+    """Send again the approved tasks that are not in Trello yet (host only). Cards that exist are never created twice.
+    Also turns a fake export into a real one once the Trello keys are set, and exports a meeting that was skipped
+    because it was in no project once it is attached to one."""
     a.require_host()
     mt = a.meeting
     jobs = request.app.state.jobs
-    if jobs.notion is None:
-        raise conflict("the Notion export is off on this server (NOTION_MODE=off)")
-    retryable = ("partial", "failed") if jobs.notion.fake else ("partial", "failed", "fake")
-    if not export_notion.claim(s, mt.meeting_id, retryable):  # one UPDATE: never two runs of the same export
-        row = s.get(m.NotionExport, mt.meeting_id, populate_existing=True)
+    if jobs.trello is None:
+        raise conflict("the Trello export is off on this server (TRELLO_MODE=off)")
+    retryable = ["partial", "failed"] + ([] if jobs.trello.fake else ["fake"])
+    if export_trello.skip_reason(mt, request.app.state.settings) is None:
+        retryable.append("skipped")  # attached to a project since, or the host may export now
+    if not export_trello.claim(s, mt.meeting_id, retryable):  # one UPDATE: never two runs of the same export
+        row = s.get(m.TrelloExport, mt.meeting_id, populate_existing=True)
         state = row.state if row else None
-        raise conflict(_no_retry(mt, state), {"export_state": state})
+        raise conflict(_no_retry(mt, state, request.app.state.settings), {"export_state": state})
     s.commit()  # the export thread must see it
     try:
         jobs.submit_export(mt.meeting_id)
@@ -337,17 +341,18 @@ def retry_export(request: Request, a: MeetingAccess = Depends(access), s: Sessio
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
 
 
-def _no_retry(mt: m.Meeting, state: str | None) -> str:
+def _no_retry(mt: m.Meeting, state: str | None, settings: Settings) -> str:
     """Why Retry has nothing to do, in words the host can act on."""
     if mt.review_state != "confirmed":
-        return "the meeting is not confirmed yet: confirming it sends the tasks to Notion"
-    return {None: "this meeting was confirmed before the Notion export was turned on: whoever runs the server can "
-                  "export it once with `python -m backend.services.export_notion <meeting_id>`",
+        return "the meeting is not confirmed yet: confirming it sends the tasks to Trello"
+    if state == "skipped":
+        return export_trello.skip_reason(mt, settings) or "nothing to retry"
+    return {None: "this meeting was confirmed before the Trello export was turned on: whoever runs the server can "
+                  "export it once with `python -m backend.services.export_trello <meeting_id>`",
             "pending": "the export is already queued or running",
-            "done": "every approved task is already in Notion",
-            "fake": "the server still uses the fake Notion client: set NOTION_TOKEN and NOTION_DATABASE_ID, "
-                    "restart the server, then retry",
-            "skipped": "the host's e-mail is not in NOTION_EXPORT_EMAILS, so this meeting is not exported",
+            "done": "every approved task is already in Trello",
+            "fake": "the server still uses the fake Trello client: set TRELLO_API_KEY, TRELLO_TOKEN and "
+                    "TRELLO_WORKSPACE_ID, restart the server, then retry",
             }.get(state, "nothing to retry")
 
 

@@ -1,4 +1,4 @@
-"""Flags resolved in Notion (D20 plan 2): a new flag resolution `resolved`. The host fixes the task in Notion and only
+"""Flags resolved in Trello (D20 plan 2): a new flag resolution `resolved`. The host fixes the task in Trello and only
 answers the flag here. The old keep/edit/reassign/remove results stay as history. SQLite cannot change a CHECK, so the
 table is rebuilt with the same columns, data and indexes.
 

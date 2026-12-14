@@ -61,7 +61,7 @@ def test_projects_crud_and_access(team):
 @pytest.fixture
 def confirmed(app, team):
     """A confirmed meeting in project 'Library app' (members Long, Vy, An); every task assigned to Vy and exported
-    to Notion by the fake client (D20: only tasks in Notion can be flagged)."""
+    to Trello by the fake client (D20: only tasks in Trello can be flagged)."""
     host, vy = team["host"], team["vy"]
     pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [team["vy_id"], team["an_id"]]}).json()["project_id"]
     r = host.post(f"{A}/meetings", files={"file": ("hop.wav", open_wav(), "audio/wav")},
@@ -128,22 +128,22 @@ def test_my_tasks_flag_and_resolve(confirmed):
     assert an.get(f"{A}/flags").json()["items"] == []
     flags = host.get(f"{A}/flags").json()
     assert len(flags["items"]) == 1 and flags["items"][0]["task"]["task_id"] == t1
-    assert flags["items"][0]["task"]["exported_at"] and flags["items"][0]["task"]["notion_url"] is None  # fake client
+    assert flags["items"][0]["task"]["exported_at"] and flags["items"][0]["task"]["trello_url"] is None  # fake client
     fid = flags["items"][0]["flag_id"]
     before = flags["items"][0]["task"]
     assert an.post(f"{A}/flags/{fid}/resolve", json={"reply": "x"}).status_code == 404
-    # D20: the host fixes the task in Notion; the old keep / edit / reassign / remove actions are refused
+    # D20: the host fixes the task in Trello; the old keep / edit / reassign / remove actions are refused
     for old in ({"action": "keep"}, {"action": "reassign", "user_id": confirmed["an_id"]}, {"title": "New"},
                 {"deadline": "2026-11-20T17:00"}, {"reply": "x" * 501}):
         assert host.post(f"{A}/flags/{fid}/resolve", json=old).status_code == 422
-    r = host.post(f"{A}/flags/{fid}/resolve", json={"reply": "  Đã sửa trong Notion  "})
-    assert r.status_code == 200 and r.json()["resolution"] == "resolved" and r.json()["reply"] == "Đã sửa trong Notion"
+    r = host.post(f"{A}/flags/{fid}/resolve", json={"reply": "  Đã sửa trong Trello  "})
+    assert r.status_code == 200 and r.json()["resolution"] == "resolved" and r.json()["reply"] == "Đã sửa trong Trello"
     after = r.json()["task"]
     assert {k: after[k] for k in ("title", "deadline", "assignees", "status")} == \
         {k: before[k] for k in ("title", "deadline", "assignees", "status")}  # the app changes nothing
     assert host.post(f"{A}/flags/{fid}/resolve", json={}).status_code == 409
     sent = [n for n in vy.get(f"{A}/me/notifications").json()["items"] if n["kind"] == "flag_resolved"]
-    assert sent[0]["params"] == {"task_title": before["title"], "by": "Long", "reply": "Đã sửa trong Notion"}
+    assert sent[0]["params"] == {"task_title": before["title"], "by": "Long", "reply": "Đã sửa trong Trello"}
     assert host.get(f"{A}/flags").json()["resolved"][0]["resolution"] == "resolved"
     assert t1 in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
 
@@ -267,7 +267,7 @@ def test_multi_assignee_counts_and_flags(app, team):
     for tid in ids[3:]:
         host.patch(f"{url}/{tid}", json={"status": "rejected"})
     assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 200
-    app.state.jobs.wait_idle()  # the fake Notion export: only tasks in Notion can be flagged
+    app.state.jobs.wait_idle()  # the fake Trello export: only tasks in Trello can be flagged
 
     def stats():
         return host.get(f"{A}/projects/{pid}").json()["stats"]
@@ -301,7 +301,7 @@ def test_multi_assignee_counts_and_flags(app, team):
     other = next(f for f in seen if f["by"]["user_id"] == vy_id)
     assert other["reason"] == "not_my_task" and other["suggested"] is None and other["note"] is None
 
-    # resolving Vy's flag closes only hers and leaves the task as it is (it is fixed in Notion)
+    # resolving Vy's flag closes only hers and leaves the task as it is (it is fixed in Trello)
     before = host.get(f"{url}/{t2}").json()
     r = host.post(f"{A}/flags/{vy_flag['flag_id']}/resolve", json={"reply": "Sửa rồi"})
     assert r.status_code == 200 and r.json()["resolution"] == "resolved"

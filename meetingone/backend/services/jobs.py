@@ -5,8 +5,8 @@ Two phases (the host names speakers in between, so task extraction knows who sai
     llm:    extract summary + tasks -> status done (100 %), review_state in_review
 A PipelineError marks the meeting failed (failed_stage tells Retry which phase to re-run, with reuse_raw).
 At startup, meetings left in a processing status are marked failed ("server restarted").
-The Notion export of a confirmed meeting (D20) runs on its own thread, so it never waits behind a long recording and a
-slow Notion never holds up a transcription; see export_notion.py."""
+The Trello export of a confirmed meeting (D20) and the updates of board members run on their own thread, so they never
+wait behind a long recording and a slow Trello never holds up a transcription; see export_trello.py."""
 from __future__ import annotations
 
 import json
@@ -24,10 +24,10 @@ from ..db import models as m
 from ..db import repo
 from ..db.session import Database
 from ..settings import Settings
-from . import export_notion, storage
+from . import export_trello, storage
 from .notify import notify
-from .notion import make_client
 from .pipeline_adapter import PipelineAdapter
+from .trello import make_client
 
 log = logging.getLogger("meetingone.jobs")
 PROCESSING = ("queued", "diarizing", "transcribing", "summarizing")
@@ -38,11 +38,11 @@ class JobRunner:
     def __init__(self, db: Database, adapter: PipelineAdapter, settings: Settings):
         self.db, self.adapter, self.settings = db, adapter, settings
         self.pool = ThreadPoolExecutor(max_workers=max(1, settings.job_workers), thread_name_prefix="meetingone-job")
-        self.export_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meetingone-notion")
-        self.notion = make_client(settings)  # None: NOTION_MODE=off
+        self.export_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meetingone-trello")
+        self.trello = make_client(settings)  # None: TRELLO_MODE=off
         self._futures: list[Future] = []
         self._lock = threading.Lock()
-        export_notion.install(db, self)
+        export_trello.install(db, self)
 
     # ---- public ----
     def submit(self, meeting_id: str, stage: str, reuse_raw: bool = False) -> Future:
@@ -50,8 +50,12 @@ class JobRunner:
         return self._track(self.pool.submit(self._guard, fn, meeting_id, reuse_raw))
 
     def submit_export(self, meeting_id: str) -> Future:
-        """Send the approved tasks of a confirmed meeting to Notion in the background."""
+        """Send the approved tasks of a confirmed meeting to Trello in the background."""
         return self._track(self.export_pool.submit(self._guard, self._export, meeting_id, False))
+
+    def submit_sync(self, project_id: int) -> Future:
+        """Update the members of a project's Trello board (same thread as the exports: never at the same time)."""
+        return self._track(self.export_pool.submit(self._sync, project_id))
 
     def _track(self, f: Future) -> Future:
         with self._lock:
@@ -78,13 +82,13 @@ class JobRunner:
 
     def _recover_exports(self) -> None:
         """Exports interrupted by the restart go on: pages that already exist are found again, not created twice."""
-        if self.notion is None:
+        if self.trello is None:
             return
-        log.warning("Notion export: %s", "FAKE (nothing is sent)" if self.notion.fake else "REAL")
-        if not self.notion.fake and self.settings.signup_open and not self.settings.notion_export_emails:
-            log.warning("sign-up is open and NOTION_EXPORT_EMAILS is empty: anyone can write to the team's Notion")
+        log.warning("Trello export: %s", "FAKE (nothing is sent)" if self.trello.fake else "REAL")
+        if not self.trello.fake and self.settings.signup_open and not self.settings.trello_export_emails:
+            log.warning("sign-up is open and TRELLO_EXPORT_EMAILS is empty: anyone can write to the team's Trello")
         with self.db.session() as s:
-            waiting = export_notion.pending_meetings(s)
+            waiting = export_trello.pending_meetings(s)
         for meeting_id in waiting:
             self.submit_export(meeting_id)
 
@@ -223,10 +227,18 @@ class JobRunner:
             self._fail(meeting_id, {"code": INTERNAL_ERROR, "message": str(e)[:500]}, "llm", started)
 
     def _export(self, meeting_id: str, _reuse_raw: bool) -> None:
-        if self.notion is None:
+        if self.trello is None:
             return
         try:
-            export_notion.export_meeting(self.db, meeting_id, self.notion, self.settings.link_base_url)
+            export_trello.export_meeting(self.db, meeting_id, self.trello, self.settings.link_base_url)
         except Exception as e:  # a bug or a database error: say so instead of staying "pending"
-            log.exception("Notion export failed for %s", meeting_id)
-            export_notion.mark_failed(self.db, meeting_id, f"internal error ({type(e).__name__})")
+            log.exception("Trello export failed for %s", meeting_id)
+            export_trello.mark_failed(self.db, meeting_id, f"internal error ({type(e).__name__})")
+
+    def _sync(self, project_id: int) -> None:
+        if self.trello is None:
+            return
+        try:
+            export_trello.sync_project(self.db, self.trello, project_id)
+        except Exception:  # a bug or a database error: the next export of the project updates the members again
+            log.exception("Trello board members of project %s not updated", project_id)

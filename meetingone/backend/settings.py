@@ -95,13 +95,13 @@ class Settings:
     ask_timeout_s: int = 60          # one Gemini request; a person is waiting, unlike the batch pipeline (300 s)
     ask_retries: int = 2             # Gemini attempts per model (the pipeline's LLM_RETRIES=6 is for batch jobs)
     ask_min_quote_chars: int = 8     # shorter quotes count only when they are the whole segment ("Đồng ý.")
-    # --- Notion export (D20 plan 2, docs/notion-setup.md) ---
-    notion_mode: str = "auto"        # auto: real when token + database id are set, else fake | real | fake | off
-    notion_token: str = field(default="", repr=False)  # secret: never in a log or an error message
-    notion_database_id: str = ""
-    notion_version: str = "2026-03-11"  # Notion-Version header, 2025-09-03 or newer (data sources)
-    notion_export_emails: frozenset[str] = frozenset()  # only meetings of these hosts are exported; empty = all
-    app_base_url: str = ""           # address of the app in the links back from Notion (APP_BASE_URL, else SHARE_URL)
+    # --- Trello export (D20 plan 2, docs/trello-setup.md) ---
+    trello_mode: str = "auto"        # auto: real when key + token + workspace are set, else fake | real | fake | off
+    trello_api_key: str = field(default="", repr=False)  # with the token: never in a log or an error message
+    trello_token: str = field(default="", repr=False)    # secret of the team's bot account
+    trello_workspace_id: str = ""    # the team's Trello workspace: project boards are created in it
+    trello_export_emails: frozenset[str] = frozenset()  # only meetings of these hosts are exported; empty = all
+    app_base_url: str = ""           # address of the app in the links back from Trello (APP_BASE_URL, else SHARE_URL)
 
     @property
     def db_url(self) -> str:
@@ -151,12 +151,12 @@ class Settings:
             ask_timeout_s=_int("ASK_TIMEOUT_S", 60),
             ask_retries=_int("ASK_RETRIES", 2),
             ask_min_quote_chars=_int("ASK_MIN_QUOTE_CHARS", 8),
-            # --- Notion export ---
-            notion_mode=_choice("NOTION_MODE", "auto", ("auto", "real", "fake", "off")),
-            notion_token=e.get("NOTION_TOKEN", "").strip(),
-            notion_database_id=e.get("NOTION_DATABASE_ID", "").strip(),
-            notion_version=e.get("NOTION_VERSION", "").strip() or "2026-03-11",
-            notion_export_emails=frozenset(x.strip().lower() for x in e.get("NOTION_EXPORT_EMAILS", "").split(",")
+            # --- Trello export ---
+            trello_mode=_choice("TRELLO_MODE", "auto", ("auto", "real", "fake", "off")),
+            trello_api_key=e.get("TRELLO_API_KEY", "").strip(),
+            trello_token=e.get("TRELLO_TOKEN", "").strip(),
+            trello_workspace_id=e.get("TRELLO_WORKSPACE_ID", "").strip(),
+            trello_export_emails=frozenset(x.strip().lower() for x in e.get("TRELLO_EXPORT_EMAILS", "").split(",")
                                            if x.strip()),
             app_base_url=e.get("APP_BASE_URL", "").strip() or e.get("SHARE_URL", "").strip(),
         )

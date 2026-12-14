@@ -1,5 +1,5 @@
 """/flags (v2 screen 17, D15): the host of the meeting (or the owner of its project) answers the flags members sent on
-tasks that are in Notion. D20: the host fixes the task in Notion, then resolves the flag here with an optional reply;
+tasks that are in Trello. D20: the host fixes the task in Trello, then resolves the flag here with an optional reply;
 the flagger is notified. A resolved flag is kept as history (older ones may say kept / edited / reassigned / removed).
 D17: a task can have several assignees and each can flag it."""
 from __future__ import annotations
@@ -64,7 +64,7 @@ class ResolveIn(BaseModel):
 @router.post("/flags/{flag_id}/resolve")
 def resolve(flag_id: int, body: ResolveIn | None = None, s: Session = Depends(db),
             user: m.User = Depends(current_user)):
-    """The host (or project owner) fixed the task in Notion: close the flag with an optional reply and tell the flagger.
+    """The host (or project owner) fixed the task in Trello: close the flag with an optional reply and tell the flagger.
     The app never changes the task itself after confirm (D20)."""
     f = s.get(m.TaskFlag, flag_id)
     mt = s.get(m.Meeting, f.meeting_id) if f else None

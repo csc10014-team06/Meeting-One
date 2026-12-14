@@ -5,7 +5,7 @@ Kinds and params:
     review_waiting    {meeting_title}                     host: checkpoint 2 is ready
     tasks_assigned    {meeting_title, count, by}          every account assignee: the host confirmed the meeting
     flag_sent         {task_title, by, reason}            meeting host / project owner: a member flagged a task
-    flag_resolved     {task_title, by, reply}             the member who flagged: the host fixed it in Notion (D20)
+    flag_resolved     {task_title, by, reply}             the member who flagged: the host fixed it in Trello (D20)
     project_added     {project_name, by}                  a new project member
 Old rows may still have kinds task_done, task_reassigned and task_edited, and flag_resolved with an `action`
 (removed in D20: the app no longer changes tasks after confirm); the bell keeps showing them.

@@ -66,7 +66,7 @@ Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and 
 | PATCH | `/meetings/{id}/segments/{segment_id}` | Edit text only; `409` when a task quote would stop matching |
 | POST | `/meetings/{id}/tasks` | Manual task, at least one evidence segment (rule 5) |
 | POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee (user or guest, D16) or with an unresolved AI name (D17) |
-| POST | `/meetings/{id}/export/notion/retry` | Host; sends the tasks not in Notion yet (v0.4, D20) |
+| POST | `/meetings/{id}/export/trello/retry` | Host; sends the tasks not in Trello yet (v0.4, D20) |
 
 Changes: `POST /meetings` takes `participant_ids` (comma-separated, caller = host); `GET /meetings` lists only my
 meetings; status gains `awaiting_speakers` (between `transcribing` and `summarizing`, `review_state = naming_speakers`);
@@ -166,7 +166,7 @@ task); P02 holds: no assignee = empty list.
   lists every open flag of the task (other people's flags without `note` and `suggested`: those are for the host).
   Every assignee may flag the task once: `409` only when I already have an open flag; withdraw removes only my flag.
 - Flags resolve (`/flags`): items show the task from the flagger's point of view. Since v0.4 (D20) the host fixes the
-  task in Notion and only answers the flag here (see "v0.4" below); the keep / edit / reassign / remove actions are
+  task in Trello and only answers the flag here (see "v0.4" below); the keep / edit / reassign / remove actions are
   gone.
 - Projects: in the overview a task's `flag` = its oldest open flag. `stats.flagged` = tasks with at least one open
   flag; `by_member` = `{total, flagged}`: the member's tasks and whether they have an open flag on them.
@@ -179,30 +179,38 @@ Tasks are tracked outside the app (Notion export, D20 plan 2). Removed: `PATCH /
 `stats`, `done` in `by_member`. No new `task_done` notifications are sent; old ones stay readable. The database columns
 from migration 0005 stay but are no longer used (no migration).
 
-## v0.4: tasks go to Notion (D20 plan 2)
-Setup and states: [`notion-setup.md`](notion-setup.md). Plan 1 (planned meetings) adds its own part to 0.4.0.
-- **Confirm** answers at once; the approved tasks are then sent **once, one way** to the team's Notion database in the
+## v0.4: tasks go to Trello (D20 plan 2)
+Setup, board rules and states: [`trello-setup.md`](trello-setup.md). Plan 1 (planned meetings) adds its own part to
+0.4.0.
+- **Confirm** answers at once; the approved tasks are then sent **once, one way** to the meeting's project board in
+  Trello (one private board per project, columns Cần làm / Đang làm / Xong, a card per task in "Cần làm") in the
   background. `Meeting.export_state`: `null` (never queued) | `pending` | `done` | `partial` | `failed` | `fake`
-  (nothing sent, label it, D07) | `skipped` (the host may not export on this server). `Meeting.export_error` = why the
-  whole export failed (Notion unreachable, wrong key); only the host sees it (null for others).
-- **Task** gains `notion_url` (null when not exported, and for pages of the fake client), `exported_at` (set once the
-  task is in Notion, also by the fake client) and `export_error` (why this task failed; host only, and the project owner
+  (nothing sent, label it, D07) | `skipped` (the meeting is in no project, or the host may not export on this server).
+  `Meeting.export_error` = why the whole export failed or was skipped (Trello unreachable, wrong key, no project); only
+  the host sees it (null for others).
+- **Task** gains `trello_url` (null when not exported, and for cards of the fake client), `exported_at` (set once the
+  task is in Trello, also by the fake client) and `export_error` (why this task failed; host only, and the project owner
   on `/flags`).
-- `POST /meetings/{id}/export/notion/retry` (host): `202` + Meeting (`pending`). Only for `partial` / `failed`, or `fake`
-  once the server has real keys; else `409` (also when the server's export is off). Pages that exist are never created
-  twice.
-- **Read-only after confirm**: `PATCH /meetings/{id}/tasks/{task_id}` on a task in Notion -> `409` "the task is in
-  Notion: change it there"; `POST /meetings/{id}/tasks` -> `409` (add missed work in Notion). **Segment text stays
-  editable** after confirm (host only); the quote rule still applies, so the quotes in Notion stay true, and Notion is
+- **User** gains `trello_username` (null = not linked). `PATCH /me {"trello_username": "name"}` links it (a leading `@`
+  is fine): checked with Trello, `422` when no account has it, `409` when it is linked to another account or the
+  server's export is off, `502 trello_unavailable` when Trello cannot be asked. `""` or `null` unlinks. Linked project
+  members are put on (and taken off) their project boards in the background; card members are the linked assignees on
+  the board, every assignee is also named in the card text.
+- `POST /meetings/{id}/export/trello/retry` (host): `202` + Meeting (`pending`). Only for `partial` / `failed`, `fake`
+  once the server has real keys, or `skipped` once the meeting is in a project and its host may export; else `409`
+  with the reason (also when the server's export is off). Cards that exist are never created twice.
+- **Read-only after confirm**: `PATCH /meetings/{id}/tasks/{task_id}` on a task in Trello -> `409` "the task is in
+  Trello: change it there"; `POST /meetings/{id}/tasks` -> `409` (add missed work in Trello). **Segment text stays
+  editable** after confirm (host only); the quote rule still applies, so the quotes in Trello stay true, and Trello is
   not changed.
-- **Flags**: `POST /me/tasks/{m}/{t}/flag` only on a task in Notion (`409` "the task is not in Notion yet"); reasons,
+- **Flags**: `POST /me/tasks/{m}/{t}/flag` only on a task in Trello (`409` "the task is not in Trello yet"); reasons,
   `note`, `suggested_user_id` and withdraw unchanged. `POST /flags/{id}/resolve` takes only `{reply?}` (`<= 500`);
   `action` and the other old fields -> `422`. Resolution `resolved`; the flagger gets `flag_resolved
   {task_title, by, reply}`. The app never changes the task. No new `task_reassigned` / `task_edited` notifications.
   Old flags keep `kept` / `edited` / `reassigned` / `removed` as history.
 - `GET /me/tasks?flag=open`: only my flagged tasks. Projects: `stats.exported` and `by_member[].exported` = tasks in
-  Notion.
-- Deleting a meeting does not delete its Notion pages.
+  Trello.
+- Deleting a meeting does not delete its Trello cards.
 
 ## Profile pictures
 | Method | Path | Notes |
