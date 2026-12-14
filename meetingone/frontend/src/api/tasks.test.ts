@@ -8,6 +8,7 @@ const task = (id: string, status: Task["status"], user_id: number | null): Task 
   task_id: id, title: id, status, confidence: null, deadline: null, evidence: [{ segment_id: "seg_0001", quote: "x" }],
   assignee: { speaker_id: null, display_name: null, user_id },
   assignees: user_id ? [row({ user_id, display_name: `u${user_id}` })] : [],
+  trello_url: null, exported_at: null, export_error: null,
 });
 
 test("confirm (approve_drafts, D13) is blocked only by kept tasks without an assignee; removed tasks do not count", () => {

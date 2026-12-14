@@ -7,9 +7,12 @@ Kinds and params:
     flag_sent         {task_title, by, reason}            meeting host / project owner: a member flagged a task
     flag_resolved     {task_title, by, reply}             the member who flagged: the host fixed it in Trello (D20)
     project_added     {project_name, by}                  a new project member
+    meeting_planned        {title, starts_at, by}         attendees when a meeting is planned or they are added
+    meeting_plan_changed   {title, starts_at, by}         kept attendees when title, agenda, time or Meet link changes
+    meeting_plan_cancelled {title, by}                    attendees when a planned meeting is cancelled
 Old rows may still have kinds task_done, task_reassigned and task_edited, and flag_resolved with an `action`
 (removed in D20: the app no longer changes tasks after confirm); the bell keeps showing them.
-No e-mail or push (out of scope)."""
+No push; e-mails are in services/mail.py."""
 from __future__ import annotations
 
 import json

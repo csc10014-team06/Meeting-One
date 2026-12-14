@@ -24,7 +24,8 @@ info:
     `POST /meetings/{meeting_id}/export/trello/retry`. A task in Trello is changed there: `PATCH` on it answers 409.
     Flags only on tasks in Trello; resolving takes only `{reply}` (resolution `resolved`). Transcript text stays editable
     after confirm. `GET /me/tasks?flag=open`; project `stats.exported` and `by_member[].exported`.
-    (Plan 1, planned meetings, adds its own part to 0.4.0.)
+    v0.4 (D20 planned meetings): `/meeting-plans` schedules meetings ahead of time with optional automatic Google Meet
+    links and SMTP invitation, update, cancellation, and 1-hour reminder e-mails.
     Every endpoint except `/health`, `/auth/signup` and `/auth/login` needs the session cookie (401 otherwise).
     A meeting the caller does not take part in answers 404; host-only actions answer 403 for participants.
 servers:
@@ -36,6 +37,7 @@ tags:
   - name: Users
   - name: Voice
   - name: Meetings
+  - name: Plans
   - name: Transcript
   - name: Summary
   - name: Tasks
@@ -461,6 +463,7 @@ paths:
                 language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
                 participant_ids: { type: string, description: "Comma-separated user ids (the host is always added); default with project_id: every project member" }
                 project_id: { type: integer, description: "Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project)" }
+                plan_id: { type: integer, description: "Planned meeting to link this recording to (organizer or attendee only; must be planned, started, and not already linked). Defaults title, participants and project (when upload rules allow) unless sent." }
                 guest_names:
                   type: array
                   maxItems: 20
@@ -474,6 +477,7 @@ paths:
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "413": { description: "file_too_large, or audio_too_long (details.max_audio_min, details.audio_min)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "415": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
@@ -865,6 +869,89 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  /meeting-plans:
+    post:
+      tags: [Plans]
+      summary: Schedule a planned meeting (caller = organizer), optionally creating a Google Meet link and queueing e-mails
+      operationId: createMeetingPlan
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlanCreate" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    get:
+      tags: [Plans]
+      summary: List planned meetings where the caller is organizer, attendee, or project member (sorted by starts_at)
+      operationId: listMeetingPlans
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: "Local YYYY-MM-DD; when omitted, defaults to starts_at >= now (upcoming only)" }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: project_id, in: query, schema: { type: integer } }
+        - { name: include_cancelled, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/MeetingPlan" } }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meeting-plans/{plan_id}:
+    parameters: [{ $ref: "#/components/parameters/PlanId" }]
+    get:
+      tags: [Plans]
+      summary: Get one planned meeting (organizer, attendee, or project member; else 404)
+      operationId: getMeetingPlan
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Plans]
+      summary: Update a planned meeting (organizer only; 409 if cancelled or already started)
+      operationId: updateMeetingPlan
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlanUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meeting-plans/{plan_id}/cancel:
+    parameters: [{ $ref: "#/components/parameters/PlanId" }]
+    post:
+      tags: [Plans]
+      summary: Cancel a planned meeting (organizer only; 409 if already cancelled or started)
+      operationId: cancelMeetingPlan
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /meeting-plans/{plan_id}/meet-link:
+    parameters: [{ $ref: "#/components/parameters/PlanId" }]
+    post:
+      tags: [Plans]
+      summary: Create a Google Meet link for a planned meeting that has none (organizer only)
+      operationId: createMeetingPlanMeetLink
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /search:
     get:
       tags: [Search]
@@ -919,6 +1006,11 @@ components:
       schema: { type: string, pattern: "^[A-Za-z0-9_.-]+$", examples: [mtg_a1b2c3d4e5f6] }
     ProjectId:
       name: project_id
+      in: path
+      required: true
+      schema: { type: integer }
+    PlanId:
+      name: plan_id
       in: path
       required: true
       schema: { type: integer }
@@ -1289,7 +1381,7 @@ components:
     NotificationKind:
       type: string
       description: "task_done, task_reassigned and task_edited are no longer created (D20) but older notifications can still have them. flag_resolved params: {task_title, by, reply} (older ones also have action)"
-      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added]
+      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added, meeting_planned, meeting_plan_changed, meeting_plan_cancelled]
     Notification:
       type: object
       required: [notification_id, kind, params, href, created_at, read]
@@ -1414,13 +1506,56 @@ components:
         found: { type: boolean, description: "false = the transcript does not answer the question" }
         answer: { type: [string, "null"], description: "Short Vietnamese answer; null when found is false" }
         citations: { type: array, items: { $ref: "#/components/schemas/Citation" }, description: "At least one when found is true" }
+    MeetingPlan:
+      type: object
+      required: [plan_id, title, agenda, project, organizer, starts_at, ends_at, status, meet_url, meet_state, meet_error, meeting_id, attendees, my_role, created_at, updated_at]
+      properties:
+        plan_id: { type: integer }
+        title: { type: string }
+        agenda: { type: [string, "null"] }
+        project: { oneOf: [{ $ref: "#/components/schemas/ProjectBrief" }, { type: "null" }] }
+        organizer: { oneOf: [{ $ref: "#/components/schemas/UserBrief" }, { type: "null" }] }
+        starts_at: { type: string, description: "Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh)" }
+        ends_at: { type: string, description: "Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh)" }
+        status: { type: string, enum: [planned, cancelled] }
+        meet_url: { type: [string, "null"] }
+        meet_state: { type: string, enum: [none, created, manual, failed] }
+        meet_error: { type: [string, "null"] }
+        meeting_id: { type: [string, "null"] }
+        attendees: { type: array, items: { $ref: "#/components/schemas/UserBrief" } }
+        my_role: { type: string, enum: [organizer, attendee, member] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MeetingPlanCreate:
+      type: object
+      additionalProperties: false
+      required: [title, starts_at, ends_at]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        agenda: { type: [string, "null"], maxLength: 2000 }
+        project_id: { type: [integer, "null"] }
+        starts_at: { type: string }
+        ends_at: { type: string }
+        attendee_ids: { type: array, items: { type: integer } }
+        meet_url: { type: [string, "null"] }
+    MeetingPlanUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        agenda: { type: [string, "null"], maxLength: 2000 }
+        project_id: { type: [integer, "null"] }
+        starts_at: { type: string }
+        ends_at: { type: string }
+        attendee_ids: { type: array, items: { type: integer } }
+        meet_url: { type: [string, "null"] }
     ErrorBody:
       type: object
       required: [code, message]
       properties:
         code:
           type: string
-          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full, trello_unavailable]
+          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full, trello_unavailable, meet_failed]
         message: { type: string }
         details: { type: object, additionalProperties: true }
     Error:

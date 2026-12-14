@@ -5,6 +5,9 @@
     python -m backend.admin lock <email>     sign the account out everywhere and replace its password with a random one
     python -m backend.admin add <email> <display name> [--full-name ...] [--nickname ...]
                                              create one team account with a random one-time password (printed once)
+    python -m backend.admin mail-test <email>
+                                             send one sample e-mail right now to test SMTP settings
+    python -m backend.admin meet-test        create one Google Meet link right now to test OAuth settings
 
 The shared server has sign-up closed (SIGNUP_OPEN=false, D18): the host creates the 7 team accounts with `add`, sends
 each person their one-time password privately, and they change it on the Profile page. For a team member's display
@@ -26,7 +29,7 @@ from .db import models as m
 from .db.session import Database, upgrade
 from .schemas.auth import SignupIn
 from .seed import TEAM
-from .services import quota, security
+from .services import mail, meet, quota, security
 from .settings import Settings
 
 MB = 1024 * 1024
@@ -122,6 +125,37 @@ def add(cfg: Settings, email: str, display_name: str, full_name: str | None = No
     return password
 
 
+def mail_test(cfg: Settings, email: str, out=sys.stdout) -> bool:
+    if not cfg.mail_on:
+        print("mail is off (SMTP_HOST is empty)", file=out)
+        return False
+    target = email.strip()
+    if "@" not in target or any(c.isspace() for c in target):
+        print("not sent: invalid e-mail address", file=out)
+        return False
+    try:
+        mail.send_test(cfg, target)
+    except Exception as exc:
+        print(f"not sent: {mail.safe_error(exc)}", file=out)
+        return False
+    print("sent", file=out)
+    return True
+
+
+def meet_test(cfg: Settings, out=sys.stdout) -> bool:
+    if not cfg.meet_on:
+        print("not created: Meet is off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN missing)",
+              file=out)
+        return False
+    try:
+        link = meet.create_link(cfg)
+    except meet.MeetError as exc:
+        print(f"not created: {exc}", file=out)
+        return False
+    print(link, file=out)
+    return True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m backend.admin", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -135,6 +169,9 @@ def main(argv=None) -> int:
     ad.add_argument("display_name", help='name shown in the app, e.g. "M.Nhật"')
     ad.add_argument("--full-name", help="default: from the team list in backend/seed.py, else the display name")
     ad.add_argument("--nickname", action="append", dest="nicknames", help="repeat for several (default: team list)")
+    mt = sub.add_parser("mail-test", help="send one sample e-mail right now to test SMTP settings")
+    mt.add_argument("email")
+    sub.add_parser("meet-test", help="create one Google Meet link right now to test OAuth settings")
     a = ap.parse_args(argv)
     cfg = Settings.from_env()
     if a.cmd == "users":
@@ -143,6 +180,10 @@ def main(argv=None) -> int:
         usage(cfg)
     elif a.cmd == "add":
         return 0 if add(cfg, a.email, a.display_name, a.full_name, a.nicknames) else 1
+    elif a.cmd == "mail-test":
+        return 0 if mail_test(cfg, a.email) else 1
+    elif a.cmd == "meet-test":
+        return 0 if meet_test(cfg) else 1
     else:
         return 0 if lock(cfg, a.email, a.show_password) else 1
     return 0

@@ -89,7 +89,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Edit name, nicknames or password (password change needs current_password) */
+        /**
+         * Edit name, nicknames, password (needs current_password) or the linked Trello account
+         * @description `trello_username` (D20): checked with Trello; 422 when no account has it, 409 when it is linked to another
+         *     MeetingOne account or the server's Trello export is off, 502 `trello_unavailable` when Trello cannot be asked.
+         *     "" or null unlinks. The person's project boards gain or lose them in the background.
+         */
         patch: operations["updateMe"];
         trace?: never;
     };
@@ -215,7 +220,8 @@ export interface paths {
         put?: never;
         /**
          * Flag one of my tasks for the host (it shows as Flagged for me until resolved or withdrawn)
-         * @description One open flag per (task, person); 409 when the caller already has an open flag on the task.
+         * @description Only a task that is in Trello (`exported_at` set, D20): 409 before that. One open flag per (task, person);
+         *     409 when the caller already has an open flag on the task.
          */
         post: operations["flagMyTask"];
         /** Withdraw my open flag (the task gets its own status back) */
@@ -350,11 +356,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Resolve a flag - keep (with reply), edit, reassign or remove the task; the people involved are notified
-         * @description D17: `edit` changes title/deadline and resets only the flagger's own status to `todo`. `reassign` replaces the
-         *     flagger's assignee row with `user_id` (status `todo`, no note); if `user_id` is already an assignee, the
-         *     flagger's row is just removed (422 when `user_id` is the flagger). `remove` rejects the whole task and resolves
-         *     every other open flag on it as `removed`.
+         * Resolve a flag after fixing the task in Trello; the flagger gets `flag_resolved` with the reply
+         * @description D20: the app never changes the task after confirm; the host (or project owner) fixes it in Trello. Resolution
+         *     `resolved`. The old `action` / `title` / `deadline` / `user_id` fields are refused (422).
          */
         post: operations["resolveFlag"];
         delete?: never;
@@ -431,7 +435,7 @@ export interface paths {
         get: operations["getMeeting"];
         put?: never;
         post?: never;
-        /** Delete a meeting with its rows and files (host only) */
+        /** Delete a meeting with its rows and files (host only); its Trello cards stay in Trello */
         delete: operations["deleteMeeting"];
         options?: never;
         head?: never;
@@ -505,6 +509,8 @@ export interface paths {
          *     participant of the meeting: otherwise 403 `{"error": {"code": "forbidden", "message": "the project owner must
          *     take part in the meeting", "details": {"field": "project_id"}}}`. Sending the meeting's current project_id is a
          *     no-op 200 (even if that project is archived). null detaches. Participants are not added to the project.
+         *     D20: once tasks of the meeting are on its project's Trello board (real cards, not the fake client's), moving or
+         *     detaching it answers 409: its other tasks would land on another board.
          */
         put: operations["setMeetingProject"];
         post?: never;
@@ -589,8 +595,36 @@ export interface paths {
          *     or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
          *     decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Every account
          *     assignee of an approved task then gets one `tasks_assigned` notification.
+         *     D20: the answer comes at once with `export_state` `pending` (or `skipped` when the meeting is in no project or
+         *     the host may not export, or null when the server's export is off); the approved tasks are then sent to the
+         *     project's Trello board in the background.
          */
         post: operations["confirmMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/export/trello/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the approved tasks that are not in Trello yet (host only, D20)
+         * @description Allowed when `export_state` is `partial` or `failed`, `fake` once the server has real Trello keys, or `skipped`
+         *     once the meeting is in a project and its host may export; 409 otherwise (the message says why), and when the
+         *     server's export is off. Cards that already exist are never created twice. Answers at once with `export_state`
+         *     `pending`.
+         */
+        post: operations["retryTrelloExport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -636,8 +670,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Edit the text of one segment (host only, before confirm; segment_id never changes)
-         * @description Refused with 409 and `details.task_ids` when an evidence quote would stop matching the new text.
+         * Edit the text of one segment (host only, also after confirm; segment_id never changes)
+         * @description Refused with 409 and `details.task_ids` when an evidence quote would stop matching the new text, so the quotes
+         *     already in Trello stay true. Trello is not changed (D20: one-way export).
          */
         patch: operations["updateSegment"];
         trace?: never;
@@ -700,7 +735,7 @@ export interface paths {
          */
         get: operations["listTasks"];
         put?: never;
-        /** Host adds a task the AI missed (needs at least one evidence segment, rule 5) */
+        /** Host adds a task the AI missed (needs at least one evidence segment, rule 5); 409 after confirm (add it in Trello) */
         post: operations["createTask"];
         delete?: never;
         options?: never;
@@ -727,7 +762,8 @@ export interface paths {
         head?: never;
         /**
          * Edit / approve / reject a task (host only, before confirm)
-         * @description Partial update. `evidence` and `confidence` are read-only. Returns the full task.
+         * @description Partial update. `evidence` and `confidence` are read-only. Returns the full task. 409 after confirm; for a
+         *     task in Trello the message says "the task is in Trello: change it there".
          */
         patch: operations["updateTask"];
         trace?: never;
@@ -822,6 +858,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meeting-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List planned meetings where the caller is organizer, attendee, or project member (sorted by starts_at) */
+        get: operations["listMeetingPlans"];
+        put?: never;
+        /** Schedule a planned meeting (caller = organizer), optionally creating a Google Meet link and queueing e-mails */
+        post: operations["createMeetingPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meeting-plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        /** Get one planned meeting (organizer, attendee, or project member; else 404) */
+        get: operations["getMeetingPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a planned meeting (organizer only; 409 if cancelled or already started) */
+        patch: operations["updateMeetingPlan"];
+        trace?: never;
+    };
+    "/meeting-plans/{plan_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a planned meeting (organizer only; 409 if already cancelled or started) */
+        post: operations["cancelMeetingPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meeting-plans/{plan_id}/meet-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a Google Meet link for a planned meeting that has none (organizer only) */
+        post: operations["createMeetingPlanMeetLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -892,6 +1004,8 @@ export interface components {
             nicknames?: string[];
             current_password?: string;
             new_password?: string;
+            /** @description Trello username (a leading @ is fine); "" or null unlinks */
+            trello_username?: string | null;
         };
         User: {
             user_id: number;
@@ -902,6 +1016,8 @@ export interface components {
             has_voice_sample: boolean;
             /** @description Profile picture URL, null = show initials */
             avatar_url?: string | null;
+            /** @description The linked Trello account (D20), null = none */
+            trello_username?: string | null;
             /** Format: date-time */
             created_at?: string;
         };
@@ -971,7 +1087,19 @@ export interface components {
             updated_at?: string;
             /** Format: date-time */
             confirmed_at?: string | null;
+            export_state?: components["schemas"]["ExportState"];
+            /** @description Why the whole export failed or was skipped (Trello unreachable, wrong key, no project...); per-task reasons are on the tasks. Host only: null for others */
+            export_error?: string | null;
         };
+        /**
+         * @description The Trello export of a confirmed meeting (D20). null = never queued (not confirmed, confirmed before D20, or the
+         *     server's export is off). pending = queued or running; done = every approved task is in Trello; partial / failed
+         *     = some / none could be sent (Retry); fake = written by the fake client, nothing was sent (label it, D07);
+         *     skipped = the meeting is in no project (Retry once it is in one), or the host may not export on this server
+         *     (TRELLO_EXPORT_EMAILS); `export_error` says which.
+         * @enum {string|null}
+         */
+        ExportState: "pending" | "done" | "partial" | "failed" | "fake" | "skipped" | null;
         MeetingStatusInfo: {
             meeting_id: string;
             status: components["schemas"]["MeetingStatus"];
@@ -1075,6 +1203,15 @@ export interface components {
             source?: "ai" | "manual";
             /** Format: date-time */
             updated_at?: string;
+            /** @description The task's Trello card; null when not exported or exported by the fake client */
+            trello_url: string | null;
+            /**
+             * Format: date-time
+             * @description Set once the task is in Trello (also by the fake client): read-only here, can be flagged
+             */
+            exported_at: string | null;
+            /** @description Why the last export of this task failed. Only for the host (and the project owner on /flags): null elsewhere */
+            export_error: string | null;
         };
         /** @enum {string} */
         FlagReason: "not_my_task" | "wrong_description" | "wrong_deadline" | "not_a_task" | "blocked" | "other";
@@ -1106,8 +1243,11 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             resolved_at?: string | null;
-            /** @enum {string|null} */
-            resolution?: "kept" | "edited" | "reassigned" | "removed" | "withdrawn" | null;
+            /**
+             * @description resolved (D20) or withdrawn; kept / edited / reassigned / removed are older history
+             * @enum {string|null}
+             */
+            resolution?: "resolved" | "withdrawn" | "kept" | "edited" | "reassigned" | "removed" | null;
             reply?: string | null;
         };
         FlagItem: components["schemas"]["Flag"] & {
@@ -1122,6 +1262,8 @@ export interface components {
             meetings: number;
             /** @description approved tasks of confirmed meetings */
             tasks: number;
+            /** @description of those, the tasks in Trello */
+            exported: number;
             /** @description tasks with at least one open flag */
             flagged: number;
             /** Format: date */
@@ -1166,9 +1308,10 @@ export interface components {
             end_date?: string | null;
             archived?: boolean;
         };
-        /** @description total = tasks the member is one of the assignees of; flagged = those with the member's own open flag (D17) */
+        /** @description total = tasks the member is one of the assignees of; exported = those in Trello; flagged = those with the member's own open flag (D17) */
         MemberLoad: components["schemas"]["ProjectMember"] & {
             total: number;
+            exported: number;
             flagged: number;
         };
         ProjectOverview: {
@@ -1185,10 +1328,10 @@ export interface components {
             can_resolve_flags: boolean;
         };
         /**
-         * @description task_done is no longer created (D20) but older notifications can still have it
+         * @description task_done, task_reassigned and task_edited are no longer created (D20) but older notifications can still have them. flag_resolved params: {task_title, by, reply} (older ones also have action)
          * @enum {string}
          */
-        NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "task_edited" | "project_added";
+        NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "task_edited" | "project_added" | "meeting_planned" | "meeting_plan_changed" | "meeting_plan_cancelled";
         Notification: {
             notification_id: number;
             kind: components["schemas"]["NotificationKind"];
@@ -1294,9 +1437,52 @@ export interface components {
             /** @description At least one when found is true */
             citations: components["schemas"]["Citation"][];
         };
+        MeetingPlan: {
+            plan_id: number;
+            title: string;
+            agenda: string | null;
+            project: components["schemas"]["ProjectBrief"] | null;
+            organizer: components["schemas"]["UserBrief"] | null;
+            /** @description Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh) */
+            starts_at: string;
+            /** @description Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh) */
+            ends_at: string;
+            /** @enum {string} */
+            status: "planned" | "cancelled";
+            meet_url: string | null;
+            /** @enum {string} */
+            meet_state: "none" | "created" | "manual" | "failed";
+            meet_error: string | null;
+            meeting_id: string | null;
+            attendees: components["schemas"]["UserBrief"][];
+            /** @enum {string} */
+            my_role: "organizer" | "attendee" | "member";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        MeetingPlanCreate: {
+            title: string;
+            agenda?: string | null;
+            project_id?: number | null;
+            starts_at: string;
+            ends_at: string;
+            attendee_ids?: number[];
+            meet_url?: string | null;
+        };
+        MeetingPlanUpdate: {
+            title?: string;
+            agenda?: string | null;
+            project_id?: number | null;
+            starts_at?: string;
+            ends_at?: string;
+            attendee_ids?: number[];
+            meet_url?: string | null;
+        };
         ErrorBody: {
             /** @enum {string} */
-            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited" | "not_implemented" | "signup_closed" | "audio_too_long" | "quota_exceeded" | "server_storage_full";
+            code: "invalid_request" | "unsupported_media_type" | "file_too_large" | "not_found" | "not_ready" | "processing_failed" | "asr_failed" | "diarization_failed" | "llm_failed" | "internal_error" | "unauthenticated" | "forbidden" | "conflict" | "rate_limited" | "not_implemented" | "signup_closed" | "audio_too_long" | "quota_exceeded" | "server_storage_full" | "trello_unavailable" | "meet_failed";
             message: string;
             details?: {
                 [key: string]: unknown;
@@ -1358,6 +1544,7 @@ export interface components {
     parameters: {
         MeetingId: string;
         ProjectId: number;
+        PlanId: number;
         TaskId: string;
         Limit: number;
         Offset: number;
@@ -1539,6 +1726,7 @@ export interface operations {
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     searchUsers: {
@@ -1736,6 +1924,8 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: number;
+                /** @description open = only the tasks I flagged */
+                flag?: "open";
             };
             header?: never;
             path?: never;
@@ -2039,18 +2229,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
-                    /** @enum {string} */
-                    action: "keep" | "edit" | "reassign" | "remove";
                     reply?: string | null;
-                    /** @description edit */
-                    title?: string;
-                    /** @description edit; local YYYY-MM-DDTHH:MM */
-                    deadline?: string | null;
-                    /** @description reassign; a participant of the meeting */
-                    user_id?: number;
                 };
             };
         };
@@ -2171,6 +2353,8 @@ export interface operations {
                     participant_ids?: string;
                     /** @description Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project) */
                     project_id?: number;
+                    /** @description Planned meeting to link this recording to (organizer or attendee only; must be planned, started, and not already linked). Defaults title, participants and project (when upload rules allow) unless sent. */
+                    plan_id?: number;
                     /**
                      * @description Repeated form field, one guest (no account) per value. Names are stored Unicode NFC with whitespace
                      *     collapsed; blank values are ignored. 422 (`details.field = guest_names`) for more than 20 names, a
@@ -2193,6 +2377,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             /** @description file_too_large, or audio_too_long (details.max_audio_min, details.audio_min) */
             413: {
                 headers: {
@@ -2349,6 +2534,7 @@ export interface operations {
             };
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
@@ -2467,6 +2653,31 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    retryTrelloExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: components["parameters"]["MeetingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getTranscript: {
@@ -2805,6 +3016,171 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listMeetingPlans: {
+        parameters: {
+            query?: {
+                /** @description Local YYYY-MM-DD; when omitted, defaults to starts_at >= now (upcoming only) */
+                from?: string;
+                to?: string;
+                project_id?: number;
+                include_cancelled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MeetingPlan"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    createMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingPlanCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingPlanUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cancelMeetingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createMeetingPlanMeetLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingPlan"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     searchSegments: {

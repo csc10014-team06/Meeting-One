@@ -2,7 +2,7 @@
 
 > Bản tiếng Việt của `docs/plans/d20-3-ui-meeting-first.md`. Nếu hai bản khác nhau, **bản tiếng Anh là bản chính**.
 
-Quyết định: `docs/decisions.md` D20. Trạng thái: đang làm (một phần đã xong, xem bên dưới), cập nhật 11/12. Một người
+Quyết định: `docs/decisions.md` D20 (lên lịch họp được thay đổi bởi D21: app tự gửi e-mail, không dùng Google Calendar). Trạng thái: đang làm (một phần đã xong, xem bên dưới), cập nhật 11/12. Một người
 làm (thiết kế + frontend). Phụ thuộc vào contract của kế hoạch 1 và 2.
 
 ## Mục tiêu
@@ -61,10 +61,12 @@ hướng về `/tasks`.
 
 ### Mới (cần kế hoạch 1)
 9. **Form Lên lịch họp**: tiêu đề, dự án, ngày, giờ bắt đầu/kết thúc, người tham dự (ô chọn người; thành viên dự án
-   được chọn sẵn), nội dung họp. Ghi chú dưới form: "Google Calendar sẽ gửi lời mời qua e-mail cho người tham dự".
-10. **Trang lịch họp**: giờ, link Meet (sao chép + mở), link Google Calendar, người tham dự, nội dung họp, trạng thái
-    lịch (đã tạo / nhãn thử / lỗi + Thử lại), người tổ chức có Sửa / Hủy (có hộp thoại xác nhận), và sau giờ bắt đầu thì
-    có "Tải bản ghi lên" (sang trang tải lên với lịch họp chọn sẵn); khi đã gắn bản ghi thì có "Xem biên bản".
+   được chọn sẵn), nội dung họp, link Meet không bắt buộc (để trống thì app tự tạo). Ghi chú dưới form: "MeetingOne sẽ
+   gửi e-mail mời kèm link Meet cho người tham dự, và nhắc lại 1 tiếng trước giờ họp" (D21).
+10. **Trang lịch họp**: giờ, link Meet (sao chép + mở), người tham dự, nội dung họp, trạng thái link Meet (đã tạo / dán
+    tay / lỗi + Thử lại / chưa có + "Tạo link Meet"), nhãn đã hủy, người tổ chức có Sửa / Hủy (hộp thoại xác nhận nói
+    rõ ai sẽ nhận e-mail), và sau giờ bắt đầu thì có "Tải bản ghi lên" (sang trang tải lên với lịch họp chọn sẵn); khi
+    đã gắn bản ghi thì có "Xem biên bản". Không có link Google Calendar (D21).
 11. **Danh sách Lịch họp**: hai tab Sắp tới / Đã qua; mỗi dòng dẫn tới trang lịch họp.
 
 ## Đợt chỉnh giao diện (thầy yêu cầu "cải thiện UI") — ưu tiên thấp hơn, làm sau cùng
@@ -80,9 +82,9 @@ Chỉ bắt đầu khi màn hình 1-11 đã chạy trọn vẹn; hết thời gi
 - Mọi chuỗi chữ đều có trong cả `strings.vi.ts` và `strings.en.ts` (D14). Tiếng Việt là ngôn ngữ demo.
 - `confidence` chỉ để hiển thị ("Độ tin cậy thấp" khi dưới 0.6), không bao giờ quyết định một nút bấm (luật 2).
 - Hạn chót không rõ thì hiện "Chưa rõ hạn" kèm lời gốc; không bao giờ tự bịa ngày (luật 6).
-- Kết quả lịch/Notion ở chế độ giả phải có nhãn trên màn hình (D07).
+- Kết quả Notion ở chế độ giả phải có nhãn trên màn hình (D07).
 - Chữ từ transcript, URL Notion và dữ liệu người dùng nhập được hiển thị dạng chữ, không bao giờ là HTML thô; link ra
-  ngoài mở với `rel="noopener noreferrer"` và chỉ cho `https://meet.google.com/`, `https://calendar.google.com/` và
+  ngoài mở với `rel="noopener noreferrer"` và chỉ cho `https://meet.google.com/` và
   `https://www.notion.so/` (hoặc domain Notion đã cấu hình).
 - Dễ tiếp cận: dùng được bằng bàn phím, ô nhập có nhãn, focus quay lại sau hộp thoại (skill `frontend-a11y`).
 - Chạy tốt ở máy tính 1280 px và điện thoại 375 px.
@@ -92,7 +94,7 @@ Chỉ bắt đầu khi màn hình 1-11 đã chạy trọn vẹn; hết thời gi
   `work.ts` (thay đổi: các trường Notion, body mới khi xử lý cờ, trạng thái chuyển + thử lại).
 - Chế độ mock: thêm handler MSW cho mọi endpoint mới/thay đổi để màn hình chạy được với `VITE_MOCK=1` trước khi có backend.
 - Test (vitest): kiểm tra form lịch họp (kết thúc sau bắt đầu, ít nhất một người tham dự), các trạng thái trang lịch họp
-  (đã tạo / lỗi / thử / đã hủy), lịch họp hiện trên lịch tháng ở Trang chủ, link Notion ở Việc của tôi, xử lý cờ kèm trả
+  (link Meet đã tạo / dán tay / lỗi / chưa có, đã hủy), lịch họp hiện trên lịch tháng ở Trang chủ, link Notion ở Việc của tôi, xử lý cờ kèm trả
   lời ở trang Cần xử lý, các trạng thái chuyển Notion của cuộc họp, tải lên kèm lịch họp.
 - `npm run typecheck`, `npm test`, `npm run build` phải chạy qua.
 

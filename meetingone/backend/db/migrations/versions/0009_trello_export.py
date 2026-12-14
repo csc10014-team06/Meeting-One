@@ -13,10 +13,10 @@ person's linked Trello account.
 - trello_install: one random id for this server's database. Boards are found again by "<install id>/<project id>", so
   two servers that share a token (a laptop and the shared host) never take each other's boards.
 Separate tables, so `tasks`, `meetings` and `projects` stay as they are; deleting a meeting, task or project removes
-its rows. Plan 1 (planned meetings) owns revision 0008. Whoever merges second points down_revision at the other one.
+its rows. Follows 0008 (plan 1, planned meetings).
 
 Revision ID: 0009
-Revises: 0007
+Revises: 0008
 """
 import sys
 from pathlib import Path
@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sqlutil  # noqa: E402
 
 revision = "0009"
-down_revision = "0007"
+down_revision = "0008"
 branch_labels = None
 depends_on = None
 

@@ -933,7 +933,7 @@ def test_downgrade_removes_the_tables(tmp_path):
 
     names, cols = tables()
     assert {"trello_exports", "trello_cards", "trello_boards", "trello_board_members"} <= names and len(cols) == 2
-    command.downgrade(cfg, "0007")
+    command.downgrade(cfg, "0008")
     assert tables() == (set(), set())
 
 

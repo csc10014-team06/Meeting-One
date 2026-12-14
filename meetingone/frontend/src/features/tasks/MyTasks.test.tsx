@@ -22,6 +22,7 @@ function task(id: string, extra: Partial<MyTask> = {}): MyTask {
     assignees: [{ speaker_id: null, display_name: "Vy", user_id: 2, guest_id: null }],
     evidence: [{ segment_id: "seg_0001", quote: "gửi bảng", start_ms: 0, end_ms: 4000, speaker_id: "spk_01", text: "Mình gửi bảng" }],
     confidence: null, status: "approved", source: "ai", updated_at: "",
+    trello_url: null, exported_at: "2026-11-16T10:00:00.000Z", export_error: null,
     meeting: { meeting_id: "m1", title: "Sprint 3", meeting_date: "2026-11-16", host: { user_id: 1, display_name: "Long" } },
     project: { project_id: 7, name: "Library app", archived: false }, flag: null, flags: extra.flag ? [extra.flag] : [], ...extra,
   };

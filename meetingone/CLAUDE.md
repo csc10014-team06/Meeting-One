@@ -64,12 +64,11 @@ App upload accepts wav, mp3, m4a, webm (limit 200 MB).
 Accounts (email + password), voice samples recorded in the browser (consent required) to pre-name speakers,
 host review in two checkpoints (name speakers, confirm tasks), a personal "My tasks" page.
 Since D19: search across meetings and "Ask the meeting" (answers cite checked transcript lines, never guess).
-Since D20 (meeting-first): planned meetings with a Google Calendar event + Meet link; confirmed tasks are exported
+Since D20 (meeting-first): planned meetings with a Google Meet link and e-mails sent by the app (D21: invitation, changes, cancellation, 1-hour reminder; no Google Calendar); confirmed tasks are exported
 once to Notion and become read-only here; members flag exported tasks, the host fixes them in Notion.
 
 ## Out of scope for the MVP (do later)
-Real-time transcription, bots or extensions that join Google Meet, email sending by the app (Google Calendar sends
-the invitations, D20). (Projects, flags and in-app notifications moved into scope with D15, 16/11; the in-app task
+Real-time transcription, bots or extensions that join Google Meet, e-mail from the app other than the planned-meeting e-mails of D21. (Projects, flags and in-app notifications moved into scope with D15, 16/11; the in-app task
 board was replaced by the Notion export in D20.)
 
 ## Links

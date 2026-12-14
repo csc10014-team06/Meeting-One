@@ -102,6 +102,18 @@ class Settings:
     trello_workspace_id: str = ""    # the team's Trello workspace: project boards are created in it
     trello_export_emails: frozenset[str] = frozenset()  # only meetings of these hosts are exported; empty = all
     app_base_url: str = ""           # address of the app in the links back from Trello (APP_BASE_URL, else SHARE_URL)
+    # --- E-mails over SMTP (D20; empty SMTP_HOST = off) ---
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = field(default="", repr=False)
+    mail_from: str = ""
+    mail_from_name: str = "MeetingOne"
+    app_url: str = "http://localhost:8000"
+    # --- Google Meet REST API (empty = off) ---
+    google_client_id: str = ""
+    google_client_secret: str = field(default="", repr=False)
+    google_refresh_token: str = field(default="", repr=False)
 
     @property
     def db_url(self) -> str:
@@ -159,11 +171,32 @@ class Settings:
             trello_export_emails=frozenset(x.strip().lower() for x in e.get("TRELLO_EXPORT_EMAILS", "").split(",")
                                            if x.strip()),
             app_base_url=e.get("APP_BASE_URL", "").strip() or e.get("SHARE_URL", "").strip(),
+            # --- E-mails & Google Meet ---
+            smtp_host=(smtp_host := e.get("SMTP_HOST", "").strip()),
+            smtp_port=_int("SMTP_PORT", 587),
+            smtp_user=(smtp_user := e.get("SMTP_USER", "").strip()),
+            smtp_password=e.get("SMTP_PASSWORD", ""),
+            mail_from=(mail_from := e.get("MAIL_FROM", "").strip() or smtp_user),
+            mail_from_name=e.get("MAIL_FROM_NAME", "").strip() or "MeetingOne",
+            app_url=(e.get("APP_URL", "").strip() or e.get("SHARE_URL", "").strip() or "http://localhost:8000").rstrip("/"),
+            google_client_id=e.get("GOOGLE_CLIENT_ID", "").strip(),
+            google_client_secret=e.get("GOOGLE_CLIENT_SECRET", "").strip(),
+            google_refresh_token=e.get("GOOGLE_REFRESH_TOKEN", "").strip(),
         )
+        if smtp_host and "@" not in mail_from:
+            raise ValueError("MAIL_FROM (or SMTP_USER) must contain '@' when SMTP_HOST is set")
         if origins:
             s.allowed_origins = origins
         s.pipeline, s.pipeline_reason = resolve_pipeline(e)
         return s
+
+    @property
+    def mail_on(self) -> bool:
+        return bool(self.smtp_host)
+
+    @property
+    def meet_on(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_refresh_token)
 
     @property
     def quotas_on(self) -> bool:
