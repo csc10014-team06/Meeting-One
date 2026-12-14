@@ -333,6 +333,28 @@ def test_a_bug_marks_the_export_failed(review, trello):
     assert (review.export.state, review.export.error) == ("failed", "internal error (KeyError)")
 
 
+def test_a_pending_export_of_a_meeting_no_longer_confirmed_is_not_left_pending(review, trello):
+    review.confirm()
+    with review.app.state.db.session() as s:
+        s.get(TrelloExport, review.mid).state = "pending"
+        mt = s.get(m.Meeting, review.mid)
+        mt.review_state, mt.confirmed_at = "in_review", None
+    review.export_again()
+    assert review.export.state == "failed" and "not confirmed" in review.export.error
+
+
+def test_a_database_error_while_marking_failed_does_not_crash_the_worker(review, trello, monkeypatch, caplog):
+    trello.lookup_error = KeyError("bug")
+
+    def broken(*_a, **_k):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(export_trello, "mark_failed", broken)
+    review.confirm()  # wait_idle returns: the job ended and was logged instead of raising
+    assert "could not be marked failed" in caplog.text
+    assert review.export.state == "pending"  # recover() takes it again at the next start
+
+
 def test_a_fake_export_can_be_done_for_real_later(review):
     review.confirm()
     assert review.export.state == "fake"
@@ -623,6 +645,11 @@ def test_a_card_trello_refuses_is_not_tried_again(review, trello):
     review.app.state.jobs.recover()
     review.app.state.jobs.wait_idle()
     assert len(trello.card_members) == len(review.kept) - 1
+    # The refusal is not hidden: the host sees it on that task, the export itself stays done
+    cards = review.cards
+    assert "could not be added" in cards[review.kept[0]].error
+    assert all(cards[t].error is None for t in review.kept[1:])
+    assert review.export.state == "done"
 
 
 def test_an_error_for_every_card_waits_for_the_next_sync(review, trello):

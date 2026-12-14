@@ -10,6 +10,7 @@ Kinds and params:
     meeting_planned        {title, starts_at, by}         attendees when a meeting is planned or they are added
     meeting_plan_changed   {title, starts_at, by}         kept attendees when title, agenda, time or Meet link changes
     meeting_plan_cancelled {title, by}                    attendees when a planned meeting is cancelled
+    meeting_mail_failed    {title, to, mail_kind, reason} organizer: an e-mail of the plan was given up (mail.py)
 Old rows may still have kinds task_done, task_reassigned and task_edited, and flag_resolved with an `action`
 (removed in D20: the app no longer changes tasks after confirm); the bell keeps showing them.
 No push; e-mails are in services/mail.py."""

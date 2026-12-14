@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from ..db import models as m
 from ..db.session import Database
 from ..settings import Settings
+from .notify import notify
 
 log = logging.getLogger("meetingone.mail")
 
@@ -31,6 +32,10 @@ MAX_ATTEMPTS = 5
 PAUSE_SECONDS = 300
 TICK_SECONDS = 30
 KEEP_SENT_DAYS = 30
+EXPIRED_ERROR = "expired before it could be sent"
+# Kinds still worth sending after the plan was cancelled (the others are dropped by drop_unsent, but a batch read
+# before the cancel must not send them either).
+AFTER_CANCEL_KINDS = ("cancelled", "removed")
 
 
 def _iso(d: dt.datetime) -> str:
@@ -200,6 +205,28 @@ def send_test(cfg: Settings, to_email: str) -> None:
         Mailer._close_quietly(smtp)
 
 
+def _give_up(s: Session, row: m.EmailOutbox, reason: str) -> None:
+    """Stop trying this e-mail and tell the organizer of its plan with the bell: an invitation that never left must
+    not look sent. `reason` is already free of secrets (safe_error)."""
+    row.attempts = MAX_ATTEMPTS
+    row.last_error = reason
+    log.error("e-mail %d (%s) given up: %s", row.email_id, row.kind, reason)
+    if row.plan_id is None:
+        return
+    plan = s.get(m.MeetingPlan, row.plan_id)
+    if plan is None or plan.organizer_user_id is None:
+        return
+    to_user = s.get(m.User, row.user_id)
+    notify(
+        s,
+        plan.organizer_user_id,
+        "meeting_mail_failed",
+        {"title": plan.title, "to": to_user.display_name if to_user else None, "mail_kind": row.kind,
+         "reason": reason},
+        f"/plans/{plan.plan_id}",
+    )
+
+
 class Mailer:
     """Background worker that flushes email_outbox via SMTP."""
 
@@ -240,9 +267,27 @@ class Mailer:
                 dt.timezone.utc
             )
         self._purge_old_sent(now_utc)
+        self._expire_unsent(now_utc)
         if self._paused_until is not None and now_utc < self._paused_until:
             return
         self._send_batch(now_utc)
+
+    def _expire_unsent(self, now_utc: dt.datetime) -> None:
+        """An e-mail whose time passed (an invite or reminder for a meeting that has started) is never sent: say so
+        to the organizer instead of dropping it quietly (an SMTP outage or a stopped server must not look like
+        success)."""
+        now_str = _iso(now_utc)
+        with self.db.session() as s:
+            rows = s.execute(
+                select(m.EmailOutbox).where(
+                    m.EmailOutbox.sent_at.is_(None),
+                    m.EmailOutbox.attempts < MAX_ATTEMPTS,
+                    m.EmailOutbox.expires_at.is_not(None),
+                    m.EmailOutbox.expires_at <= now_str,
+                )
+            ).scalars().all()
+            for row in rows:
+                _give_up(s, row, EXPIRED_ERROR)
 
     def _purge_old_sent(self, now_utc: dt.datetime) -> None:
         cutoff = _iso(now_utc - dt.timedelta(days=KEEP_SENT_DAYS))
@@ -264,7 +309,21 @@ class Mailer:
                 row.attempts = new_attempts
                 row.next_try_at = next_try
                 row.last_error = err
+                if new_attempts >= MAX_ATTEMPTS:
+                    _give_up(s, row, err)
         return err
+
+    def _still_wanted(self, email_id: int) -> bool:
+        """Checked right before each send: the batch was read before connecting (up to 20 s), and an edit or a
+        cancel in that window deletes or outdates the row (drop_unsent)."""
+        with self.db.session() as s:
+            row = s.get(m.EmailOutbox, email_id)
+            if row is None or row.sent_at is not None:
+                return False
+            if row.plan_id is None or row.kind in AFTER_CANCEL_KINDS:
+                return True
+            plan = s.get(m.MeetingPlan, row.plan_id)
+            return plan is not None and plan.status != "cancelled"
 
     def _connect(self) -> smtplib.SMTP:
         ctx = ssl.create_default_context()
@@ -342,9 +401,11 @@ class Mailer:
 
         try:
             for email_id, to_addr, subject, body_text, body_html, attempts in sendable:
-                msg = _build_message(self.cfg, to_addr, subject, body_text, body_html, now_utc)
+                if not self._still_wanted(email_id):
+                    continue
                 try:
                     try:
+                        msg = _build_message(self.cfg, to_addr, subject, body_text, body_html, now_utc)
                         smtp.send_message(msg)
                     except smtplib.SMTPServerDisconnected:
                         raise
@@ -368,6 +429,10 @@ class Mailer:
                     log.warning("smtp connection dropped for email_id=%d: %s", email_id, err)
                     self._paused_until = now_utc + dt.timedelta(seconds=PAUSE_SECONDS)
                     break
+                except Exception as exc:  # this one e-mail cannot be built or encoded: count it, send the others
+                    err = self._record_attempt(email_id, attempts, exc, now_utc)
+                    log.error("e-mail %d not sent: %s", email_id, err)
+                    continue
 
                 with self.db.session() as s:
                     row = s.get(m.EmailOutbox, email_id)

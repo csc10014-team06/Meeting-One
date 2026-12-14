@@ -58,6 +58,7 @@ QUEUE = "trello_export"  # key in Session.info: meetings to queue after the comm
 SYNC = "trello_sync"     # key in Session.info: projects whose board members to update after the commit
 NO_PROJECT = "the meeting is in no project: Trello boards are per project (attach it to a project, then Retry)"
 NOT_ALLOWED = "the host's e-mail is not in TRELLO_EXPORT_EMAILS, so this meeting is not exported"
+NOT_CONFIRMED = "the meeting is not confirmed any more: nothing was sent"
 
 
 # ---- trigger ----
@@ -135,7 +136,12 @@ def export_meeting(db: Database, meeting_id: str, client: TrelloClient, base_url
     Order: the board, then its members, then the cards, so a card only names people who are on the board now."""
     with db.session() as s:
         mt = s.get(m.Meeting, meeting_id)
-        if mt is None or mt.review_state != "confirmed":  # rule 1: nothing leaves before a person confirmed it
+        if mt is None:  # deleted: its export row went with it (ON DELETE CASCADE)
+            return None
+        if mt.review_state != "confirmed":  # rule 1: nothing leaves before a person confirmed it
+            row = s.get(TrelloExport, meeting_id)  # no row = never queued: keep it that way
+            if row is not None and row.state == "pending":  # never leave it "pending" (Retry would answer 409)
+                row.state, row.error = "failed", NOT_CONFIRMED
             return None
         if mt.project is None:
             _set_state(s, meeting_id, "skipped", NO_PROJECT)
@@ -331,37 +337,47 @@ def _fill_cards(db: Database, client: TrelloClient, project_id: int, on_board: s
     """Put on the cards already in Trello the assignees who are on the board now but were not when the card was sent
     (they linked their account or joined the project later). The only change the app makes to a card after the export
     (D20 is one way: title, deadline and text are never touched). Each person is added to a card once: someone who
-    took themselves off stays off. A card Trello refuses (deleted, archived board) is not tried again."""
+    took themselves off stays off. A card Trello refuses (deleted, archived board) is not tried again, and the refusal
+    is kept in the card's `error` so the host sees it on the task (the export itself stays done)."""
     if client.fake or not on_board:
         return
     with db.session() as s:
-        cards = s.execute(select(TrelloCard).join(m.Meeting, m.Meeting.meeting_id == TrelloCard.meeting_id).where(
-            m.Meeting.project_id == project_id, TrelloCard.card_id.is_not(None),
-            TrelloCard.card_id.not_like(FAKE_PREFIX + "%"))).scalars().all()
+        # One query: approved tasks of the project that have a real card, with each account assignee on the board.
+        rows = s.execute(
+            select(TrelloCard.meeting_id, TrelloCard.task_id, TrelloCard.card_id, m.User.trello_member_id)
+            .join(m.Meeting, m.Meeting.meeting_id == TrelloCard.meeting_id)
+            .join(m.Task, (m.Task.meeting_id == TrelloCard.meeting_id) & (m.Task.task_id == TrelloCard.task_id))
+            .join(m.TaskAssignee, (m.TaskAssignee.meeting_id == TrelloCard.meeting_id)
+                  & (m.TaskAssignee.task_id == TrelloCard.task_id))
+            .join(m.User, m.User.user_id == m.TaskAssignee.user_id)
+            .where(m.Meeting.project_id == project_id, TrelloCard.card_id.is_not(None),
+                   TrelloCard.card_id.not_like(FAKE_PREFIX + "%"), m.Task.review_status == "approved",
+                   m.User.trello_member_id.in_(on_board))
+            .order_by(TrelloCard.meeting_id, TrelloCard.task_id, m.TaskAssignee.position)).all()
         done = {tuple(r) for r in s.execute(
             select(TrelloCardMember.meeting_id, TrelloCardMember.task_id, TrelloCardMember.member_id)
             .join(m.Meeting, m.Meeting.meeting_id == TrelloCardMember.meeting_id)
             .where(m.Meeting.project_id == project_id))}
         todo = []
-        for c in cards:
-            t = s.get(m.Task, (c.meeting_id, c.task_id))
-            if t is None or t.review_status != "approved":
-                continue
-            for a in sorted(t.assignees, key=lambda x: x.position):
-                member_id = a.user.trello_member_id if a.user is not None else None
-                if member_id in on_board and (c.meeting_id, c.task_id, member_id) not in done:
-                    todo.append((c.meeting_id, c.task_id, c.card_id, member_id))
-                    done.add((c.meeting_id, c.task_id, member_id))
+        for meeting_id, task_id, card_id, member_id in rows:
+            if (meeting_id, task_id, member_id) not in done:
+                todo.append((meeting_id, task_id, card_id, member_id))
+                done.add((meeting_id, task_id, member_id))
     for meeting_id, task_id, card_id, member_id in todo:
+        refused = None
         try:
             client.add_card_member(card_id, member_id)
         except TrelloError as e:
             if e.status not in (400, 403, 404):  # not about this card: stop, the next sync tries again
                 raise
+            refused = f"an assignee could not be added to the Trello card: {e}"
             log.warning("Trello card %s/%s: member not added: %s", meeting_id, task_id, e)
         with db.session() as s:
-            if s.get(TrelloCard, (meeting_id, task_id)) is not None:
+            card = s.get(TrelloCard, (meeting_id, task_id))
+            if card is not None:
                 s.add(TrelloCardMember(meeting_id=meeting_id, task_id=task_id, member_id=member_id))
+                if refused:
+                    card.error = refused
 
 
 def _finish(db: Database, meeting_id: str, fake: bool, error: str | None) -> str | None:

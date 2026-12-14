@@ -236,7 +236,11 @@ class JobRunner:
             export_trello.export_meeting(self.db, meeting_id, self.trello, self.settings.link_base_url)
         except Exception as e:  # a bug or a database error: say so instead of staying "pending"
             log.exception("Trello export failed for %s", meeting_id)
-            export_trello.mark_failed(self.db, meeting_id, f"internal error ({type(e).__name__})")
+            try:
+                export_trello.mark_failed(self.db, meeting_id, f"internal error ({type(e).__name__})")
+            except Exception:  # the database is still failing: the row stays "pending" until recover() at start
+                log.exception("Trello export of %s could not be marked failed; it is retried at the next start",
+                              meeting_id)
 
     def _sync(self, project_id: int) -> None:
         if self.trello is None:

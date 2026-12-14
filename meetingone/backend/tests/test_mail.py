@@ -319,6 +319,111 @@ def test_drop_reaches_max_attempts_and_purges_old_sent(settings, monkeypatch):
     assert "[MeetingOne] AlwaysDrop" in rows  # unsent kept
 
 
+def _plan_with_rows(app, t0: dt.datetime, kinds: list[tuple[str, str]], **row_extra):
+    """An organizer, one plan and one outbox row per (email, subject); returns (organizer_id, plan_id)."""
+    t0_iso = mail._iso(t0)
+    with app.state.db.session() as s:
+        org = m.User(email="long@b.vn", password_hash="h", full_name="Long", display_name="Long")
+        s.add(org)
+        s.flush()
+        plan = m.MeetingPlan(title="Họp tuần 4", organizer_user_id=org.user_id, starts_at="2028-06-01T14:00",
+                             ends_at="2028-06-01T15:00")
+        s.add(plan)
+        s.flush()
+        for email_addr, subject in kinds:
+            u = s.execute(select(m.User).where(m.User.email == email_addr)).scalar_one_or_none()
+            if u is None:
+                u = m.User(email=email_addr, password_hash="h", full_name=email_addr, display_name=email_addr[:3])
+                s.add(u)
+                s.flush()
+            s.add(m.EmailOutbox(user_id=u.user_id, plan_id=plan.plan_id, kind="invite", subject=subject,
+                                body_text="x", body_html="<p>x</p>", created_at=t0_iso, next_try_at=t0_iso,
+                                **row_extra))
+        return org.user_id, plan.plan_id
+
+
+def _bells(app, user_id: int) -> list[m.Notification]:
+    with app.state.db.session() as s:
+        return list(s.execute(select(m.Notification).where(m.Notification.user_id == user_id)).scalars())
+
+
+def test_one_unbuildable_email_does_not_block_the_queue(settings, monkeypatch):
+    monkeypatch.setattr(Mailer, "start", lambda self: None)
+    cfg = _mail_settings(settings)
+    upgrade(cfg.db_url)
+    app = create_app(cfg, FakeAdapter(delay=0))
+    t0 = dt.datetime(2028, 5, 1, 8, 0, tzinfo=dt.timezone.utc)
+    org_id, _ = _plan_with_rows(app, t0, [("bad@b.vn", "[MeetingOne] Bad"), ("ok@b.vn", "[MeetingOne] Ok")])
+    fake = FakeSMTP(fail_for={"bad@b.vn": UnicodeEncodeError("ascii", "đ", 0, 1, "not ascii")})
+    monkeypatch.setattr(Mailer, "_connect", lambda self: fake)
+
+    mailer = Mailer(app.state.db, cfg)
+    mailer.tick(t0)
+    assert [str(msg["To"]) for msg in fake.sent] == ["ok@b.vn"]  # the row after the bad one still goes out
+    rows = {r.subject: r for r in _outbox(app)}
+    assert rows["[MeetingOne] Bad"].attempts == 1
+    assert rows["[MeetingOne] Bad"].sent_at is None
+    assert _bells(app, org_id) == []  # not given up yet
+
+    # After MAX_ATTEMPTS the organizer is told with the bell
+    cur = t0
+    for attempt in range(1, mail.MAX_ATTEMPTS):
+        cur += dt.timedelta(minutes=5 * (2 ** attempt))
+        mailer.tick(cur)
+    assert {r.subject: r for r in _outbox(app)}["[MeetingOne] Bad"].attempts == mail.MAX_ATTEMPTS
+    bells = _bells(app, org_id)
+    assert [b.kind for b in bells] == ["meeting_mail_failed"]
+    assert "Họp tuần 4" in bells[0].params and "bad" in bells[0].params
+
+
+def test_expired_unsent_email_tells_the_organizer(settings, monkeypatch):
+    monkeypatch.setattr(Mailer, "start", lambda self: None)
+    cfg = _mail_settings(settings)
+    upgrade(cfg.db_url)
+    app = create_app(cfg, FakeAdapter(delay=0))
+    t0 = dt.datetime(2028, 5, 1, 8, 0, tzinfo=dt.timezone.utc)
+    org_id, plan_id = _plan_with_rows(app, t0, [("vy@b.vn", "[MeetingOne] Late")],
+                                      expires_at=mail._iso(t0 + dt.timedelta(minutes=10)))
+    monkeypatch.setattr(Mailer, "_connect", lambda self: (_ for _ in ()).throw(OSError("smtp down")))
+
+    mailer = Mailer(app.state.db, cfg)
+    mailer.tick(t0)  # SMTP down: paused, nothing counted
+    assert _bells(app, org_id) == []
+    mailer.tick(t0 + dt.timedelta(minutes=11))  # still paused, but the row expired meanwhile
+    row = _outbox(app)[0]
+    assert row.sent_at is None and row.attempts == mail.MAX_ATTEMPTS and row.last_error == mail.EXPIRED_ERROR
+    bells = _bells(app, org_id)
+    assert [b.kind for b in bells] == ["meeting_mail_failed"] and bells[0].href == f"/plans/{plan_id}"
+    mailer.tick(t0 + dt.timedelta(minutes=20))
+    assert len(_bells(app, org_id)) == 1  # told once
+
+
+def test_row_dropped_or_plan_cancelled_after_batch_read_is_not_sent(settings, monkeypatch):
+    monkeypatch.setattr(Mailer, "start", lambda self: None)
+    cfg = _mail_settings(settings)
+    upgrade(cfg.db_url)
+    app = create_app(cfg, FakeAdapter(delay=0))
+    t0 = dt.datetime(2028, 5, 1, 8, 0, tzinfo=dt.timezone.utc)
+    _, plan_id = _plan_with_rows(app, t0, [("vy@b.vn", "[MeetingOne] Invite")])
+    fake = FakeSMTP()
+
+    def slow_connect(self):  # the organizer cancels while the mailer connects
+        with app.state.db.session() as s:
+            s.get(m.MeetingPlan, plan_id).status = "cancelled"
+            s.add(m.EmailOutbox(user_id=s.execute(select(m.User.user_id).where(m.User.email == "vy@b.vn"))
+                                .scalar_one(), plan_id=plan_id, kind="cancelled", subject="[MeetingOne] Cancelled",
+                                body_text="c", body_html="<p>c</p>", created_at=mail._iso(t0),
+                                next_try_at=mail._iso(t0)))
+        return fake
+
+    monkeypatch.setattr(Mailer, "_connect", slow_connect)
+    Mailer(app.state.db, cfg).tick(t0)
+    assert fake.sent == []  # the invite read before the cancel is not sent
+    monkeypatch.setattr(Mailer, "_connect", lambda self: fake)
+    Mailer(app.state.db, cfg).tick(t0)
+    assert [str(msg["Subject"]) for msg in fake.sent] == ["[MeetingOne] Cancelled"]
+
+
 def test_reserved_domains_never_open_smtp(settings, monkeypatch):
     monkeypatch.setattr(Mailer, "start", lambda self: None)
     cfg = _mail_settings(settings)
