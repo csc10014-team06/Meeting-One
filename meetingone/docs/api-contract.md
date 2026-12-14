@@ -195,7 +195,8 @@ Setup, board rules and states: [`trello-setup.md`](trello-setup.md). Plan 1 (pla
   is fine): checked with Trello, `422` when no account has it, `409` when it is linked to another account or the
   server's export is off, `502 trello_unavailable` when Trello cannot be asked. `""` or `null` unlinks. Linked project
   members are put on (and taken off) their project boards in the background; card members are the linked assignees on
-  the board, every assignee is also named in the card text.
+  the board, every assignee is also named in the card text. Someone who links (or joins the project) after the export
+  is also added to their cards already in Trello, once; nothing else on a card changes.
 - `POST /meetings/{id}/export/trello/retry` (host): `202` + Meeting (`pending`). Only for `partial` / `failed`, `fake`
   once the server has real keys, or `skipped` once the meeting is in a project and its host may export; else `409`
   with the reason (also when the server's export is off). Cards that exist are never created twice.

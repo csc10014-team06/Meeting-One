@@ -121,3 +121,4 @@ Once, with the team's real Trello workspace (`docs/trello-setup.md`) and the bot
 | 69 | Remove a member from the project; then add them back | they lose the board, then get it back; a person added to the board by hand stays | pytest (scripted) |
 | 70 | As a member, flag an exported task; as host, fix it in Trello and resolve with a reply | the member gets the bell with the reply; the task in the app is unchanged | pytest |
 | 71 | A board with many cards: confirm a meeting, Retry, look at the log | no duplicates, no 429 errors (checks the limits in `trello-setup.md`, "Not checked") | |
+| 72 | Confirm a meeting before a member links; then that member links their Trello username | within a few seconds they are on the board and on the cards of their tasks; nothing else on the cards changed | pytest (scripted) |

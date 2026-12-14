@@ -6,6 +6,8 @@ person's linked Trello account.
 - trello_boards: the board of one project, with the list new cards go to ("Cần làm").
 - trello_board_members: the members the app itself added to a board, so it removes only those (never someone the team
   added by hand).
+- trello_card_members: the members the app put on a card (at the export, or later when they linked their account), so
+  it adds each person to a card once and never again after someone took them off by hand.
 - users.trello_username / trello_member_id: the account a person linked in their profile; one app account per Trello
   account.
 - trello_install: one random id for this server's database. Boards are found again by "<install id>/<project id>", so
@@ -61,6 +63,14 @@ CREATE TABLE trello_boards (
     created_at   TEXT NOT NULL DEFAULT {NOW}
 );
 
+CREATE TABLE trello_card_members (
+    meeting_id TEXT NOT NULL,
+    task_id    TEXT NOT NULL,
+    member_id  TEXT NOT NULL,
+    PRIMARY KEY (meeting_id, task_id, member_id),
+    FOREIGN KEY (meeting_id, task_id) REFERENCES trello_cards (meeting_id, task_id) ON DELETE CASCADE
+);
+
 CREATE TABLE trello_install (
     install_id TEXT PRIMARY KEY CHECK (length(install_id) = 16)
 );
@@ -83,6 +93,7 @@ ALTER TABLE users DROP COLUMN trello_member_id;
 ALTER TABLE users DROP COLUMN trello_username;
 DROP TABLE IF EXISTS trello_board_members;
 DROP TABLE IF EXISTS trello_install;
+DROP TABLE IF EXISTS trello_card_members;
 DROP TABLE IF EXISTS trello_boards;
 DROP TABLE IF EXISTS trello_cards;
 DROP TABLE IF EXISTS trello_exports;

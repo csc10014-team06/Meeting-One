@@ -20,6 +20,10 @@ read-only and can be flagged. API: contract 0.4.0 (`docs/api-contract.md`, "v0.4
   person is left off the board and the cards.
 - **Card members = the task's assignees who are on the board.** Every assignee is also named in the card description,
   so guests, people who have not linked, and assignees outside the project still appear (as text).
+- **Linking later still works.** When an assignee links their account or joins the project after the export, they are
+  put on the cards of their tasks that are already in Trello. This is the only change the app makes to a card after
+  the export (title, deadline and text are never touched). Each person is added to a card once: someone who takes
+  themselves off a card stays off.
 - A meeting in **no project is not exported** (`skipped`): attach it to a project, then Retry. Once its cards are on a
   board, the meeting **stays in that project** (moving it answers 409), so its cards are never split over two boards.
 - One task has one card and one status. Two assignees share the card (D17's "own status per assignee" is not kept).
@@ -148,6 +152,8 @@ Check these during the first real run (test checklist 63-70):
   429) never holds up a transcription, and a long recording never delays an export. Board-member updates run on it too.
 - `Meeting.export_error` and the retry of a `fake` export are additions; `trello_url` is null for fake cards.
 - `TRELLO_EXPORT_EMAILS`, `TRELLO_MODE=off` and the `skipped` state are additions.
+- One exception to "never changes a task after the export": people who link their Trello account (or join the project)
+  later are added as members of their existing cards. Decided by Long.
 - The client uses `requests`, which the project already depends on, instead of `httpx`.
 
 ## Flags after the export

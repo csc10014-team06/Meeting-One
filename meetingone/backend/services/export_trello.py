@@ -37,6 +37,7 @@ from ..db.models import (
     TrelloBoard,
     TrelloBoardMember,
     TrelloCard,
+    TrelloCardMember,
     TrelloExport,
     TrelloInstall,
 )
@@ -142,6 +143,7 @@ def export_meeting(db: Database, meeting_id: str, client: TrelloClient, base_url
         project_id, project_name, key = mt.project.project_id, mt.project.name, board_key_of(s, mt.project.project_id)
     error = None
     todo: list[tuple[str, dict | TrelloError]] = []
+    on_board: set[str] = set()
     try:
         board = _board(db, client, project_id, key, project_name)
         on_board = _sync_members(db, client, project_id, board.board_id)
@@ -157,7 +159,8 @@ def export_meeting(db: Database, meeting_id: str, client: TrelloClient, base_url
         try:
             if isinstance(fields, TrelloError):  # the content itself is wrong (an unreadable deadline)
                 raise fields
-            card = known.get(external_id(meeting_id, task_id)) or client.create_card(board.todo_list_id, fields)
+            found = known.get(external_id(meeting_id, task_id))
+            card = found or client.create_card(board.todo_list_id, fields)
         except TrelloError as e:
             rest = [x[0] for x in todo[i:]] if e.stop else [task_id]
             for tid in rest:
@@ -165,8 +168,14 @@ def export_meeting(db: Database, meeting_id: str, client: TrelloClient, base_url
             if e.stop:
                 break
             continue
-        if not _save(db, meeting_id, task_id, card=card):
+        members = [] if found else [x for x in fields.get("idMembers", "").split(",") if x]
+        if not _save(db, meeting_id, task_id, card=card, members=members):
             break  # deleted meanwhile: send nothing more
+    if on_board and error is None:
+        try:  # people who linked their account since the other cards of the project were sent
+            _fill_cards(db, client, project_id, on_board)
+        except TrelloError as e:  # this meeting's own cards are fine; the next sync tries the others again
+            log.warning("members not added to older cards of project %s: %s", project_id, e)
     return _finish(db, meeting_id, client.fake, error)
 
 
@@ -181,7 +190,7 @@ def sync_project(db: Database, client: TrelloClient, project_id: int) -> None:
     if board_id is None:
         return
     try:
-        _sync_members(db, client, project_id, board_id)
+        _fill_cards(db, client, project_id, _sync_members(db, client, project_id, board_id))
     except TrelloError as e:  # the next export of the project, or the next start, tries again
         log.warning("board members of project %s not updated: %s", project_id, e)
 
@@ -297,8 +306,10 @@ def _exported(card: TrelloCard | None, fake: bool) -> bool:
     return card is not None and card.card_id is not None and (fake or not card.card_id.startswith(FAKE_PREFIX))
 
 
-def _save(db: Database, meeting_id: str, task_id: str, *, card=None, error: str | None = None) -> bool:
-    """One transaction per task, so a stop never loses the id of a card that was created. False: the task is gone."""
+def _save(db: Database, meeting_id: str, task_id: str, *, card=None, error: str | None = None,
+          members: Sequence[str] = ()) -> bool:
+    """One transaction per task, so a stop never loses the id of a card that was created. False: the task is gone.
+    `members`: the people the card was created with (they are not added to it again)."""
     with db.session() as s:
         if s.get(m.Task, (meeting_id, task_id)) is None:
             return False
@@ -309,7 +320,48 @@ def _save(db: Database, meeting_id: str, task_id: str, *, card=None, error: str 
         if card is not None:
             row.card_id, row.url, row.exported_at = card.card_id, card.url, m.now_iso()
         row.error = error
+        s.flush()
+        for member_id in members:
+            if s.get(TrelloCardMember, (meeting_id, task_id, member_id)) is None:
+                s.add(TrelloCardMember(meeting_id=meeting_id, task_id=task_id, member_id=member_id))
     return True
+
+
+def _fill_cards(db: Database, client: TrelloClient, project_id: int, on_board: set[str]) -> None:
+    """Put on the cards already in Trello the assignees who are on the board now but were not when the card was sent
+    (they linked their account or joined the project later). The only change the app makes to a card after the export
+    (D20 is one way: title, deadline and text are never touched). Each person is added to a card once: someone who
+    took themselves off stays off. A card Trello refuses (deleted, archived board) is not tried again."""
+    if client.fake or not on_board:
+        return
+    with db.session() as s:
+        cards = s.execute(select(TrelloCard).join(m.Meeting, m.Meeting.meeting_id == TrelloCard.meeting_id).where(
+            m.Meeting.project_id == project_id, TrelloCard.card_id.is_not(None),
+            TrelloCard.card_id.not_like(FAKE_PREFIX + "%"))).scalars().all()
+        done = {tuple(r) for r in s.execute(
+            select(TrelloCardMember.meeting_id, TrelloCardMember.task_id, TrelloCardMember.member_id)
+            .join(m.Meeting, m.Meeting.meeting_id == TrelloCardMember.meeting_id)
+            .where(m.Meeting.project_id == project_id))}
+        todo = []
+        for c in cards:
+            t = s.get(m.Task, (c.meeting_id, c.task_id))
+            if t is None or t.review_status != "approved":
+                continue
+            for a in sorted(t.assignees, key=lambda x: x.position):
+                member_id = a.user.trello_member_id if a.user is not None else None
+                if member_id in on_board and (c.meeting_id, c.task_id, member_id) not in done:
+                    todo.append((c.meeting_id, c.task_id, c.card_id, member_id))
+                    done.add((c.meeting_id, c.task_id, member_id))
+    for meeting_id, task_id, card_id, member_id in todo:
+        try:
+            client.add_card_member(card_id, member_id)
+        except TrelloError as e:
+            if e.status not in (400, 403, 404):  # not about this card: stop, the next sync tries again
+                raise
+            log.warning("Trello card %s/%s: member not added: %s", meeting_id, task_id, e)
+        with db.session() as s:
+            if s.get(TrelloCard, (meeting_id, task_id)) is not None:
+                s.add(TrelloCardMember(meeting_id=meeting_id, task_id=task_id, member_id=member_id))
 
 
 def _finish(db: Database, meeting_id: str, fake: bool, error: str | None) -> str | None:

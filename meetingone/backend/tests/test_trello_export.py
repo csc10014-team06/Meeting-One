@@ -36,6 +36,7 @@ class Trello:
         self.lookup_error = self.board_error = self.member_error = None
         self.boards, self.opened, self.keys, self.on_board, self.removed = {}, [], [], {}, []
         self.add_error, self.remove_error = {}, None  # {member_id: error}; an error for every removal
+        self.card_members, self.card_member_error = [], {}  # (card_id, member_id) added; {card_id: error}
         self.accounts = {"vy_t": "m-vy", "long_h": "m-long", "an_n": "m-an"}
 
     def find_member(self, username):
@@ -71,6 +72,11 @@ class Trello:
         if self.lookup_error:
             raise self.lookup_error
         return dict(self.cards)
+
+    def add_card_member(self, card_id, member_id):
+        if card_id in self.card_member_error:
+            raise self.card_member_error[card_id]
+        self.card_members.append((card_id, member_id))
 
     def create_card(self, list_id, fields):
         key = card_key(fields["desc"])
@@ -568,6 +574,75 @@ def test_each_server_has_its_own_boards(review, trello, tmp_path):
         mine, theirs = export_trello.board_key_of(s1, 1), export_trello.board_key_of(s2, 1)
         assert trello.keys == [export_trello.board_key_of(s1, review.pid)]
     assert mine != theirs and mine.endswith("/1") and len(mine.split("/")[0]) == 16
+
+
+def test_linking_later_puts_people_on_their_cards(review, trello):
+    """Vy links her account after the export: she is put on the cards of her tasks (only that, nothing else changes),
+    once."""
+    review.confirm()
+    assert all("idMembers" not in f for f in trello.fields.values())
+    assert link(review.vy, "vy_t").status_code == 200
+    review.app.state.jobs.wait_idle()
+    cards = review.cards
+    assert sorted(trello.card_members) == sorted((cards[t].card_id, "m-vy") for t in review.kept)
+    review.app.state.jobs.recover()  # another sync: nobody is added twice
+    review.app.state.jobs.wait_idle()
+    assert len(trello.card_members) == len(review.kept)
+
+
+def test_someone_who_took_themselves_off_a_card_stays_off(review, trello):
+    assert link(review.vy, "vy_t").status_code == 200
+    review.confirm()  # the cards are made with Vy on them
+    assert all(f["idMembers"] == "m-vy" for f in trello.fields.values())
+    review.app.state.jobs.recover()  # Vy may have left a card by hand: the app does not put her back
+    review.app.state.jobs.wait_idle()
+    assert trello.card_members == []
+
+
+def test_only_assignees_on_the_board_are_added_to_cards(app, client):
+    app.state.jobs.trello = trello = Trello()
+    review = Review(app, client, others=["An"])
+    an, an_id = review.people["An"]
+    review.host.patch(f"{A}/meetings/{review.mid}/tasks/{review.kept[0]}",
+                      json={"assignees": [{"user_id": review.vy_id}, {"user_id": an_id}]})
+    review.confirm()
+    assert link(an, "an_n").status_code == 200  # An is not in the project: not on its board, not on its cards
+    assert link(review.vy, "vy_t").status_code == 200
+    app.state.jobs.wait_idle()
+    assert {m for _, m in trello.card_members} == {"m-vy"}
+
+
+def test_a_card_trello_refuses_is_not_tried_again(review, trello):
+    review.confirm()
+    gone = review.cards[review.kept[0]].card_id
+    trello.card_member_error[gone] = TrelloError("Trello HTTP 404: card not found", stop=True, status=404)
+    assert link(review.vy, "vy_t").status_code == 200
+    review.app.state.jobs.wait_idle()
+    assert len(trello.card_members) == len(review.kept) - 1  # the other cards still got her
+    del trello.card_member_error[gone]
+    review.app.state.jobs.recover()
+    review.app.state.jobs.wait_idle()
+    assert len(trello.card_members) == len(review.kept) - 1
+
+
+def test_an_error_for_every_card_waits_for_the_next_sync(review, trello):
+    review.confirm()
+    first = review.cards[review.kept[0]].card_id
+    trello.card_member_error[first] = TrelloError("Trello HTTP 429", stop=True, status=429)
+    assert link(review.vy, "vy_t").status_code == 200
+    review.app.state.jobs.wait_idle()
+    assert trello.card_members == []  # stopped at the first card
+    del trello.card_member_error[first]
+    review.app.state.jobs.recover()
+    review.app.state.jobs.wait_idle()
+    assert len(trello.card_members) == len(review.kept)
+
+
+def test_the_fake_client_puts_nobody_on_cards(review):
+    review.confirm()
+    assert link(review.vy, "vy_t").status_code == 200
+    review.app.state.jobs.wait_idle()
+    assert review.app.state.jobs.trello.card_members == []
 
 
 def test_a_link_before_the_board_exists_waits_for_the_first_export(review, trello):

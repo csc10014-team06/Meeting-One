@@ -314,6 +314,16 @@ class TrelloCard(Base):
     error: Mapped[str | None] = mapped_column(Text)
 
 
+class TrelloCardMember(Base):
+    """A member the app put on a card. Each person is added to a card once: someone who took themselves off stays off."""
+    __tablename__ = "trello_card_members"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["trello_cards.meeting_id", "trello_cards.task_id"],
+                                           ondelete="CASCADE"),)
+    meeting_id: Mapped[str] = mapped_column(String, primary_key=True)
+    task_id: Mapped[str] = mapped_column(String, primary_key=True)
+    member_id: Mapped[str] = mapped_column(String, primary_key=True)
+
+
 class TrelloBoard(Base):
     """The board of one project (private: only its members see it) and the list new cards go to."""
     __tablename__ = "trello_boards"

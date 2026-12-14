@@ -92,6 +92,9 @@ class TrelloClient(Protocol):
 
     def create_card(self, list_id: str, fields: dict) -> Card: ...
 
+    def add_card_member(self, card_id: str, member_id: str) -> None:
+        """Put a board member on a card that already exists (someone who linked their account after the export)."""
+
 
 class HttpTrelloClient:
     fake = False
@@ -159,6 +162,9 @@ class HttpTrelloClient:
         if not data.get("id"):
             raise TrelloError("unexpected answer from Trello (no card id)")
         return Card(data["id"], data.get("shortUrl") or data.get("url"))
+
+    def add_card_member(self, card_id: str, member_id: str) -> None:
+        self._call("POST", f"/cards/{_path(card_id)}/idMembers", {"value": member_id})
 
     # ---- internals ----
     def _todo_list(self, board_id: str) -> str:
@@ -249,6 +255,7 @@ class FakeTrelloClient:
     boards: dict[str, Board] = field(default_factory=dict)
     members: dict[str, set[str]] = field(default_factory=dict)  # board id -> member ids
     created: list[tuple[str, dict]] = field(default_factory=list)
+    card_members: list[tuple[str, str]] = field(default_factory=list)
 
     def find_member(self, username: str) -> Member | None:
         return Member(FAKE_PREFIX + "member-" + username, username)
@@ -276,6 +283,9 @@ class FakeTrelloClient:
         self.created.append((list_id, fields))
         card_id = FAKE_PREFIX + re.sub(r"[^A-Za-z0-9]+", "-", card_key(fields["desc"]) or "card")
         return Card(card_id, f"https://trello.example/c/{card_id}")  # .example never resolves: clearly not a real card
+
+    def add_card_member(self, card_id: str, member_id: str) -> None:
+        self.card_members.append((card_id, member_id))
 
 
 def make_client(settings: Settings) -> TrelloClient | None:

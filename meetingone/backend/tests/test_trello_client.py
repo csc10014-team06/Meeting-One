@@ -144,6 +144,12 @@ def test_existing_cards_include_archived_ones_and_need_the_id_line():
     assert http.calls[0][:2] == ("GET", "/boards/b1/cards/all")
 
 
+def test_add_card_member():
+    client, http, _ = make(Answer(body=[{"id": "m1"}]))
+    client.add_card_member("c1", "m1")
+    assert http.calls[0][:2] == ("POST", "/cards/c1/idMembers") and http.calls[0][2]["json"] == {"value": "m1"}
+
+
 def test_create_card():
     client, http, _ = make(Answer(body={"id": "c9", "shortUrl": "https://trello.com/c/c9"}), Answer(body={}))
     assert client.create_card("l1", {"name": "A", "desc": "d"}) == Card("c9", "https://trello.com/c/c9")
