@@ -239,6 +239,7 @@ in-app bell notifications, and link the uploaded recording to the plan.
   - `meeting_planned {title, starts_at, by}`: attendees at creation, and newly added attendees on `PATCH`.
   - `meeting_plan_changed {title, starts_at, by}`: kept attendees when title, agenda, time, or Meet link changed (including after `/meet-link` success); not sent for project-only or attendees-only changes.
   - `meeting_plan_cancelled {title, by}`: attendees on cancel.
+  - `meeting_mail_failed {title, to, mail_kind, reason}`: the organizer only, when an e-mail of the plan is given up (5 failed tries, or its time passed before it could be sent, e.g. SMTP down); `to` = the attendee's display name, `mail_kind` = invite / changed / removed / cancelled / reminder, `reason` = short and secret-free.
 - Linking a recording (`plan_id` on `POST /meetings`):
   - Unknown or hidden plan -> `422` (`details.field = "plan_id"`). Project member who is neither organizer nor attendee -> `403`. Cancelled, not started yet, or already linked -> `409`.
   - Defaults `title`, `participants` (plan's attendees, never hidden), and `project` (only if caller is a member, not archived, and project owner takes part; otherwise omitted without failing) for fields the client did not send; client values always win.

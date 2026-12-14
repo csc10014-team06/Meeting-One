@@ -1331,7 +1331,7 @@ export interface components {
          * @description task_done, task_reassigned and task_edited are no longer created (D20) but older notifications can still have them. flag_resolved params: {task_title, by, reply} (older ones also have action)
          * @enum {string}
          */
-        NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "task_edited" | "project_added" | "meeting_planned" | "meeting_plan_changed" | "meeting_plan_cancelled";
+        NotificationKind: "speakers_waiting" | "review_waiting" | "tasks_assigned" | "task_done" | "flag_sent" | "flag_resolved" | "task_reassigned" | "task_edited" | "project_added" | "meeting_planned" | "meeting_plan_changed" | "meeting_plan_cancelled" | "meeting_mail_failed";
         Notification: {
             notification_id: number;
             kind: components["schemas"]["NotificationKind"];
