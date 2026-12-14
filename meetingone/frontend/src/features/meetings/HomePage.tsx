@@ -8,6 +8,7 @@ import { useViewAs } from "@/app/viewAs";
 import { fmtDate, fmtLongDate, fmtShort, todayIso } from "@/lib/time";
 import { Badge, Empty, ErrorBox, Icon, Spinner } from "@/ui";
 import { t } from "@/i18n";
+import { pt } from "@/features/plans/planStrings";
 import { meetingLink, statusInfo } from "./common";
 
 const meetingName = (m: Meeting) => m.title || m.audio?.file_name || m.meeting_id;
@@ -105,6 +106,7 @@ export function HomePage() {
       <header className="home-heading">
         <h1 className="page-title">{t.home.hello(me.display_name)}</h1>
         <p>{fmtLongDate(today)} · {all.length} {t.redesign.meeting} · {myTasks.data?.items.length ?? 0} {t.redesign.tasks}</p>
+        <div className="home-actions"><Link className="home-action" to="/plans"><Icon name="plus" size={13} /> {pt.newBtn}</Link></div>
       </header>
 
       <div className="home-panels">

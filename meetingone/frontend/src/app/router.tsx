@@ -16,6 +16,7 @@ import { NewMeetingPage } from "@/features/meetings/NewMeetingPage";
 import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
 import { MeetingsPage } from "@/features/meetings/MeetingsPage";
+import { PlansPage } from "@/features/plans/PlansPage";
 import { HelpPage } from "@/features/meetings/HelpPage";
 import { SidebarProjects } from "@/features/meetings/common";
 import { PlayerBar } from "@/player/PlayerBar";
@@ -41,6 +42,7 @@ export const router = createBrowserRouter([
       { path: "/meetings/:id/speakers", element: <SpeakersPage /> },
       { path: "/meetings/:id/review", element: <ReviewPage /> },
       { path: "/meetings/:id", element: <MeetingPage /> },
+      { path: "/plans", element: <PlansPage /> },
       { path: "/projects", element: <ProjectsPage /> },
       { path: "/projects/:id", element: <ProjectPage /> },
       { path: "/tasks", element: <MyTasksPage /> },
