@@ -17,12 +17,13 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 export const workEn: typeof workVi = {
   redesign: {
     ownerProject: "Project owner", memberProject: "Member",
-    common: "Common", schedule: "Schedule meeting", upload: "Upload recording", all: "All", owned: "Owned by me", joined: "I joined",
-    pinned: "Pinned projects", nextMeeting: "Next meeting", waiting: "tasks waiting for you", details: "Project details",
-    chooseProject: "Choose a project to see its details", noMeeting: "No upcoming meetings", openProject: "Open project", openMeeting: "Open meeting",
-    nextIn: (n: number) => `Meeting starts in ${n} minutes`, at: "Meeting at", tasks: "tasks", meeting: "meetings",
+    common: "Common", newMeeting: "New meeting", upload: "Upload recording", all: "All", owned: "Owned by me", joined: "I joined",
+    myProjects: "My projects",
+    recentProjects: "Recent projects", recentMeeting: "Recent meeting", noMeetingsRecorded: "No meetings have been recorded yet",
+    inboxItems: "items need attention", noInboxItems: "Nothing needs attention right now", noMeeting: "No upcoming meetings",
+    chooseProject: "Choose a project to see its details", meeting: "Meeting", tasks: "tasks", openProject: "Open project", openMeeting: "Open meeting",
     assignSpeakers: "Name speakers", reviewMeeting: "Review tasks", openTasks: "View my tasks", resolveFlags: "Flags to resolve", processing: "Meetings processing",
-    searchScopes: ["Meetings", "Minutes", "Projects"], searchPlaceholder: "Search or ask about a meeting…", scopeLabel: "In:",
+    searchPlaceholder: "Search meeting transcripts...",
   },
   nav2: { projects: "Projects", taskManager: "My tasks", flags: "Flags to resolve", projectsLabel: "Projects", roleOwner: "Host · project owner", roleHost: "Host", roleMember: "Member" },
   projects: {

@@ -70,7 +70,7 @@ export function ProjectRow({ project, meetings, open, onToggle }: {
   );
 }
 
-/** 01 · Home dashboard: next meeting and pending work above the pinned-project list and selected-project details. */
+/** 01 · Home dashboard: the most recent meeting and pending work above the project list and selected-project details. */
 export function HomePage() {
   const me = useUser();
   const view = useViewAs();
@@ -84,13 +84,13 @@ export function HomePage() {
   const today = todayIso();
   const projs = [...(projects.data?.items ?? [])].sort(byRecent).slice(0, 5);
   const selectedProject = projs.find((p) => p.project_id === selectedProjectId) ?? null;
-  const nextMeeting = all
-    .filter((m) => !!m.meeting_date && m.meeting_date.slice(0, 10) >= today && !PROCESSING.includes(m.status))
-    .sort((a, b) => (a.meeting_date ?? "").localeCompare(b.meeting_date ?? ""))[0];
+  const recentMeeting = all
+    .filter((m) => !!m.meeting_date && !PROCESSING.includes(m.status))
+    .sort((a, b) => (b.meeting_date ?? "").localeCompare(a.meeting_date ?? ""))[0];
   const projectMeetings = (projectId: number) => all.filter((m) => m.project?.project_id === projectId)
     .sort((a, b) => (a.meeting_date ?? "").localeCompare(b.meeting_date ?? ""));
-  const speakersMeeting = all.find((m) => view === "host" && m.status === "awaiting_speakers");
-  const reviewMeeting = all.find((m) => view === "host" && m.status === "done" && m.review_state === "in_review");
+  const speakersMeeting = all.find((m) => view === "host" && m.my_role === "host" && m.status === "awaiting_speakers");
+  const reviewMeeting = all.find((m) => view === "host" && m.my_role === "host" && m.status === "done" && m.review_state === "in_review");
   const processingCount = all.filter((m) => PROCESSING.includes(m.status)).length;
   const inbox = [
     ...(speakersMeeting ? [{ key: "speakers", label: t.redesign.assignSpeakers, detail: meetingName(speakersMeeting), count: speakersMeeting.participants.length || 1, to: meetingLink(speakersMeeting), tone: "rec" }] : []),
@@ -98,8 +98,7 @@ export function HomePage() {
     ...(view === "host" && (flags.data?.items.length ?? 0) > 0 ? [{ key: "flags", label: t.redesign.resolveFlags, detail: t.nav2.flags, count: flags.data!.items.length, to: "/flags", tone: "success" }] : []),
     ...((myTasks.data?.items.length ?? 0) > 0 ? [{ key: "tasks", label: t.redesign.openTasks, detail: `${myTasks.data!.items.length} ${t.redesign.tasks}`, count: myTasks.data!.items.length, to: "/tasks", tone: "warning" }] : []),
     ...(processingCount > 0 ? [{ key: "processing", label: t.redesign.processing, detail: t.home2.autoUpdate, count: processingCount, to: "/meetings", tone: "info" }] : []),
-  ].slice(0, 4);
-  const inboxCount = inbox.reduce((total, item) => total + item.count, 0);
+  ];
 
   return (
     <div className="home-dashboard">
@@ -109,38 +108,38 @@ export function HomePage() {
       </header>
 
       <div className="home-panels">
-        <section className="home-next" aria-label={t.redesign.nextMeeting}>
+        <section className="home-next" aria-label={t.redesign.recentMeeting}>
           <div className="home-next-main">
-            <span className="home-eyebrow">● {nextMeeting ? `${t.home3.upcoming} · ${nextMeeting.project?.name ?? t.home3.noProject}` : t.redesign.nextMeeting}</span>
-            <h2>{nextMeeting ? meetingName(nextMeeting) : t.redesign.noMeeting}</h2>
-            <p>{nextMeeting?.meeting_date ? fmtLongDate(nextMeeting.meeting_date) : t.home3.noUpcoming}</p>
-            {nextMeeting && <div className="home-actions">
-              <Link className="home-action" to={meetingLink(nextMeeting)}>{t.redesign.openMeeting}<Icon name="chevron-right" size={13} /></Link>
+            <span className="home-eyebrow">● {t.redesign.recentMeeting}{recentMeeting ? ` · ${recentMeeting.project?.name ?? t.home3.noProject}` : ""}</span>
+            <h2>{recentMeeting ? meetingName(recentMeeting) : t.redesign.noMeetingsRecorded}</h2>
+            <p>{recentMeeting?.meeting_date ? fmtLongDate(recentMeeting.meeting_date) : t.redesign.noMeetingsRecorded}</p>
+            {recentMeeting && <div className="home-actions">
+              <Link className="home-action" to={meetingLink(recentMeeting)}>{t.redesign.openMeeting}<Icon name="chevron-right" size={13} /></Link>
               <Link className="home-action soft" to="/meetings">{t.meeting.crumb}</Link>
             </div>}
           </div>
           <div className="home-countdown">
-            {nextMeeting?.meeting_date ? Number(nextMeeting.meeting_date.slice(8, 10)) : "—"}
-            <small>{nextMeeting?.meeting_date ? fmtDate(nextMeeting.meeting_date) : t.home3.upcoming}</small>
+            {recentMeeting?.meeting_date ? Number(recentMeeting.meeting_date.slice(8, 10)) : "—"}
+            <small>{recentMeeting?.meeting_date ? fmtDate(recentMeeting.meeting_date) : t.redesign.recentMeeting}</small>
           </div>
         </section>
 
         <section className="task-inbox" aria-labelledby="home-inbox-title">
-          <h2 id="home-inbox-title"><b>{inboxCount}</b>{t.redesign.waiting}</h2>
+          <h2 id="home-inbox-title"><b>{inbox.length}</b>{t.redesign.inboxItems}</h2>
           {inbox.length ? <ul className="task-inbox-list">{inbox.map((item) => (
             <li key={item.key}><Link to={item.to}>
               <i className={`inbox-dot d-${item.tone}`} />
               <span className="inbox-text"><b>{item.label}</b> · {item.detail}</span>
               <span className="inbox-count">{item.count} <Icon name="chevron-right" size={12} /></span>
             </Link></li>
-          ))}</ul> : <Empty title={t.redesign.noMeeting} />}
-          <Link className="lnk-quiet" to={view === "host" ? "/flags" : "/tasks"}>{t.redesign.openTasks} →</Link>
+          ))}</ul> : <Empty title={t.redesign.noInboxItems} />}
+          <Link className="lnk-quiet" to="/tasks">{t.redesign.openTasks} →</Link>
         </section>
       </div>
 
-      <section aria-labelledby="pinned-projects-title">
+      <section aria-labelledby="recent-projects-title">
         <div className="home-section-head">
-          <h2 id="pinned-projects-title">{t.redesign.pinned}</h2>
+          <h2 id="recent-projects-title">{t.redesign.recentProjects}</h2>
           <Link to="/projects">{t.projects.openLink}</Link>
         </div>
         {projects.isLoading || meetings.isLoading ? <Spinner label={t.common.loading} />

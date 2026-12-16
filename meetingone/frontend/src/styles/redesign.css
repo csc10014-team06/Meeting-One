@@ -52,9 +52,6 @@ body { background: var(--bg-canvas); color: var(--ink-900); overflow-x: clip; }
 }
 .app-search .search { flex: 1; min-width: 80px; width: auto; height: 32px; padding: 6px 0; border: 0; outline: 0; background: transparent; font-size: 12px; }
 .app-search .search:focus { outline: 0; }
-.search-scopes { display: flex; align-items: center; gap: 5px; margin: 0; padding: 0; border: 0; flex: 0 0 auto; }
-.search-scopes legend { float: left; margin-right: 4px; color: var(--ink-600); font-size: 10px; }
-.search-scope { padding: 5px 8px; border: 1px dashed #aeb5bf; border-radius: 999px; color: var(--ink-700); font-size: 10px; white-space: nowrap; }
 .app-topbar .bell-wrap { position: relative; flex: 0 0 40px; }
 .app-topbar .bell { width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--ink-900); color: #fff; }
 .app-topbar .bell:hover { background: #30323a; }
@@ -152,8 +149,6 @@ body { background: var(--bg-canvas); color: var(--ink-900); overflow-x: clip; }
 .project-avatars .avatar { width: 22px !important; height: 22px !important; margin-left: -5px; border: 2px solid #fff; font-size: 8px; }
 .project-avatars .avatar:first-child { margin-left: 0; }
 .project-nextmeeting { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.project-date-mark { display: grid; flex: 0 0 40px; height: 40px; place-content: center; border-radius: 11px; background: #e6faf6; color: #008f7c; font-size: 8px; font-weight: 800; text-align: center; }
-.project-date-mark b { display: block; font-size: 13px; }
 .project-nextmeeting span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .project-nextmeeting b, .project-nextmeeting small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-nextmeeting b { font-size: 10px; }
@@ -228,7 +223,6 @@ body { background: var(--bg-canvas); color: var(--ink-900); overflow-x: clip; }
   .app-topbar { position: sticky; gap: 6px; min-height: 52px; padding: 6px 10px; }
   .top-search-icon, .top-settings, .app-topbar .bell-wrap, .app-topbar .bell { flex-basis: 36px; width: 36px; height: 36px; }
   .app-search { height: 36px; padding-left: 10px; }
-  .search-scopes { display: none; }
   .content { padding: 10px 12px 24px; }
   .content .sticky-bar { bottom: 112px; }
   .home-panels, .home-project-layout { grid-template-columns: 1fr; }

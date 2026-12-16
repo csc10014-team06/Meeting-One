@@ -39,7 +39,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
           </Link>
         </div>
         <div className="side-actions">
-          <Link to="/meetings/new" className="side-cta"><Icon name="plus" size={15} /> {t.redesign.schedule}</Link>
+          <Link to="/meetings/new" className="side-cta"><Icon name="plus" size={15} /> {t.redesign.newMeeting}</Link>
           <Link to="/meetings/new?mode=upload" className="side-upload"><Icon name="upload" size={15} /> {t.redesign.upload}</Link>
         </div>
         <div className="nav-section">

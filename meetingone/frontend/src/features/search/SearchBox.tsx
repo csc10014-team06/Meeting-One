@@ -39,10 +39,6 @@ export function SearchBox() {
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={onKeyDown}
       />
-      <fieldset className="search-scopes">
-        <legend>{t.redesign.scopeLabel}</legend>
-        {t.redesign.searchScopes.map((scope) => <span key={scope} className="search-scope">{scope}</span>)}
-      </fieldset>
     </form>
   );
 }

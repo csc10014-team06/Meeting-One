@@ -6,7 +6,7 @@ import { useProjects } from "@/api/work";
 import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { statusInfo } from "@/features/meetings/common";
-import { todayIso } from "@/lib/time";
+import { fmtShort, todayIso } from "@/lib/time";
 import { ProjectForm } from "./ProjectForm";
 
 /** v2 avs(): avatars side by side (not stacked). */
@@ -28,14 +28,13 @@ function ProjectListRow({ p, index, meetings }: { p: Project; index: number; mee
   return (
     <div className="project-list-row">
       <Link className="project-list-name" to={`/projects/${p.project_id}`}>
-        <span className={`project-mark p${index % 5}`}>{initials}</span>
+          <span className={`project-mark p${index % 5}`}>{initials}</span>
         <span><b>{p.name}</b><small>{p.my_role === "owner" ? t.nav2.roleOwner : t.nav2.roleMember} · {t.projects.peopleMeetings(p.members.length, p.stats.meetings)}</small></span>
       </Link>
       <span className="project-avatars"><Avatars people={p.members.slice(0, 4)} size={22} /></span>
       <span className="project-nextmeeting">
         {next ? <>
-          <span className="project-date-mark">{next.meeting_date ? `T${Number(next.meeting_date.slice(8, 10))}` : "—"}<b>{next.meeting_date ? Number(next.meeting_date.slice(8, 10)) : "—"}</b></span>
-          <span><b>{next.title || next.audio?.file_name || t.redesign.nextMeeting}</b><small>{next.meeting_date ?? t.redesign.noMeeting}</small></span>
+          <span><b>{next.title || next.audio?.file_name || t.redesign.meeting}</b><small>{next.meeting_date ? fmtShort(next.meeting_date) : t.redesign.noMeeting}</small></span>
         </> : <span><b>{t.redesign.noMeeting}</b><small>{t.home3.calendar}</small></span>}
       </span>
       {status ? <span className={`project-status ${p.stats.flagged ? "pink" : ""}`}>{status}</span> : <span />}
