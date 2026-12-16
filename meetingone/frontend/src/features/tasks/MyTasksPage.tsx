@@ -10,6 +10,7 @@ import { Button, Chip, Menu, DuePill, Empty, ErrorBox, Modal, Select, Spinner, u
 import { t } from "@/i18n";
 import { FlagPill } from "./AssigneeStatus";
 import { errorText } from "@/api/errorText";
+import { projectInitials } from "@/lib/projectInitials";
 
 const REASONS: FlagReason[] = ["not_my_task", "wrong_description", "wrong_deadline", "not_a_task", "blocked", "other"];
 
@@ -147,7 +148,7 @@ export function MyTasksPage() {
             {groups.map((group) => (
               <section className="card my-task-group" key={group.key}>
                 <header className="my-task-group-head">
-                  <span className={`project-mark p${groups.indexOf(group) % 5}`}>{group.label.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
+                  <span className={`project-mark p${groups.indexOf(group) % 5}`}>{projectInitials(group.label)}</span>
                   <div><h2>{group.projectId ? <Link to={`/projects/${group.projectId}`}>{group.label}</Link> : group.label}</h2><small>{t.tm.colProject} · {group.rows.length}</small></div>
                   {group.projectId && <Link className="my-task-group-open" to={`/projects/${group.projectId}`}>{t.redesign.openProject} <span aria-hidden="true">↗</span></Link>}
                 </header>

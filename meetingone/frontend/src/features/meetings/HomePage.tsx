@@ -10,6 +10,7 @@ import { Badge, Empty, ErrorBox, Icon, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { pt } from "@/features/plans/planStrings";
 import { meetingLink, statusInfo } from "./common";
+import { projectInitials } from "@/lib/projectInitials";
 
 const meetingName = (m: Meeting) => m.title || m.audio?.file_name || m.meeting_id;
 /** Projects with the most recent meeting first; projects without meetings last, by name. */
@@ -154,7 +155,7 @@ export function HomePage() {
                 const projectRows = projectMeetings(p.project_id);
                 const latest = projectRows.find((m) => (m.meeting_date ?? "").slice(0, 10) >= today) ?? projectRows.at(-1);
                 const status = latest ? statusInfo(latest) : null;
-                const initials = p.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+                const initials = projectInitials(p.name);
                 return <button key={p.project_id} type="button" className={`home-project-row ${selectedProjectId === p.project_id ? "selected" : ""}`}
                   aria-pressed={selectedProjectId === p.project_id} onClick={() => setSelectedProjectId(p.project_id)}>
                   <span className={`project-mark p${i % 5}`}>{initials}</span>
@@ -168,7 +169,7 @@ export function HomePage() {
             <div className="home-project-detail">
               {selectedProject ? <>
                 <div className="project-detail-head">
-                  <span className="project-mark p0">{selectedProject.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
+                  <span className="project-mark p0">{projectInitials(selectedProject.name)}</span>
                   <span><h3>{selectedProject.name}</h3><p>{t.projects.peopleMeetings(selectedProject.members.length, selectedProject.stats.meetings)}</p></span>
                 </div>
                 <div className="project-detail-stats">

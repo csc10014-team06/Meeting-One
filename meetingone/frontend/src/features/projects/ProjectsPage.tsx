@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { statusInfo } from "@/features/meetings/common";
 import { fmtShort, todayIso } from "@/lib/time";
 import { ProjectForm } from "./ProjectForm";
+import { projectInitials } from "@/lib/projectInitials";
 
 /** v2 avs(): avatars side by side (not stacked). */
 export function Avatars({ people, size = 26 }: { people: { user_id: number; display_name: string; avatar_url?: string | null }[]; size?: number }) {
@@ -24,7 +25,7 @@ function ProjectListRow({ p, index, meetings }: { p: Project; index: number; mee
     .sort((a, b) => (a.meeting_date ?? "").localeCompare(b.meeting_date ?? ""));
   const next = related.find((m) => (m.meeting_date ?? "").slice(0, 10) >= today) ?? related.at(-1);
   const status = next ? statusInfo(next)[0] : p.stats.flagged ? t.projects.flags(p.stats.flagged) : "";
-  const initials = p.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+  const initials = projectInitials(p.name);
   return (
     <div className="project-list-row">
       <Link className="project-list-name" to={`/projects/${p.project_id}`}>
