@@ -14,6 +14,15 @@ const REASONS: Record<string, string> = {
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const workVi = {
+  redesign: {
+    ownerProject: "Ch\u1ee7 d\u1ef1 \u00e1n", memberProject: "Th\u00e0nh vi\u00ean",
+    common: "Chung", schedule: "Lên lịch họp", upload: "Tải bản ghi", all: "Tất cả", owned: "Tôi sở hữu", joined: "Tôi tham gia",
+    pinned: "Dự án ghim", nextMeeting: "Cuộc họp tiếp theo", waiting: "việc đang chờ bạn", details: "Chi tiết dự án",
+    chooseProject: "Chọn một dự án để xem chi tiết", noMeeting: "Chưa có cuộc họp sắp tới", openProject: "Mở dự án", openMeeting: "Vào cuộc họp",
+    nextIn: (n: number) => `${n} phút nữa đến giờ họp`, at: "Họp lúc", tasks: "việc", meeting: "cuộc họp",
+    assignSpeakers: "Gán tên người nói", reviewMeeting: "Duyệt việc", openTasks: "Xem việc của tôi", resolveFlags: "Cờ cần xử lý", processing: "Cuộc họp đang xử lý",
+    searchScopes: ["Cuộc họp", "Biên bản", "Dự án"], searchPlaceholder: "Tìm hoặc hỏi về cuộc họp…", scopeLabel: "Trong:",
+  },
   nav2: { projects: "Dự án", taskManager: "Việc của tôi", flags: "Cờ cần xử lý", projectsLabel: "Dự án", roleOwner: "Chủ trì · chủ dự án", roleHost: "Chủ trì", roleMember: "Thành viên" },
   projects: {
     title: "Dự án",

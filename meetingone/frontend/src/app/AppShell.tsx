@@ -10,11 +10,11 @@ import { useUser } from "./AuthProvider";
 import { Bell } from "./Bell";
 import { setViewAs, useViewAs } from "./viewAs";
 
-// v3 sidebar ("Tinh gọn"): a dark "New meeting" button, then Home · Projects · Tasks · Flags to resolve (hosts), the
-// project list, and at the bottom "Help & FAQ" plus the user card whose ⋯ menu holds Profile and Sign out.
+// Shared navigation and top search from the current MeetingOne redesign.
 const NAV: [string, string, string][] = [
   ["/", "home", t.nav.home],
   ["/projects", "folder", t.nav2.projects],
+  ["/meetings", "calendar", t.home3.calendar],
   ["/tasks", "check-square", t.v3.tasks],
 ];
 
@@ -32,31 +32,34 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
   return (
     <div className="app">
       <aside className="sidebar" aria-label={t.a11y.nav}>
-        {/* v2 brand row: logo + notification bell (the language switch is on the Profile and sign-in pages) */}
         <div className="brand-row">
           <Link to="/" className="brand" aria-label={t.app}>
-            <Logo size={36} />
+            <Logo />
             <span className="brand-name">{t.app}</span>
           </Link>
-          <Bell />
         </div>
-        <Link to="/meetings/new" className="side-cta"><Icon name="plus" size={15} /> {t.nav.newMeeting}</Link>
-        <SearchBox />
-        <nav className="nav">
-          {NAV.map(([to, icon, label]) => (
-            <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
-              <span className="nav-icon"><Icon name={icon} size={16} /></span>
-              <span className="nav-label">{label}</span>
-            </NavLink>
-          ))}
-          {view === "host" && (
-            <NavLink to="/flags" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
-              <span className="nav-icon"><Icon name="flag" size={16} /></span>
-              <span className="nav-label">{t.nav2.flags}</span>
-              {nFlags > 0 && <span className="count-badge hot" aria-label={`${nFlags}`}>{nFlags}</span>}
-            </NavLink>
-          )}
-        </nav>
+        <div className="side-actions">
+          <Link to="/meetings/new" className="side-cta"><Icon name="plus" size={15} /> {t.redesign.schedule}</Link>
+          <Link to="/meetings/new?mode=upload" className="side-upload"><Icon name="upload" size={15} /> {t.redesign.upload}</Link>
+        </div>
+        <div className="nav-section">
+          <div className="section-label">{t.redesign.common}</div>
+          <nav className="nav">
+            {NAV.map(([to, icon, label]) => (
+              <NavLink key={to} to={to} end={to === "/" || to === "/meetings"} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
+                <span className="nav-icon"><Icon name={icon} size={16} /></span>
+                <span className="nav-label">{label}</span>
+              </NavLink>
+            ))}
+            {view === "host" && (
+              <NavLink to="/flags" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
+                <span className="nav-icon"><Icon name="flag" size={16} /></span>
+                <span className="nav-label">{t.nav2.flags}</span>
+                {nFlags > 0 && <span className="count-badge hot" aria-label={`${nFlags}`}>{nFlags}</span>}
+              </NavLink>
+            )}
+          </nav>
+        </div>
         {sidebarExtra}
         <div className="sidebar-foot">
           {/* the role preview lives in Profile and the account ⋯ menu */}
@@ -81,6 +84,15 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
         </div>
       </aside>
       <main className="main">
+        <header className="app-topbar">
+          <button type="button" className="top-search-icon" aria-label={t.redesign.searchPlaceholder}
+                  onClick={() => document.querySelector<HTMLInputElement>(".app-topbar input.search")?.focus()}>
+            <Icon name="search" size={17} />
+          </button>
+          <SearchBox />
+          <Bell />
+          <Link className="top-settings" to="/profile" aria-label={t.nav.profile}><Icon name="settings" size={18} /></Link>
+        </header>
         <div className="content">
           {health.data?.pipeline === "fake" && (
             <div className="banner warn fake-banner" role="status" title={health.data.pipeline_reason}>

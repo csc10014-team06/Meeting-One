@@ -84,7 +84,7 @@ export function SidebarProjects() {
   if (!items.length) return null;
   return (
     <div className="recent">
-      <div className="section-label">{t.nav2.projectsLabel}</div>
+      <div className="section-label">{t.redesign.pinned}</div>
       {items.map((p, i) => (
         <NavLink key={p.project_id} to={`/projects/${p.project_id}`} title={p.name}>
           <i className={`sdot d-${DOTS[i % DOTS.length]}`} aria-hidden="true" />{p.name}

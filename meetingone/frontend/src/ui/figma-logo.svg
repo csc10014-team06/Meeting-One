@@ -1,0 +1,21 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Logo MeetingOne">
+<path id="Vector" d="M20.2667 16C20.2667 20.7128 16.4462 24.5333 11.7333 24.5333C7.0205 24.5333 3.2 20.7128 3.2 16C3.2 11.2872 7.0205 7.46667 11.7333 7.46667C16.4462 7.46667 20.2667 11.2872 20.2667 16Z" stroke-width="3.2" stroke="url(#paint0_linear_0_39)"/>
+<path id="Vector_2" d="M28.8 16C28.8 20.7128 24.9795 24.5333 20.2667 24.5333C15.5538 24.5333 11.7333 20.7128 11.7333 16C11.7333 11.2872 15.5538 7.46667 20.2667 7.46667C24.9795 7.46667 28.8 11.2872 28.8 16Z" stroke-width="3.2" stroke="url(#paint1_linear_0_39)"/>
+<path id="Vector_3" d="M16 8.64C17.2832 9.3929 18.3473 10.4682 19.0866 11.7593C19.826 13.0503 20.215 14.5122 20.215 16C20.215 17.4878 19.826 18.9497 19.0866 20.2407C18.3473 21.5318 17.2832 22.6071 16 23.36C14.7168 22.6071 13.6527 21.5318 12.9134 20.2407C12.174 18.9497 11.785 17.4878 11.785 16C11.785 14.5122 12.174 13.0503 12.9134 11.7593C13.6527 10.4682 14.7168 9.3929 16 8.64Z" fill="#121317"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_39" x1="3.2" y1="7.46667" x2="20.2667" y2="7.46667" gradientUnits="userSpaceOnUse">
+<stop stop-color="#3D5AFE"/>
+<stop offset="0.4" stop-color="#00BFA6"/>
+<stop offset="0.7" stop-color="#FFB300"/>
+<stop offset="1" stop-color="#FF3D7F"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_39" x1="11.7333" y1="7.46667" x2="28.8" y2="7.46667" gradientUnits="userSpaceOnUse">
+<stop stop-color="#3D5AFE"/>
+<stop offset="0.4" stop-color="#00BFA6"/>
+<stop offset="0.7" stop-color="#FFB300"/>
+<stop offset="1" stop-color="#FF3D7F"/>
+</linearGradient>
+</defs>
+</svg>

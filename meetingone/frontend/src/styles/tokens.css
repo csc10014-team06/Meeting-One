@@ -1,15 +1,15 @@
 :root {
-  --bg-canvas: #f5f2ea; --bg-surface: #ffffff; --bg-sunken: #efebe1; --bg-subtle: #f8f6f0;
-  --border-default: #e2ddd0; --border-subtle: #ece8dd;
-  --ink-900: #1c1b18; --ink-700: #3a3833; --ink-600: #5a574f; --ink-400: #76726a;
-  --rec: #e8462a; --rec-strong: #c93a22; --rec-tint: #fbe3dc;
+  --bg-canvas: #faf9f9; --bg-surface: #ffffff; --bg-sunken: #f2f4f8; --bg-subtle: #f7f8fa;
+  --border-default: #e1e6ee; --border-subtle: #eef0f4;
+  --ink-900: #121317; --ink-700: #2f3034; --ink-600: #5f6670; --ink-400: #8a9099;
+  --rec: #ff3d7f; --rec-strong: #df2463; --rec-tint: #ffe5ee;
   --highlight: #ffe873; --highlight-soft: #fff4c2;
-  --info: #2d5ba8; --info-tint: #e4ecf8;
-  --warning: #a35f00; --warning-tint: #fcefd6; --warning-line: #e9c48a;
-  --danger: #b3261e; --danger-tint: #fbe5e2;
-  --success: #1f7a4d; --success-tint: #e4f2e9;
+  --info: #3d5afe; --info-tint: #e8edff;
+  --warning: #a56700; --warning-tint: #fff1c8; --warning-line: #ffb300;
+  --danger: #df2463; --danger-tint: #ffe5ee;
+  --success: #008f7c; --success-tint: #def7f2;
   --font-ui: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Literata", Georgia, "Times New Roman", serif;
+  --font-display: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 }
 * { box-sizing: border-box; }

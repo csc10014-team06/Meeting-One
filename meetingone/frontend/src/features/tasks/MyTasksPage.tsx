@@ -114,6 +114,17 @@ export function MyTasksPage() {
   const [flagging, setFlagging] = useState<MyTask | null>(null);
   const all = q.data?.items ?? [];
   const items = all.filter((x) => proj === "all" || x.project?.project_id === proj).sort(byDeadline);
+  const groups = items.reduce<{ key: string; label: string; projectId: number | null; rows: MyTask[] }[]>((result, task) => {
+    const projectId = task.project?.project_id ?? null;
+    const key = projectId == null ? "none" : String(projectId);
+    let group = result.find((candidate) => candidate.key === key);
+    if (!group) {
+      group = { key, label: task.project?.name ?? t.project.noProject, projectId, rows: [] };
+      result.push(group);
+    }
+    group.rows.push(task);
+    return result;
+  }, []);
   return (
     <>
       <header className="page-head">
@@ -132,32 +143,31 @@ export function MyTasksPage() {
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         : !all.length ? <section className="card empty"><Empty title={t.tm.empty}>{t.tm.emptySub}</Empty></section>
         : (
-          <section className="card tbl-card" style={{ padding: "8px 12px" }}>
-            <table className="tbl tm-list">
-              <thead><tr><th>{t.cols.task}</th><th>{t.tm.colProject}</th><th>{t.cols.deadline}</th><th>{t.tm.colFlag}</th><th /></tr></thead>
-              <tbody>
-                {items.map((x) => (
-                  <tr key={key(x)}>
-                    <td className="t">
-                      {x.title}
-                      <small>
-                        <Link className="link-btn" to={`/meetings/${x.meeting.meeting_id}?tab=tasks`}>{x.meeting.title || x.meeting.meeting_date}</Link>
-                        {" · "}
-                        {x.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={x.meeting.meeting_id} ev={e} />)}
-                      </small>
-                    </td>
-                    <td>{x.project ? <Link className="link-btn" to={`/projects/${x.project.project_id}`}>{x.project.name}</Link> : t.project.noProject}</td>
-                    <td><DuePill deadline={x.deadline} /></td>
-                    <td><FlagCell task={x} /></td>
-                    <td style={{ textAlign: "right" }}>
+          <div className="my-task-groups">
+            {groups.map((group) => (
+              <section className="card my-task-group" key={group.key}>
+                <header className="my-task-group-head">
+                  <span className={`project-mark p${groups.indexOf(group) % 5}`}>{group.label.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
+                  <div><h2>{group.projectId ? <Link to={`/projects/${group.projectId}`}>{group.label}</Link> : group.label}</h2><small>{t.tm.colProject} · {group.rows.length}</small></div>
+                  {group.projectId && <Link className="my-task-group-open" to={`/projects/${group.projectId}`}>{t.redesign.openProject} <span aria-hidden="true">↗</span></Link>}
+                </header>
+                <div className="my-task-list">
+                  {group.rows.map((x) => (
+                    <article className="my-task-row" key={key(x)}>
+                      <div className="my-task-copy">
+                        <b>{x.title}</b>
+                        <small><Link to={`/meetings/${x.meeting.meeting_id}?tab=tasks`}>{x.meeting.title || x.meeting.meeting_date}</Link>{" · "}{x.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={x.meeting.meeting_id} ev={e} />)}</small>
+                        <FlagCell task={x} />
+                      </div>
+                      <DuePill deadline={x.deadline} />
                       <Actions task={x} onFlag={() => setFlagging(x)}
-                               onWithdraw={() => withdraw.mutate(x, { onSuccess: () => toast(t.tm.withdrawn), onError: (e) => toast(errorText(e)) })} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+                        onWithdraw={() => withdraw.mutate(x, { onSuccess: () => toast(t.tm.withdrawn), onError: (e) => toast(errorText(e)) })} />
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
         )}
       {flagging && <FlagDialog task={flagging} onClose={() => setFlagging(null)} />}
     </>

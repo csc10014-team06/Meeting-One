@@ -22,6 +22,7 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
     onError: (e) => toast(errorText(e)),
   });
   const removed = task.status === "rejected";
+  const approved = task.status === "approved";
   const picked = pickedFromRows(task.assignees);
   const low = !removed && task.confidence != null && task.confidence < LOW_CONFIDENCE;
   const eod = task.deadline?.endsWith("T23:59");
@@ -62,10 +63,18 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
       <div className="acts">
         {removed
           ? <button type="button" className="link-btn restore" onClick={() => patch({ status: "draft" })} disabled={update.isPending}>{t.review.keep}</button>
-          : <Menu label={`${t.v3.more}: ${task.title}`} items={[
+          : <>
+              <button type="button" className={`review-toggle ${approved ? "approved" : ""}`}
+                      aria-pressed={approved} disabled={update.isPending}
+                      onClick={() => patch({ status: approved ? "draft" : "approved" })}>
+                <span className="review-toggle-mark" aria-hidden="true">{approved ? "✓" : ""}</span>
+                {approved ? t.review.undo : t.review.approve}
+              </button>
+              <Menu label={`${t.v3.more}: ${task.title}`} items={[
               { label: t.common.edit, onSelect: onEdit },
               { label: t.review.remove, danger: true, disabled: update.isPending, onSelect: () => patch({ status: "rejected" }) },
-            ]} />}
+              ]} />
+            </>}
       </div>
     </div>
   );
