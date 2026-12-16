@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "@/api/auth";
 import { useHealth } from "@/api/meetings";
@@ -29,9 +29,36 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
   const health = useHealth();
   const flags = useFlags();
   const nFlags = flags.data?.items.length ?? 0;
+  // Phones (Figma "S9 - Mobile Navigation"): the sidebar opens as a drawer from the menu button.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const closeMenu = () => { setMenuOpen(false); menuBtn.current?.focus(); };
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    closeBtn.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenuOpen(false); menuBtn.current?.focus(); } };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   return (
-    <div className="app">
-      <aside className="sidebar" aria-label={t.a11y.nav}>
+    <div className={`app ${menuOpen ? "menu-open" : ""}`}>
+      <div className="mobile-bar">
+        <button ref={menuBtn} type="button" className="mobile-menu-btn" aria-label={t.a11y.openMenu}
+                aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={() => setMenuOpen(true)}>
+          <Icon name="menu" size={22} />
+        </button>
+        <Link to="/" className="brand" aria-label={t.app}>
+          <Logo />
+          <span className="brand-name">{t.app}</span>
+        </Link>
+      </div>
+      {menuOpen && <div className="sidebar-scrim" aria-hidden="true" onClick={closeMenu} />}
+      <aside id="app-sidebar" className="sidebar" aria-label={t.a11y.nav}>
+        <button ref={closeBtn} type="button" className="sidebar-close" aria-label={t.a11y.closeMenu} onClick={closeMenu}>
+          <Icon name="x" size={18} />
+        </button>
         <div className="brand-row">
           <Link to="/" className="brand" aria-label={t.app}>
             <Logo />

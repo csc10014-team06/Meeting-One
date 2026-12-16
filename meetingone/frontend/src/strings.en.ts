@@ -58,7 +58,7 @@ export const en: Strings = {
   demo: { viewAs: "DEMO · VIEW AS", participant: "Participant", host: "Host", hint: "Preview what a participant sees in the meetings you host. It only changes the screen; the server still checks the real role.",
     title: "Preview as a role",
     asParticipant: "View as Participant", asHost: "View as Host again" },
-  a11y: { nav: "Navigation", account: "Account", player: "Audio player", removeTag: (x: string) => `Remove ${x}`, tagsFull: (n: number) => `At most ${n} nicknames` },
+  a11y: { openMenu: "Open menu", closeMenu: "Close menu", nav: "Navigation", account: "Account", player: "Audio player", removeTag: (x: string) => `Remove ${x}`, tagsFull: (n: number) => `At most ${n} nicknames` },
   cols: { task: "TASK", assignee: "ASSIGNEE", deadline: "DEADLINE", status: "STATUS", meeting: "MEETING" },
   auth: {
     heroTitle: "Meeting’s over. Everyone knows their part.",
