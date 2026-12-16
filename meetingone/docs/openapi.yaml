@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MeetingOne API
-  version: 0.3.1
+  version: 0.4.0
   description: |
     API contract (localhost). Human-readable version: `api-contract.md`.
     Transcript and tasks bodies reference the agreed JSON Schemas in `schemas/` (source of truth).
@@ -18,6 +18,14 @@ info:
     v0.3.1 (D20 cleanup): no work status in the app any more (people track work in Notion). Removed
     `PATCH /me/tasks/{meeting_id}/{task_id}`, `PATCH /meetings/{meeting_id}/tasks/{task_id}/assignees/guest/{guest_id}`,
     `work_status` / `progress_note` on tasks and assignees, the My tasks board columns and the project progress counts.
+    v0.4 (D20 plan 2, Trello export): confirming queues a one-way export of the approved tasks to the meeting's
+    project board in Trello (one private board per project, a card per task in "Cần làm"). `Meeting.export_state` /
+    `export_error`, `Task.trello_url` / `exported_at` / `export_error`, `User.trello_username` (set with `PATCH /me`),
+    `POST /meetings/{meeting_id}/export/trello/retry`. A task in Trello is changed there: `PATCH` on it answers 409.
+    Flags only on tasks in Trello; resolving takes only `{reply}` (resolution `resolved`). Transcript text stays editable
+    after confirm. `GET /me/tasks?flag=open`; project `stats.exported` and `by_member[].exported`.
+    v0.4 (D20 planned meetings): `/meeting-plans` schedules meetings ahead of time with optional automatic Google Meet
+    links and SMTP invitation, update, cancellation, and 1-hour reminder e-mails.
     Every endpoint except `/health`, `/auth/signup` and `/auth/login` needs the session cookie (401 otherwise).
     A meeting the caller does not take part in answers 404; host-only actions answer 403 for participants.
 servers:
@@ -29,6 +37,7 @@ tags:
   - name: Users
   - name: Voice
   - name: Meetings
+  - name: Plans
   - name: Transcript
   - name: Summary
   - name: Tasks
@@ -109,8 +118,12 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
     patch:
       tags: [Users]
-      summary: Edit name, nicknames or password (password change needs current_password)
+      summary: Edit name, nicknames, password (needs current_password) or the linked Trello account
       operationId: updateMe
+      description: |
+        `trello_username` (D20): checked with Trello; 422 when no account has it, 409 when it is linked to another
+        MeetingOne account or the server's Trello export is off, 502 `trello_unavailable` when Trello cannot be asked.
+        "" or null unlinks. The person's project boards gain or lose them in the background.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/MeUpdate" } } }
@@ -119,6 +132,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /users:
     get:
       tags: [Users]
@@ -222,6 +236,10 @@ paths:
         - name: project_id
           in: query
           schema: { type: integer }
+        - name: flag
+          in: query
+          description: "open = only the tasks I flagged"
+          schema: { type: string, enum: [open] }
       responses:
         "200":
           description: OK
@@ -242,7 +260,9 @@ paths:
     post:
       tags: [MyTasks]
       summary: Flag one of my tasks for the host (it shows as Flagged for me until resolved or withdrawn)
-      description: One open flag per (task, person); 409 when the caller already has an open flag on the task.
+      description: |
+        Only a task that is in Trello (`exported_at` set, D20): 409 before that. One open flag per (task, person);
+        409 when the caller already has an open flag on the task.
       operationId: flagMyTask
       requestBody:
         required: true
@@ -384,26 +404,20 @@ paths:
       - { name: flag_id, in: path, required: true, schema: { type: integer } }
     post:
       tags: [Flags]
-      summary: Resolve a flag - keep (with reply), edit, reassign or remove the task; the people involved are notified
+      summary: Resolve a flag after fixing the task in Trello; the flagger gets `flag_resolved` with the reply
       description: |
-        D17: `edit` changes title/deadline and resets only the flagger's own status to `todo`. `reassign` replaces the
-        flagger's assignee row with `user_id` (status `todo`, no note); if `user_id` is already an assignee, the
-        flagger's row is just removed (422 when `user_id` is the flagger). `remove` rejects the whole task and resolves
-        every other open flag on it as `removed`.
+        D20: the app never changes the task after confirm; the host (or project owner) fixes it in Trello. Resolution
+        `resolved`. The old `action` / `title` / `deadline` / `user_id` fields are refused (422).
       operationId: resolveFlag
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [action]
+              additionalProperties: false
               properties:
-                action: { type: string, enum: [keep, edit, reassign, remove] }
                 reply: { type: [string, "null"], maxLength: 500 }
-                title: { type: string, description: "edit" }
-                deadline: { type: [string, "null"], description: "edit; local YYYY-MM-DDTHH:MM" }
-                user_id: { type: integer, description: "reassign; a participant of the meeting" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FlagItem" } } } }
         "404": { $ref: "#/components/responses/Error" }
@@ -449,6 +463,7 @@ paths:
                 language: { type: string, default: vi-VN, description: "BCP-47 hint for ASR" }
                 participant_ids: { type: string, description: "Comma-separated user ids (the host is always added); default with project_id: every project member" }
                 project_id: { type: integer, description: "Project the meeting belongs to (member, not archived). Unless the caller owns it, the project owner must be among the participants, else 403 forbidden (same rule as PUT /meetings/{meeting_id}/project)" }
+                plan_id: { type: integer, description: "Planned meeting to link this recording to (organizer or attendee only; must be planned, started, and not already linked). Defaults title, participants and project (when upload rules allow) unless sent." }
                 guest_names:
                   type: array
                   maxItems: 20
@@ -462,6 +477,7 @@ paths:
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "413": { description: "file_too_large, or audio_too_long (details.max_audio_min, details.audio_min)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "415": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
@@ -502,7 +518,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
     delete:
       tags: [Meetings]
-      summary: Delete a meeting with its rows and files (host only)
+      summary: Delete a meeting with its rows and files (host only); its Trello cards stay in Trello
       operationId: deleteMeeting
       responses:
         "204": { description: Deleted }
@@ -556,6 +572,8 @@ paths:
         participant of the meeting: otherwise 403 `{"error": {"code": "forbidden", "message": "the project owner must
         take part in the meeting", "details": {"field": "project_id"}}}`. Sending the meeting's current project_id is a
         no-op 200 (even if that project is archived). null detaches. Participants are not added to the project.
+        D20: once tasks of the meeting are on its project's Trello board (real cards, not the fake client's), moving or
+        detaching it answers 409: its other tasks would land on another board.
       operationId: setMeetingProject
       requestBody:
         required: true
@@ -564,6 +582,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/status:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
@@ -609,6 +628,9 @@ paths:
         or `details.draft_task_ids` while tasks are still draft. With `approve_drafts: true` (the v2 review screen,
         decision D13) every kept draft is approved by this confirm and only the assignee rule applies. Every account
         assignee of an approved task then gets one `tasks_assigned` notification.
+        D20: the answer comes at once with `export_state` `pending` (or `skipped` when the meeting is in no project or
+        the host may not export, or null when the server's export is off); the approved tasks are then sent to the
+        project's Trello board in the background.
       operationId: confirmMeeting
       requestBody:
         required: false
@@ -625,6 +647,22 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  /meetings/{meeting_id}/export/trello/retry:
+    parameters: [{ $ref: "#/components/parameters/MeetingId" }]
+    post:
+      tags: [Tasks]
+      summary: Send the approved tasks that are not in Trello yet (host only, D20)
+      description: |
+        Allowed when `export_state` is `partial` or `failed`, `fake` once the server has real Trello keys, or `skipped`
+        once the meeting is in a project and its host may export; 409 otherwise (the message says why), and when the
+        server's export is off. Cards that already exist are never created twice. Answers at once with `export_state`
+        `pending`.
+      operationId: retryTrelloExport
+      responses:
+        "202": { description: Queued, content: { application/json: { schema: { $ref: "#/components/schemas/Meeting" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /meetings/{meeting_id}/transcript:
     parameters: [{ $ref: "#/components/parameters/MeetingId" }]
     get:
@@ -642,8 +680,10 @@ paths:
       - { name: segment_id, in: path, required: true, schema: { type: string, examples: [seg_0001] } }
     patch:
       tags: [Transcript]
-      summary: Edit the text of one segment (host only, before confirm; segment_id never changes)
-      description: Refused with 409 and `details.task_ids` when an evidence quote would stop matching the new text.
+      summary: Edit the text of one segment (host only, also after confirm; segment_id never changes)
+      description: |
+        Refused with 409 and `details.task_ids` when an evidence quote would stop matching the new text, so the quotes
+        already in Trello stay true. Trello is not changed (D20: one-way export).
       operationId: updateSegment
       requestBody:
         required: true
@@ -715,7 +755,7 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
     post:
       tags: [Tasks]
-      summary: Host adds a task the AI missed (needs at least one evidence segment, rule 5)
+      summary: Host adds a task the AI missed (needs at least one evidence segment, rule 5); 409 after confirm (add it in Trello)
       operationId: createTask
       requestBody:
         required: true
@@ -740,7 +780,9 @@ paths:
     patch:
       tags: [Tasks]
       summary: Edit / approve / reject a task (host only, before confirm)
-      description: Partial update. `evidence` and `confidence` are read-only. Returns the full task.
+      description: |
+        Partial update. `evidence` and `confidence` are read-only. Returns the full task. 409 after confirm; for a
+        task in Trello the message says "the task is in Trello: change it there".
       operationId: updateTask
       requestBody:
         required: true
@@ -827,6 +869,89 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  /meeting-plans:
+    post:
+      tags: [Plans]
+      summary: Schedule a planned meeting (caller = organizer), optionally creating a Google Meet link and queueing e-mails
+      operationId: createMeetingPlan
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlanCreate" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    get:
+      tags: [Plans]
+      summary: List planned meetings where the caller is organizer, attendee, or project member (sorted by starts_at)
+      operationId: listMeetingPlans
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: "Local YYYY-MM-DD; when omitted, defaults to starts_at >= now (upcoming only)" }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: project_id, in: query, schema: { type: integer } }
+        - { name: include_cancelled, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/MeetingPlan" } }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meeting-plans/{plan_id}:
+    parameters: [{ $ref: "#/components/parameters/PlanId" }]
+    get:
+      tags: [Plans]
+      summary: Get one planned meeting (organizer, attendee, or project member; else 404)
+      operationId: getMeetingPlan
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Plans]
+      summary: Update a planned meeting (organizer only; 409 if cancelled or already started)
+      operationId: updateMeetingPlan
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlanUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /meeting-plans/{plan_id}/cancel:
+    parameters: [{ $ref: "#/components/parameters/PlanId" }]
+    post:
+      tags: [Plans]
+      summary: Cancel a planned meeting (organizer only; 409 if already cancelled or started)
+      operationId: cancelMeetingPlan
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /meeting-plans/{plan_id}/meet-link:
+    parameters: [{ $ref: "#/components/parameters/PlanId" }]
+    post:
+      tags: [Plans]
+      summary: Create a Google Meet link for a planned meeting that has none (organizer only)
+      operationId: createMeetingPlanMeetLink
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MeetingPlan" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /search:
     get:
       tags: [Search]
@@ -884,6 +1009,11 @@ components:
       in: path
       required: true
       schema: { type: integer }
+    PlanId:
+      name: plan_id
+      in: path
+      required: true
+      schema: { type: integer }
     TaskId:
       name: task_id
       in: path
@@ -927,6 +1057,7 @@ components:
         nicknames: { type: array, items: { type: string } }
         current_password: { type: string }
         new_password: { type: string, minLength: 8 }
+        trello_username: { type: [string, "null"], maxLength: 101, description: "Trello username (a leading @ is fine); \"\" or null unlinks" }
     User:
       type: object
       required: [user_id, email, full_name, display_name, nicknames, has_voice_sample]
@@ -938,6 +1069,7 @@ components:
         nicknames: { type: array, items: { type: string } }
         has_voice_sample: { type: boolean }
         avatar_url: { type: [string, "null"], description: "Profile picture URL, null = show initials" }
+        trello_username: { type: [string, "null"], description: "The linked Trello account (D20), null = none" }
         created_at: { type: string, format: date-time }
     UserBrief:
       type: object
@@ -1001,6 +1133,17 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         confirmed_at: { type: [string, "null"], format: date-time }
+        export_state: { $ref: "#/components/schemas/ExportState" }
+        export_error: { type: [string, "null"], description: "Why the whole export failed or was skipped (Trello unreachable, wrong key, no project...); per-task reasons are on the tasks. Host only: null for others" }
+    ExportState:
+      description: |
+        The Trello export of a confirmed meeting (D20). null = never queued (not confirmed, confirmed before D20, or the
+        server's export is off). pending = queued or running; done = every approved task is in Trello; partial / failed
+        = some / none could be sent (Retry); fake = written by the fake client, nothing was sent (label it, D07);
+        skipped = the meeting is in no project (Retry once it is in one), or the host may not export on this server
+        (TRELLO_EXPORT_EMAILS); `export_error` says which.
+      type: [string, "null"]
+      enum: [pending, done, partial, failed, fake, skipped, null]
     MeetingStatusInfo:
       type: object
       required: [meeting_id, status, progress]
@@ -1101,7 +1244,7 @@ components:
     Task:
       description: A task as in `schemas/tasks.schema.json` plus review fields.
       type: object
-      required: [task_id, title, assignee, assignees, deadline, evidence, confidence, status]
+      required: [task_id, title, assignee, assignees, deadline, evidence, confidence, status, trello_url, exported_at, export_error]
       properties:
         task_id: { type: string }
         title: { type: string }
@@ -1114,6 +1257,9 @@ components:
         status: { $ref: "#/components/schemas/TaskReviewStatus" }
         source: { type: string, enum: [ai, manual] }
         updated_at: { type: string, format: date-time }
+        trello_url: { type: [string, "null"], description: "The task's Trello card; null when not exported or exported by the fake client" }
+        exported_at: { type: [string, "null"], format: date-time, description: "Set once the task is in Trello (also by the fake client): read-only here, can be flagged" }
+        export_error: { type: [string, "null"], description: "Why the last export of this task failed. Only for the host (and the project owner on /flags): null elsewhere" }
     FlagReason:
       type: string
       enum: [not_my_task, wrong_description, wrong_deadline, not_a_task, blocked, other]
@@ -1151,7 +1297,7 @@ components:
         suggested: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }] }
         created_at: { type: string, format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
-        resolution: { type: [string, "null"], enum: [kept, edited, reassigned, removed, withdrawn, null] }
+        resolution: { type: [string, "null"], enum: [resolved, withdrawn, kept, edited, reassigned, removed, null], description: "resolved (D20) or withdrawn; kept / edited / reassigned / removed are older history" }
         reply: { type: [string, "null"] }
     FlagItem:
       allOf:
@@ -1165,10 +1311,11 @@ components:
       properties: { project_id: { type: integer }, name: { type: string }, archived: { type: boolean } }
     ProjectStats:
       type: object
-      required: [meetings, tasks, flagged, last_meeting_date]
+      required: [meetings, tasks, exported, flagged, last_meeting_date]
       properties:
         meetings: { type: integer }
         tasks: { type: integer, description: "approved tasks of confirmed meetings" }
+        exported: { type: integer, description: "of those, the tasks in Trello" }
         flagged: { type: integer, description: "tasks with at least one open flag" }
         last_meeting_date: { type: [string, "null"], format: date }
     ProjectMember:
@@ -1210,12 +1357,12 @@ components:
         end_date: { type: [string, "null"], format: date }
         archived: { type: boolean }
     MemberLoad:
-      description: "total = tasks the member is one of the assignees of; flagged = those with the member's own open flag (D17)"
+      description: "total = tasks the member is one of the assignees of; exported = those in Trello; flagged = those with the member's own open flag (D17)"
       allOf:
         - $ref: "#/components/schemas/ProjectMember"
         - type: object
-          required: [total, flagged]
-          properties: { total: { type: integer }, flagged: { type: integer } }
+          required: [total, exported, flagged]
+          properties: { total: { type: integer }, exported: { type: integer }, flagged: { type: integer } }
     ProjectOverview:
       type: object
       required: [project, by_member, tasks, meetings, summaries, can_resolve_flags]
@@ -1233,8 +1380,8 @@ components:
         can_resolve_flags: { type: boolean }
     NotificationKind:
       type: string
-      description: "task_done is no longer created (D20) but older notifications can still have it"
-      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added]
+      description: "task_done, task_reassigned and task_edited are no longer created (D20) but older notifications can still have them. flag_resolved params: {task_title, by, reply} (older ones also have action)"
+      enum: [speakers_waiting, review_waiting, tasks_assigned, task_done, flag_sent, flag_resolved, task_reassigned, task_edited, project_added, meeting_planned, meeting_plan_changed, meeting_plan_cancelled, meeting_mail_failed]
     Notification:
       type: object
       required: [notification_id, kind, params, href, created_at, read]
@@ -1359,13 +1506,56 @@ components:
         found: { type: boolean, description: "false = the transcript does not answer the question" }
         answer: { type: [string, "null"], description: "Short Vietnamese answer; null when found is false" }
         citations: { type: array, items: { $ref: "#/components/schemas/Citation" }, description: "At least one when found is true" }
+    MeetingPlan:
+      type: object
+      required: [plan_id, title, agenda, project, organizer, starts_at, ends_at, status, meet_url, meet_state, meet_error, meeting_id, attendees, my_role, created_at, updated_at]
+      properties:
+        plan_id: { type: integer }
+        title: { type: string }
+        agenda: { type: [string, "null"] }
+        project: { oneOf: [{ $ref: "#/components/schemas/ProjectBrief" }, { type: "null" }] }
+        organizer: { oneOf: [{ $ref: "#/components/schemas/UserBrief" }, { type: "null" }] }
+        starts_at: { type: string, description: "Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh)" }
+        ends_at: { type: string, description: "Local YYYY-MM-DDTHH:MM (Asia/Ho_Chi_Minh)" }
+        status: { type: string, enum: [planned, cancelled] }
+        meet_url: { type: [string, "null"] }
+        meet_state: { type: string, enum: [none, created, manual, failed] }
+        meet_error: { type: [string, "null"] }
+        meeting_id: { type: [string, "null"] }
+        attendees: { type: array, items: { $ref: "#/components/schemas/UserBrief" } }
+        my_role: { type: string, enum: [organizer, attendee, member] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MeetingPlanCreate:
+      type: object
+      additionalProperties: false
+      required: [title, starts_at, ends_at]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        agenda: { type: [string, "null"], maxLength: 2000 }
+        project_id: { type: [integer, "null"] }
+        starts_at: { type: string }
+        ends_at: { type: string }
+        attendee_ids: { type: array, items: { type: integer } }
+        meet_url: { type: [string, "null"] }
+    MeetingPlanUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        agenda: { type: [string, "null"], maxLength: 2000 }
+        project_id: { type: [integer, "null"] }
+        starts_at: { type: string }
+        ends_at: { type: string }
+        attendee_ids: { type: array, items: { type: integer } }
+        meet_url: { type: [string, "null"] }
     ErrorBody:
       type: object
       required: [code, message]
       properties:
         code:
           type: string
-          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full]
+          enum: [invalid_request, unsupported_media_type, file_too_large, not_found, not_ready, processing_failed, asr_failed, diarization_failed, llm_failed, internal_error, unauthenticated, forbidden, conflict, rate_limited, not_implemented, signup_closed, audio_too_long, quota_exceeded, server_storage_full, trello_unavailable, meet_failed]
         message: { type: string }
         details: { type: object, additionalProperties: true }
     Error:

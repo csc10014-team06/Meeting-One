@@ -87,7 +87,13 @@ export const handlers = [
   http.get(`${A}/me`, () => (me ? HttpResponse.json(pub(me)) : err(401, "unauthenticated", "sign in first"))),
   http.patch(`${A}/me`, async ({ request }) => {
     if (!me) return err(401, "unauthenticated", "sign in first");
-    Object.assign(me, await request.json());
+    const b = (await request.json()) as Partial<User>;
+    if ("trello_username" in b) {  // like the server: "@Name" -> "name", "" -> unlinked; the mock knows every name
+      const name = (b.trello_username ?? "").replace(/^@/, "").toLowerCase() || null;
+      if (name && !/^[a-z0-9_]{3,100}$/.test(name)) return err(422, "invalid_request", "a Trello username has at least 3 lowercase letters, digits or _", { field: "trello_username" });
+      b.trello_username = name;
+    }
+    Object.assign(me, b);
     return HttpResponse.json(pub(me));
   }),
   http.get(`${A}/users`, ({ request }) => {

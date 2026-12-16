@@ -5,13 +5,15 @@ Kinds and params:
     review_waiting    {meeting_title}                     host: checkpoint 2 is ready
     tasks_assigned    {meeting_title, count, by}          every account assignee: the host confirmed the meeting
     flag_sent         {task_title, by, reason}            meeting host / project owner: a member flagged a task
-    flag_resolved     {task_title, by, action, reply}     the member who flagged
-    task_reassigned   {task_title, by}                    the new assignee
-    task_edited       {task_title, by}                    the other account assignees, when a flag's "edit"
-                                                          changed the task's title / deadline (D17)
+    flag_resolved     {task_title, by, reply}             the member who flagged: the host fixed it in Trello (D20)
     project_added     {project_name, by}                  a new project member
-Old rows may still have kind task_done (removed in D20: no work status in the app); the bell keeps showing them.
-No e-mail or push (out of scope)."""
+    meeting_planned        {title, starts_at, by}         attendees when a meeting is planned or they are added
+    meeting_plan_changed   {title, starts_at, by}         kept attendees when title, agenda, time or Meet link changes
+    meeting_plan_cancelled {title, by}                    attendees when a planned meeting is cancelled
+    meeting_mail_failed    {title, to, mail_kind, reason} organizer: an e-mail of the plan was given up (mail.py)
+Old rows may still have kinds task_done, task_reassigned and task_edited, and flag_resolved with an `action`
+(removed in D20: the app no longer changes tasks after confirm); the bell keeps showing them.
+No push; e-mails are in services/mail.py."""
 from __future__ import annotations
 
 import json

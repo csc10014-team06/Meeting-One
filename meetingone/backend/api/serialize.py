@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ..db import models as m
+from ..services.trello import FAKE_PREFIX
 
 
 def avatar_url(u: m.User | None) -> str | None:
@@ -12,7 +13,7 @@ def avatar_url(u: m.User | None) -> str | None:
 def user(u: m.User) -> dict:
     return {"user_id": u.user_id, "email": u.email, "full_name": u.full_name, "display_name": u.display_name,
             "nicknames": [n.nickname for n in u.nicknames], "has_voice_sample": u.active_sample is not None,
-            "avatar_url": avatar_url(u), "created_at": u.created_at}
+            "avatar_url": avatar_url(u), "trello_username": u.trello_username, "created_at": u.created_at}
 
 
 def user_brief(u: m.User) -> dict:
@@ -64,6 +65,8 @@ def meeting(mt: m.Meeting, me: m.User, counts: dict | None = None) -> dict:
         "project": project_brief(mt.project) if mt.project else None,
         "simulated": simulated(mt),
         "created_at": mt.created_at, "updated_at": mt.updated_at, "confirmed_at": mt.confirmed_at,
+        "export_state": mt.trello_export.state if mt.trello_export else None,
+        "export_error": mt.trello_export.error if mt.trello_export and my_role == "host" else None,
     }
 
 
@@ -73,6 +76,34 @@ def guest(g: m.Guest) -> dict:
 
 def project_brief(p: m.Project) -> dict:
     return {"project_id": p.project_id, "name": p.name, "archived": bool(p.archived)}
+
+
+def meeting_plan(p: m.MeetingPlan, me: m.User) -> dict:
+    attendees = sorted((a.user for a in p.attendees), key=lambda u: u.display_name.lower())
+    if p.organizer_user_id == me.user_id:
+        my_role = "organizer"
+    elif any(a.user_id == me.user_id for a in p.attendees):
+        my_role = "attendee"
+    else:
+        my_role = "member"
+    return {
+        "plan_id": p.plan_id,
+        "title": p.title,
+        "agenda": p.agenda,
+        "project": project_brief(p.project) if p.project else None,
+        "organizer": user_brief(p.organizer) if p.organizer else None,
+        "starts_at": p.starts_at,
+        "ends_at": p.ends_at,
+        "status": p.status,
+        "meet_url": p.meet_url,
+        "meet_state": p.meet_state,
+        "meet_error": p.meet_error,
+        "meeting_id": p.meeting_id,
+        "attendees": [user_brief(u) for u in attendees],
+        "my_role": my_role,
+        "created_at": p.created_at,
+        "updated_at": p.updated_at,
+    }
 
 
 def project(p: m.Project, me: m.User, stats: dict | None = None) -> dict:
@@ -124,11 +155,13 @@ def assignee(a: m.TaskAssignee) -> dict:
 NO_ASSIGNEE = {"speaker_id": None, "display_name": None, "user_id": None, "guest_id": None}
 
 
-def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
+def task(t: m.Task, segs: dict[str, m.Segment], show_errors: bool = False) -> dict:
     """A task of tasks.schema.json 2.0.0 + review fields; evidence carries start/end so the player needs no lookup.
 
     D17: `assignees` lists every person; `assignee` is the first of them (or the all-null object, P02) for the
-    tasks.schema.json shape. No work status since D20: work is tracked in Notion."""
+    tasks.schema.json shape. No work status since D20: work is tracked in Trello, so a task carries its Trello card
+    (`trello_url` is null for a card of the fake client: the UI says "Xuất thử", D07). `export_error` only with
+    `show_errors` (the host): it can describe the server's Trello setup."""
     ev = []
     for e in t.evidence:
         g = segs.get(e.segment_id)
@@ -140,4 +173,15 @@ def task(t: m.Task, segs: dict[str, m.Segment]) -> dict:
             "assignee": {k: getattr(first, k) for k in NO_ASSIGNEE} if first else dict(NO_ASSIGNEE),
             "assignees": [assignee(a) for a in rows],
             "deadline": t.deadline, "deadline_text": t.deadline_text, "evidence": ev, "confidence": t.confidence,
-            "status": t.review_status, "source": t.source, "updated_at": t.updated_at}
+            "status": t.review_status, "source": t.source, "updated_at": t.updated_at, **trello(t, show_errors)}
+
+
+def exported(t: m.Task) -> bool:
+    return t.trello_card is not None and t.trello_card.exported_at is not None
+
+
+def trello(t: m.Task, show_errors: bool = False) -> dict:
+    card = t.trello_card
+    real = exported(t) and not card.card_id.startswith(FAKE_PREFIX)
+    return {"trello_url": card.url if real else None, "exported_at": card.exported_at if card else None,
+            "export_error": card.error if card and show_errors else None}

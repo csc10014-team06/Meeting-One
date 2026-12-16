@@ -66,6 +66,7 @@ Settings in `.env` (all off on localhost). `GET /health` adds `signup_open` and 
 | PATCH | `/meetings/{id}/segments/{segment_id}` | Edit text only; `409` when a task quote would stop matching |
 | POST | `/meetings/{id}/tasks` | Manual task, at least one evidence segment (rule 5) |
 | POST | `/meetings/{id}/confirm` | Checkpoint 2; `409` lists draft tasks and kept tasks without an assignee (user or guest, D16) or with an unresolved AI name (D17) |
+| POST | `/meetings/{id}/export/trello/retry` | Host; sends the tasks not in Trello yet (v0.4, D20) |
 
 Changes: `POST /meetings` takes `participant_ids` (comma-separated, caller = host); `GET /meetings` lists only my
 meetings; status gains `awaiting_speakers` (between `transcribing` and `summarizing`, `review_state = naming_speakers`);
@@ -164,11 +165,9 @@ task); P02 holds: no assignee = empty list.
 - My tasks (`GET /me/tasks`, MyTask): one item per (task, me). `flag` is the **caller's own** open flag; `flags: Flag[]`
   lists every open flag of the task (other people's flags without `note` and `suggested`: those are for the host).
   Every assignee may flag the task once: `409` only when I already have an open flag; withdraw removes only my flag.
-- Flags resolve (`/flags`): items show the task from the flagger's point of view. `edit` changes the task, and the other
-  account assignees get a `task_edited` notification `{task_title, by}`; `reassign` with `user_id` replaces the
-  flagger's row with that person; if the person is already an assignee only the flagger's row is removed; `user_id` =
-  the flagger -> `422` (the UI leaves the flagger out of the picker). `remove` rejects the whole task and resolves
-  **all** its open flags (`resolution = removed`). (D20 plan 2 moves the fixing to Notion.)
+- Flags resolve (`/flags`): items show the task from the flagger's point of view. Since v0.4 (D20) the host fixes the
+  task in Trello and only answers the flag here (see "v0.4" below); the keep / edit / reassign / remove actions are
+  gone.
 - Projects: in the overview a task's `flag` = its oldest open flag. `stats.flagged` = tasks with at least one open
   flag; `by_member` = `{total, flagged}`: the member's tasks and whether they have an open flag on them.
 
@@ -179,6 +178,73 @@ Tasks are tracked outside the app (Notion export, D20 plan 2). Removed: `PATCH /
 `counts` on `GET /me/tasks` (now `flagged` = how many of my flags are open), `progress`, `done` and `open` in project
 `stats`, `done` in `by_member`. No new `task_done` notifications are sent; old ones stay readable. The database columns
 from migration 0005 stay but are no longer used (no migration).
+
+## v0.4: tasks go to Trello (D20 plan 2)
+Setup, board rules and states: [`trello-setup.md`](trello-setup.md). Planned meetings (plan 1) are the other part of
+0.4.0, below.
+- **Confirm** answers at once; the approved tasks are then sent **once, one way** to the meeting's project board in
+  Trello (one private board per project, columns Cần làm / Đang làm / Xong, a card per task in "Cần làm") in the
+  background. `Meeting.export_state`: `null` (never queued) | `pending` | `done` | `partial` | `failed` | `fake`
+  (nothing sent, label it, D07) | `skipped` (the meeting is in no project, or the host may not export on this server).
+  `Meeting.export_error` = why the whole export failed or was skipped (Trello unreachable, wrong key, no project); only
+  the host sees it (null for others).
+- **Task** gains `trello_url` (null when not exported, and for cards of the fake client), `exported_at` (set once the
+  task is in Trello, also by the fake client) and `export_error` (why this task failed; host only, and the project owner
+  on `/flags`).
+- **User** gains `trello_username` (null = not linked). `PATCH /me {"trello_username": "name"}` links it (a leading `@`
+  is fine): checked with Trello, `422` when no account has it, `409` when it is linked to another account or the
+  server's export is off, `502 trello_unavailable` when Trello cannot be asked. `""` or `null` unlinks. Linked project
+  members are put on (and taken off) their project boards in the background; card members are the linked assignees on
+  the board, every assignee is also named in the card text. Someone who links (or joins the project) after the export
+  is also added to their cards already in Trello, once; nothing else on a card changes.
+- `POST /meetings/{id}/export/trello/retry` (host): `202` + Meeting (`pending`). Only for `partial` / `failed`, `fake`
+  once the server has real keys, or `skipped` once the meeting is in a project and its host may export; else `409`
+  with the reason (also when the server's export is off). Cards that exist are never created twice.
+- **Read-only after confirm**: `PATCH /meetings/{id}/tasks/{task_id}` on a task in Trello -> `409` "the task is in
+  Trello: change it there"; `POST /meetings/{id}/tasks` -> `409` (add missed work in Trello). **Segment text stays
+  editable** after confirm (host only); the quote rule still applies, so the quotes in Trello stay true, and Trello is
+  not changed.
+- **Flags**: `POST /me/tasks/{m}/{t}/flag` only on a task in Trello (`409` "the task is not in Trello yet"); reasons,
+  `note`, `suggested_user_id` and withdraw unchanged. `POST /flags/{id}/resolve` takes only `{reply?}` (`<= 500`);
+  `action` and the other old fields -> `422`. Resolution `resolved`; the flagger gets `flag_resolved
+  {task_title, by, reply}`. The app never changes the task. No new `task_reassigned` / `task_edited` notifications.
+  Old flags keep `kept` / `edited` / `reassigned` / `removed` as history.
+- `GET /me/tasks?flag=open`: only my flagged tasks. Projects: `stats.exported` and `by_member[].exported` = tasks in
+  Trello.
+- Deleting a meeting does not delete its Trello cards.
+- `PUT /meetings/{id}/project` -> `409` once real cards of the meeting are on its project's board (they would be
+  split over two boards).
+
+## v0.4: planned meetings (D21)
+Schedule meetings ahead of time, optionally create a Google Meet link via Meet REST API (`accessType: OPEN`), queue
+SMTP invitations, updates, cancellations, and 1-hour reminders for all attendees (including the organizer), send
+in-app bell notifications, and link the uploaded recording to the plan.
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/meeting-plans` | Create a planned meeting (`201`); caller = organizer (always included in attendees). Auto-creates a Meet link when `meet_url` is omitted and Google Meet is configured (`meet_state`: `manual` when pasted, `created` when auto-created, `failed` + `meet_error` on Meet error, `none` when Meet is off) |
+| GET | `/meeting-plans?from=&to=&project_id=&include_cancelled=` | List plans where caller is organizer, attendee, or member of the plan's project (sorted by `starts_at`). Defaults to `status = planned` (`include_cancelled=true` includes cancelled) and `starts_at >= now` in `Asia/Ho_Chi_Minh` (`from`/`to` are `YYYY-MM-DD` inclusive on `starts_at`; an explicit `from` includes past plans from that day) |
+| GET | `/meeting-plans/{plan_id}` | Get one planned meeting (same visibility; strangers `404`), including `meet_state`, `meet_error`, and `meeting_id` |
+| PATCH | `/meeting-plans/{plan_id}` | Update title, agenda, project, time, attendees, or `meet_url` (organizer only, `403` otherwise; `409` if cancelled or already started). Updates `meet_state` (`manual`, or `none` when cleared) and clears `meet_error` only when `meet_url` actually changes |
+| POST | `/meeting-plans/{plan_id}/cancel` | Cancel the plan (organizer only; `409` if already cancelled or started) |
+| POST | `/meeting-plans/{plan_id}/meet-link` | Create a Google Meet link when `meet_url` is null (organizer only; `409` if link exists, cancelled, or started; `503 meet_failed` if Meet fails — saving `meet_state = failed` and `meet_error` — or if Meet is not configured) |
+
+- Validation: `starts_at` / `ends_at` are local `Asia/Ho_Chi_Minh` `YYYY-MM-DDTHH:MM`, `starts_at > now`, `ends_at > starts_at`, max 8 hours; `attendee_ids` de-duplicated 1-50 users (`PRIVATE_DIRECTORY` hidden users act as unknown); `meet_url` allows only `https://meet.google.com/...` (`""` = `null`).
+- E-mail rules (no-op when `SMTP_HOST` is empty; every plan e-mail expires at `starts_at` UTC; tracked by `kind` in `email_outbox` and sent rows purged after 30 days):
+  - Create: queues `invite` (`"Lời mời họp: {title}"`) + `reminder` (`"Sắp họp lúc HH:MM: {title}"`) at `starts_at - 60 min` (skipped if that moment has already passed).
+  - `PATCH`: no-op or changing only `project_id` sends nothing and leaves the queue untouched. Otherwise drops unsent rows for the plan (except `removed` notices), sends `invite` to newly added attendees (and staying attendees whose invitation was still unsent, even if a prior invitation exhausted attempts), `removed` (`"Bạn không còn trong lịch họp: {title}"`, using the old title/time, no Meet link) to removed attendees whose invitation had already been sent, `changed` (`"Lịch họp thay đổi: {title}"`) to other staying attendees when content changed (or an earlier `changed` e-mail was still unsent), and re-schedules the 1-hour `reminder`.
+  - `/meet-link`: same e-mail transition as a `meet_url` change.
+  - `/cancel`: drops unsent rows and sends `cancelled` (`"Đã huỷ lịch họp: {title}"`, no Meet row or button) to all attendees.
+- Bell notifications (also when mail is off, organizer never notified, `href = /plans/{plan_id}`):
+  - `meeting_planned {title, starts_at, by}`: attendees at creation, and newly added attendees on `PATCH`.
+  - `meeting_plan_changed {title, starts_at, by}`: kept attendees when title, agenda, time, or Meet link changed (including after `/meet-link` success); not sent for project-only or attendees-only changes.
+  - `meeting_plan_cancelled {title, by}`: attendees on cancel.
+  - `meeting_mail_failed {title, to, mail_kind, reason}`: the organizer only, when an e-mail of the plan is given up (5 failed tries, or its time passed before it could be sent, e.g. SMTP down); `to` = the attendee's display name, `mail_kind` = invite / changed / removed / cancelled / reminder, `reason` = short and secret-free.
+- Linking a recording (`plan_id` on `POST /meetings`):
+  - Unknown or hidden plan -> `422` (`details.field = "plan_id"`). Project member who is neither organizer nor attendee -> `403`. Cancelled, not started yet, or already linked -> `409`.
+  - Defaults `title`, `participants` (plan's attendees, never hidden), and `project` (only if caller is a member, not archived, and project owner takes part; otherwise omitted without failing) for fields the client did not send; client values always win.
+  - Linked atomically inside the insert transaction; deleting the meeting frees the plan (`ON DELETE SET NULL`).
+- Out of scope (D21): Google Calendar events.
 
 ## Profile pictures
 | Method | Path | Notes |
@@ -192,8 +258,8 @@ The UI crops the picture to a 256 px square before upload, which also drops the 
 
 ## Upload
 `POST /meetings`, `multipart/form-data`: `file` (required; wav, mp3, m4a, webm; max 200 MB), `title`, `meeting_date`, `language` (default `vi-VN`),
-`guest_names` (repeated, optional; see D16 above).
-Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`.
+`participant_ids`, `project_id`, `plan_id` (optional planned meeting to link; see v0.4 above), `guest_names` (repeated, optional; see D16 above).
+Presigned URLs are not used (everything is local). Errors: `415 unsupported_media_type`, `413 file_too_large`, `422 invalid_request`, `403 forbidden`, `409 conflict`.
 
 ## Status
 `status` is one of `queued → diarizing → transcribing → summarizing → done`, or `failed` (at any step). The AI pipeline diarizes **before** it transcribes (see `docs/ai-pipeline.md`).

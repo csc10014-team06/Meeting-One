@@ -239,3 +239,59 @@ def test_multi_assignee_0005(tmp_path):
     c = sqlite3.connect(db)
     assert c.execute("SELECT task_id, user_id FROM task_assignees WHERE task_id = 't1'").fetchall() == [("t1", 2)]
     c.close()
+
+
+def test_meeting_plans_0008(tmp_path):
+    """0008 (D20): meeting_plans, meeting_plan_attendees, email_outbox; constraints, cascades, down and up."""
+    db = tmp_path / "p.db"
+    url = f"sqlite:///{db.as_posix()}"
+    command.upgrade(_cfg(url), "head")
+    c = sqlite3.connect(db)
+    t = _tables(db)
+    assert {"meeting_plans", "meeting_plan_attendees", "email_outbox"} <= t
+    idx = "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN " \
+          "('meeting_plans_starts', 'meeting_plan_attendees_user', 'email_outbox_plan')"
+    assert {r[0] for r in c.execute(idx)} == {"meeting_plans_starts", "meeting_plan_attendees_user", "email_outbox_plan"}
+
+    c.execute("PRAGMA foreign_keys = ON")
+    cols = {r[1] for r in c.execute("PRAGMA table_info(meeting_plans)")}
+    assert {"meet_state", "meet_error", "meeting_id"} <= cols
+    assert "kind" in {r[1] for r in c.execute("PRAGMA table_info(email_outbox)")}
+
+    c.execute("INSERT INTO users (email, password_hash, full_name, display_name) VALUES ('a@b.vn','h','A','An')")
+    c.execute("INSERT INTO projects (name, owner_user_id) VALUES ('Proj', 1)")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO meeting_plans (title, starts_at, ends_at, status) VALUES ('X','2028-01-01T10:00','2028-01-01T11:00','bad')")
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute("INSERT INTO meeting_plans (title, starts_at, ends_at, meet_state) VALUES ('X','2028-01-01T10:00','2028-01-01T11:00','bad')")
+    c.execute(
+        "INSERT INTO meeting_plans (title, project_id, organizer_user_id, starts_at, ends_at) "
+        "VALUES ('Họp tuần', 1, 1, '2028-01-01T10:00', '2028-01-01T11:00')"
+    )
+    assert c.execute("SELECT meet_state, meet_error, meeting_id FROM meeting_plans WHERE plan_id = 1").fetchone() == ("none", None, None)
+    c.execute("INSERT INTO meetings (meeting_id, meeting_date, audio_path) VALUES ('mtg_1', '2028-01-01', 'a.wav')")
+    c.execute("UPDATE meeting_plans SET meeting_id = 'mtg_1' WHERE plan_id = 1")
+    c.execute("DELETE FROM meetings WHERE meeting_id = 'mtg_1'")
+    assert c.execute("SELECT meeting_id FROM meeting_plans WHERE plan_id = 1").fetchone() == (None,)
+    c.execute("INSERT INTO meeting_plan_attendees (plan_id, user_id) VALUES (1, 1)")
+    c.execute(
+        "INSERT INTO email_outbox (user_id, plan_id, kind, subject, body_text, body_html, created_at, next_try_at) "
+        "VALUES (1, 1, 'invite', 'S', 'T', 'H', '2028-01-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z')"
+    )
+    c.execute("DELETE FROM projects WHERE project_id = 1")
+    assert c.execute("SELECT project_id FROM meeting_plans WHERE plan_id = 1").fetchone() == (None,)
+    c.execute("DELETE FROM meeting_plans WHERE plan_id = 1")
+    assert c.execute("SELECT count(*) FROM meeting_plan_attendees").fetchone()[0] == 0
+    assert c.execute("SELECT count(*) FROM email_outbox").fetchone()[0] == 0
+    c.commit()
+    c.close()
+
+    command.downgrade(_cfg(url), "0007")
+    t = _tables(db)
+    assert not ({"meeting_plans", "meeting_plan_attendees", "email_outbox"} & t)
+    c = sqlite3.connect(db)
+    assert list(c.execute(idx)) == []
+    c.close()
+
+    command.upgrade(_cfg(url), "head")
+    assert {"meeting_plans", "meeting_plan_attendees", "email_outbox"} <= _tables(db)

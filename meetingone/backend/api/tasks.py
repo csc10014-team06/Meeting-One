@@ -1,7 +1,10 @@
 """Host review (checkpoint 2): list / edit / approve / reject / add tasks, edit segment text, summary, confirm,
-delete the meeting. AI tasks start as draft (rule 1); confidence is never used for a decision (rule 2)."""
+delete the meeting. AI tasks start as draft (rule 1); confidence is never used for a decision (rule 2).
+D20: confirming queues the export of the approved tasks to the project's Trello board (services/export_trello.py);
+from then on a task is changed in Trello, never here. Transcript text stays editable."""
 from __future__ import annotations
 
+import logging
 import re
 
 from fastapi import APIRouter, Depends, Request
@@ -12,12 +15,14 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db import repo
-from ..services import storage
+from ..services import export_trello, storage
 from ..services.notify import notify
+from ..settings import Settings
 from . import serialize
 from .deps import MeetingAccess, access, db
 from .errors import ApiError, conflict, invalid, not_found
 
+log = logging.getLogger("meetingone.trello")
 router = APIRouter(tags=["Tasks"])
 DEADLINE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$")
 REVIEW = ("draft", "approved", "rejected")
@@ -88,7 +93,7 @@ def list_tasks(status: str | None = None, assignee_speaker_id: str | None = None
     if status and status not in REVIEW:
         raise invalid("unknown status", {"allowed": list(REVIEW)})
     segs = _segs(s, mt.meeting_id)
-    items = [serialize.task(t, segs) for t in _tasks(s, mt.meeting_id)
+    items = [serialize.task(t, segs, show_errors=a.is_host) for t in _tasks(s, mt.meeting_id)
              if (not status or t.review_status == status)
              and (not assignee_speaker_id or any(x.speaker_id == assignee_speaker_id for x in t.assignees))]
     return {"format_version": "2.0.0", "meeting_id": mt.meeting_id, "timezone": mt.timezone, "source": "transcript",
@@ -98,7 +103,8 @@ def list_tasks(status: str | None = None, assignee_speaker_id: str | None = None
 @router.get("/meetings/{meeting_id}/tasks/{task_id}")
 def get_task(task_id: str, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
     _need_tasks(a.meeting)
-    return serialize.task(_task(s, a.meeting.meeting_id, task_id), _segs(s, a.meeting.meeting_id))
+    return serialize.task(_task(s, a.meeting.meeting_id, task_id), _segs(s, a.meeting.meeting_id),
+                          show_errors=a.is_host)
 
 
 class AssigneeIn(BaseModel):
@@ -133,12 +139,18 @@ class TaskUpdate(BaseModel):
         return v
 
 
+IN_TRELLO = "the task is in Trello: change it there"
+
+
 @router.patch("/meetings/{meeting_id}/tasks/{task_id}")
 def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    a.require_editable()
+    a.require_host()
     mt = a.meeting
     _need_tasks(mt)
     t = _task(s, mt.meeting_id, task_id)
+    if serialize.exported(t):
+        raise conflict(IN_TRELLO)
+    a.require_editable()
     fields = body.model_fields_set
     if not fields:
         raise invalid("nothing to change")
@@ -167,7 +179,7 @@ def update_task(task_id: str, body: TaskUpdate, a: MeetingAccess = Depends(acces
         t.reviewed_by = None if body.status == "draft" else a.user.display_name
     t.updated_at = m.now_iso()
     s.flush()
-    return serialize.task(t, _segs(s, mt.meeting_id))
+    return serialize.task(t, _segs(s, mt.meeting_id), show_errors=True)
 
 
 class EvidenceIn(BaseModel):
@@ -193,8 +205,11 @@ class TaskCreate(BaseModel):
 
 @router.post("/meetings/{meeting_id}/tasks", status_code=201)
 def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    """A task the AI missed. Evidence is mandatory (rule 5): each quote must be an exact part of its segment."""
-    a.require_editable()
+    """A task the AI missed. Evidence is mandatory (rule 5): each quote must be an exact part of its segment.
+    After confirm, missed work is added in Trello (D20)."""
+    a.require_host()
+    if a.meeting.review_state == "confirmed":
+        raise conflict("the meeting is confirmed: add missed work in Trello")
     mt = a.meeting
     _need_tasks(mt)
     segs = _segs(s, mt.meeting_id)
@@ -229,7 +244,7 @@ def create_task(body: TaskCreate, a: MeetingAccess = Depends(access), s: Session
     t.evidence = evidence
     s.add(t)
     s.flush()
-    return serialize.task(t, segs)
+    return serialize.task(t, segs, show_errors=True)
 
 
 class SegmentUpdate(BaseModel):
@@ -238,8 +253,9 @@ class SegmentUpdate(BaseModel):
 
 @router.patch("/meetings/{meeting_id}/segments/{segment_id}", tags=["Transcript"])
 def update_segment(segment_id: str, body: SegmentUpdate, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
-    """Text only; segment_id never changes (rule 4). Refused when an evidence quote would stop matching."""
-    a.require_editable()
+    """Text only; segment_id never changes (rule 4). Refused when an evidence quote would stop matching, so the quotes
+    already in Trello stay true. Allowed after confirm (D20: transcript fixes); Trello is not changed."""
+    a.require_host()
     mt = a.meeting
     g = s.get(m.Segment, (mt.meeting_id, segment_id))
     if g is None:
@@ -263,7 +279,8 @@ class ConfirmIn(BaseModel):
 
 
 @router.post("/meetings/{meeting_id}/confirm")
-def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+def confirm(request: Request, body: ConfirmIn | None = None, a: MeetingAccess = Depends(access),
+            s: Session = Depends(db)):
     """Checkpoint 2: the host alone confirms. Blocked while a kept task has no assignee, and, unless approve_drafts,
     while tasks are still draft. Confirming is the host's approval: AI tasks never skip a person (rule 1)."""
     a.require_host()
@@ -294,8 +311,49 @@ def confirm(body: ConfirmIn | None = None, a: MeetingAccess = Depends(access), s
     for uid, n in per_person.items():
         notify(s, uid, "tasks_assigned", {"meeting_title": mt.title or mt.meeting_date, "count": n,
                                           "by": a.user.display_name}, "/tasks", skip=a.user.user_id)
+    export_trello.request_export(s, mt, request.app.state.settings)  # D20: queued once this commits
     s.flush()
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+@router.post("/meetings/{meeting_id}/export/trello/retry", status_code=202)
+def retry_export(request: Request, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
+    """Send again the approved tasks that are not in Trello yet (host only). Cards that exist are never created twice.
+    Also turns a fake export into a real one once the Trello keys are set, and exports a meeting that was skipped
+    because it was in no project once it is attached to one."""
+    a.require_host()
+    mt = a.meeting
+    jobs = request.app.state.jobs
+    if jobs.trello is None:
+        raise conflict("the Trello export is off on this server (TRELLO_MODE=off)")
+    retryable = ["partial", "failed"] + ([] if jobs.trello.fake else ["fake"])
+    if export_trello.skip_reason(mt, request.app.state.settings) is None:
+        retryable.append("skipped")  # attached to a project since, or the host may export now
+    if not export_trello.claim(s, mt.meeting_id, retryable):  # one UPDATE: never two runs of the same export
+        row = s.get(m.TrelloExport, mt.meeting_id, populate_existing=True)
+        state = row.state if row else None
+        raise conflict(_no_retry(mt, state, request.app.state.settings), {"export_state": state})
+    s.commit()  # the export thread must see it
+    try:
+        jobs.submit_export(mt.meeting_id)
+    except RuntimeError:  # the server is shutting down: still pending, recover() queues it at the next start
+        log.warning("retry of %s not queued, it starts again with the server", mt.meeting_id)
+    return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+def _no_retry(mt: m.Meeting, state: str | None, settings: Settings) -> str:
+    """Why Retry has nothing to do, in words the host can act on."""
+    if mt.review_state != "confirmed":
+        return "the meeting is not confirmed yet: confirming it sends the tasks to Trello"
+    if state == "skipped":
+        return export_trello.skip_reason(mt, settings) or "nothing to retry"
+    return {None: "this meeting was confirmed before the Trello export was turned on: whoever runs the server can "
+                  "export it once with `python -m backend.services.export_trello <meeting_id>`",
+            "pending": "the export is already queued or running",
+            "done": "every approved task is already in Trello",
+            "fake": "the server still uses the fake Trello client: set TRELLO_API_KEY, TRELLO_TOKEN and "
+                    "TRELLO_WORKSPACE_ID, restart the server, then retry",
+            }.get(state, "nothing to retry")
 
 
 @router.delete("/meetings/{meeting_id}", status_code=204, tags=["Meetings"])

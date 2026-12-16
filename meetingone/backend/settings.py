@@ -32,6 +32,13 @@ def _bool(name: str, default: bool) -> bool:
     raise ValueError(f"{name} must be true or false, got {v!r}")
 
 
+def _choice(name: str, default: str, allowed: tuple[str, ...]) -> str:
+    v = os.environ.get(name, "").strip().lower() or default
+    if v not in allowed:
+        raise ValueError(f"{name} must be one of {', '.join(allowed)}, got {v!r}")
+    return v
+
+
 def resolve_pipeline(env) -> tuple[str, str]:
     """PIPELINE=auto (default): the real AI when both API keys are set, else the fake replay of data/samples.
     PIPELINE=fake / real force a mode. Before this, an .env copied from .env.example said PIPELINE=fake, so the app
@@ -88,10 +95,33 @@ class Settings:
     ask_timeout_s: int = 60          # one Gemini request; a person is waiting, unlike the batch pipeline (300 s)
     ask_retries: int = 2             # Gemini attempts per model (the pipeline's LLM_RETRIES=6 is for batch jobs)
     ask_min_quote_chars: int = 8     # shorter quotes count only when they are the whole segment ("Đồng ý.")
+    # --- Trello export (D20 plan 2, docs/trello-setup.md) ---
+    trello_mode: str = "auto"        # auto: real when key + token + workspace are set, else fake | real | fake | off
+    trello_api_key: str = field(default="", repr=False)  # with the token: never in a log or an error message
+    trello_token: str = field(default="", repr=False)    # secret of the team's bot account
+    trello_workspace_id: str = ""    # the team's Trello workspace: project boards are created in it
+    trello_export_emails: frozenset[str] = frozenset()  # only meetings of these hosts are exported; empty = all
+    app_base_url: str = ""           # address of the app in the links back from Trello (APP_BASE_URL, else SHARE_URL)
+    # --- E-mails over SMTP (D20; empty SMTP_HOST = off) ---
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = field(default="", repr=False)
+    mail_from: str = ""
+    mail_from_name: str = "MeetingOne"
+    app_url: str = "http://localhost:8000"
+    # --- Google Meet REST API (empty = off) ---
+    google_client_id: str = ""
+    google_client_secret: str = field(default="", repr=False)
+    google_refresh_token: str = field(default="", repr=False)
 
     @property
     def db_url(self) -> str:
         return self.database_url or f"sqlite:///{(self.data_dir / 'meetingone.db').as_posix()}"
+
+    @property
+    def link_base_url(self) -> str:
+        return (self.app_base_url or "http://127.0.0.1:8000").rstrip("/")
 
     @classmethod
     def from_env(cls, env_file: Path | None = None) -> "Settings":
@@ -133,11 +163,40 @@ class Settings:
             ask_timeout_s=_int("ASK_TIMEOUT_S", 60),
             ask_retries=_int("ASK_RETRIES", 2),
             ask_min_quote_chars=_int("ASK_MIN_QUOTE_CHARS", 8),
+            # --- Trello export ---
+            trello_mode=_choice("TRELLO_MODE", "auto", ("auto", "real", "fake", "off")),
+            trello_api_key=e.get("TRELLO_API_KEY", "").strip(),
+            trello_token=e.get("TRELLO_TOKEN", "").strip(),
+            trello_workspace_id=e.get("TRELLO_WORKSPACE_ID", "").strip(),
+            trello_export_emails=frozenset(x.strip().lower() for x in e.get("TRELLO_EXPORT_EMAILS", "").split(",")
+                                           if x.strip()),
+            app_base_url=e.get("APP_BASE_URL", "").strip() or e.get("SHARE_URL", "").strip(),
+            # --- E-mails & Google Meet ---
+            smtp_host=(smtp_host := e.get("SMTP_HOST", "").strip()),
+            smtp_port=_int("SMTP_PORT", 587),
+            smtp_user=(smtp_user := e.get("SMTP_USER", "").strip()),
+            smtp_password=e.get("SMTP_PASSWORD", ""),
+            mail_from=(mail_from := e.get("MAIL_FROM", "").strip() or smtp_user),
+            mail_from_name=e.get("MAIL_FROM_NAME", "").strip() or "MeetingOne",
+            app_url=(e.get("APP_URL", "").strip() or e.get("SHARE_URL", "").strip() or "http://localhost:8000").rstrip("/"),
+            google_client_id=e.get("GOOGLE_CLIENT_ID", "").strip(),
+            google_client_secret=e.get("GOOGLE_CLIENT_SECRET", "").strip(),
+            google_refresh_token=e.get("GOOGLE_REFRESH_TOKEN", "").strip(),
         )
+        if smtp_host and "@" not in mail_from:
+            raise ValueError("MAIL_FROM (or SMTP_USER) must contain '@' when SMTP_HOST is set")
         if origins:
             s.allowed_origins = origins
         s.pipeline, s.pipeline_reason = resolve_pipeline(e)
         return s
+
+    @property
+    def mail_on(self) -> bool:
+        return bool(self.smtp_host)
+
+    @property
+    def meet_on(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_refresh_token)
 
     @property
     def quotas_on(self) -> bool:

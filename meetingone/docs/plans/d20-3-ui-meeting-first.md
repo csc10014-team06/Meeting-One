@@ -1,6 +1,6 @@
 # D20 plan 3 — UI/UX for the meeting-first app
 
-Decision: `docs/decisions.md` D20. Status: in progress (part done, see below), updated 11/12. One owner (design +
+Decision: `docs/decisions.md` D20 (planned meetings changed by D21: e-mails from the app, no Google Calendar). Status: in progress (part done, see below), updated 11/12. One owner (design +
 frontend). Depends on the contracts of plans 1 and 2.
 
 ## Goal
@@ -58,10 +58,12 @@ redirects to `/tasks`.
 
 ### New (needs plan 1)
 9. **Lên lịch họp** form: title, project, date, start/end time, attendees (people picker; project members
-   pre-selected), agenda. Note under the form: "Google Calendar sẽ gửi lời mời qua e-mail cho người tham dự".
-10. **Plan page**: time, Meet link (copy + open), Google Calendar link, attendees, agenda, calendar state (created /
-    fake label / failed + Retry), organizer actions Edit / Cancel (confirm dialog), and after the start time
-    "Tải bản ghi lên" (goes to upload with the plan pre-selected); once linked, "Xem biên bản".
+   pre-selected), agenda, optional Meet link (empty = the app creates one). Note under the form: "MeetingOne sẽ gửi
+   e-mail mời kèm link Meet cho người tham dự, và nhắc lại 1 tiếng trước giờ họp" (D21).
+10. **Plan page**: time, Meet link (copy + open), attendees, agenda, Meet state (created / pasted / failed + Retry /
+    none + "Tạo link Meet"), cancelled label, organizer actions Edit / Cancel (confirm dialog says who will get an
+    e-mail), and after the start time "Tải bản ghi lên" (goes to upload with the plan pre-selected); once linked,
+    "Xem biên bản". No Google Calendar link (D21).
 11. **Lịch họp** list: tabs Sắp tới / Đã qua; each row links to the plan page.
 
 ## Polish pass (instructor: "improve the UI") — lower priority, do last
@@ -77,9 +79,9 @@ Start only when screens 1-11 work end to end; drop it if time runs out.
 - Every string in both `strings.vi.ts` and `strings.en.ts` (D14). Vietnamese is the demo language.
 - `confidence` only shown ("Độ tin cậy thấp" below 0.6), never drives a button (rule 2).
 - Unknown deadline shows "Chưa rõ hạn" plus the original words; never an invented date (rule 6).
-- Fake calendar/Notion results are labelled on screen (D07).
+- Fake Notion results are labelled on screen (D07).
 - Text from the transcript, Notion URLs and user input are rendered as text, never raw HTML; external links open with
-  `rel="noopener noreferrer"` and only for `https://meet.google.com/`, `https://calendar.google.com/` and
+  `rel="noopener noreferrer"` and only for `https://meet.google.com/` and
   `https://www.notion.so/` (or the configured Notion domain).
 - Accessible: keyboard reachable, labelled form fields, focus returns after dialogs (`frontend-a11y` skill).
 - Works at 1280 px desktop and 375 px mobile.
@@ -88,8 +90,8 @@ Start only when screens 1-11 work end to end; drop it if time runs out.
 - API: `npm run gen:api` after the 0.4.0 contract; hooks in `src/api/plans.ts` (new) and `src/api/tasks.ts` /
   `work.ts` (changed: Notion fields, new resolve body, export state + retry).
 - Mock mode: MSW handlers for every new/changed endpoint so the screens work with `VITE_MOCK=1` before the backend.
-- Tests (vitest): plan form validation (end after start, at least one attendee), plan page states (created / failed /
-  fake / cancelled), planned meetings on the home calendar, my-tasks Notion link, flags page resolve with reply,
+- Tests (vitest): plan form validation (end after start, at least one attendee), plan page states (Meet created / pasted /
+  failed / none, cancelled), planned meetings on the home calendar, my-tasks Notion link, flags page resolve with reply,
   meeting export states, upload with plan.
 - `npm run typecheck`, `npm test`, `npm run build` must pass.
 

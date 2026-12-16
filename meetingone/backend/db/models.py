@@ -24,6 +24,8 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String)
     display_name: Mapped[str] = mapped_column(String)
     avatar_file: Mapped[str | None] = mapped_column(String)  # file name in <DATA_DIR>/avatars, None = initials
+    trello_username: Mapped[str | None] = mapped_column(String)   # linked in the profile (D20); both set or both None
+    trello_member_id: Mapped[str | None] = mapped_column(String)  # Trello's id for it: card and board members
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
 
@@ -107,6 +109,7 @@ class Meeting(Base):
                                                passive_deletes=True)
     guests: Mapped[list["Guest"]] = relationship(cascade="all, delete-orphan", order_by="Guest.guest_id",
                                                  lazy="selectin", passive_deletes=True)
+    trello_export: Mapped["TrelloExport | None"] = relationship(lazy="selectin", viewonly=True)  # D20, read only
 
 
 class Participant(Base):
@@ -174,13 +177,14 @@ class Task(Base):
     assignees: Mapped[list["TaskAssignee"]] = relationship(cascade="all, delete-orphan",
                                                            order_by="TaskAssignee.position", lazy="selectin",
                                                            passive_deletes=True)
+    trello_card: Mapped["TrelloCard | None"] = relationship(lazy="selectin", viewonly=True)  # D20, read only
 
 
 class TaskAssignee(Base):
     """One person on a task (D17): an account or a guest of the meeting.
     Neither user_id nor guest_id = an AI name nobody resolved yet (blocks confirm). No assignee = no rows (P02).
     The table still has work_status / work_updated_at / progress_note / progress_note_at from migration 0005; they
-    are not mapped since D20 (work is tracked in Notion), and no code reads or writes them."""
+    are not mapped since D20 (work is tracked in Trello), and no code reads or writes them."""
     __tablename__ = "task_assignees"
     __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
                                            ondelete="CASCADE"),
@@ -280,3 +284,114 @@ class Notification(Base):
     href: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[str] = mapped_column(String, default=now_iso)
     read_at: Mapped[str | None] = mapped_column(String)
+
+
+class TrelloExport(Base):
+    """The export of one confirmed meeting. No row = never queued (not confirmed, or confirmed with TRELLO_MODE=off).
+
+    pending  queued or running        done     every approved task has a Trello card
+    partial  some tasks failed        failed   no task could be exported (see `error`)
+    fake     written by the fake client, nothing was sent (D07: must be labelled)
+    skipped  the meeting is in no project, or the host is not in TRELLO_EXPORT_EMAILS (see `error`)"""
+    __tablename__ = "trello_exports"
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="CASCADE"), primary_key=True)
+    state: Mapped[str] = mapped_column(String, default="pending")
+    error: Mapped[str | None] = mapped_column(Text)  # short text for the host, never a key or token
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
+
+
+class TrelloCard(Base):
+    """The Trello card of one task: card_id + url once exported, else `error` says why the last try failed."""
+    __tablename__ = "trello_cards"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["tasks.meeting_id", "tasks.task_id"],
+                                           ondelete="CASCADE"),)
+    meeting_id: Mapped[str] = mapped_column(String, primary_key=True)
+    task_id: Mapped[str] = mapped_column(String, primary_key=True)
+    card_id: Mapped[str | None] = mapped_column(String)
+    url: Mapped[str | None] = mapped_column(String)
+    exported_at: Mapped[str | None] = mapped_column(String)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class TrelloCardMember(Base):
+    """A member the app put on a card. Each person is added to a card once: someone who took themselves off stays off."""
+    __tablename__ = "trello_card_members"
+    __table_args__ = (ForeignKeyConstraint(["meeting_id", "task_id"], ["trello_cards.meeting_id", "trello_cards.task_id"],
+                                           ondelete="CASCADE"),)
+    meeting_id: Mapped[str] = mapped_column(String, primary_key=True)
+    task_id: Mapped[str] = mapped_column(String, primary_key=True)
+    member_id: Mapped[str] = mapped_column(String, primary_key=True)
+
+
+class TrelloBoard(Base):
+    """The board of one project (private: only its members see it) and the list new cards go to."""
+    __tablename__ = "trello_boards"
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.project_id", ondelete="CASCADE"), primary_key=True)
+    board_id: Mapped[str] = mapped_column(String)
+    url: Mapped[str | None] = mapped_column(String)
+    todo_list_id: Mapped[str] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+
+
+class TrelloInstall(Base):
+    """One random id per database: part of each board's ID line, so servers sharing a token keep their own boards."""
+    __tablename__ = "trello_install"
+    install_id: Mapped[str] = mapped_column(String, primary_key=True)
+
+
+class TrelloBoardMember(Base):
+    """A Trello member the app added to a project's board. The app removes only these, never people added by hand."""
+    __tablename__ = "trello_board_members"
+    project_id: Mapped[int] = mapped_column(ForeignKey("trello_boards.project_id", ondelete="CASCADE"),
+                                            primary_key=True)
+    member_id: Mapped[str] = mapped_column(String, primary_key=True)
+
+
+class MeetingPlan(Base):
+    __tablename__ = "meeting_plans"
+    plan_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(Text)
+    agenda: Mapped[str | None] = mapped_column(Text)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.project_id", ondelete="SET NULL"))
+    organizer_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    starts_at: Mapped[str] = mapped_column(String)
+    ends_at: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, default="planned")
+    meet_url: Mapped[str | None] = mapped_column(String)
+    meet_state: Mapped[str] = mapped_column(String, default="none")
+    meet_error: Mapped[str | None] = mapped_column(Text)
+    meeting_id: Mapped[str | None] = mapped_column(ForeignKey("meetings.meeting_id", ondelete="SET NULL"))
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    updated_at: Mapped[str] = mapped_column(String, default=now_iso, onupdate=now_iso)
+
+    project: Mapped["Project | None"] = relationship(lazy="joined")
+    organizer: Mapped[User | None] = relationship(foreign_keys=[organizer_user_id], lazy="joined")
+    attendees: Mapped[list["MeetingPlanAttendee"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", passive_deletes=True
+    )
+
+
+class MeetingPlanAttendee(Base):
+    __tablename__ = "meeting_plan_attendees"
+    plan_id: Mapped[int] = mapped_column(ForeignKey("meeting_plans.plan_id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class EmailOutbox(Base):
+    __tablename__ = "email_outbox"
+    email_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_plans.plan_id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String)
+    subject: Mapped[str] = mapped_column(Text)
+    body_text: Mapped[str] = mapped_column(Text)
+    body_html: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(String, default=now_iso)
+    next_try_at: Mapped[str] = mapped_column(String)
+    expires_at: Mapped[str | None] = mapped_column(String)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    sent_at: Mapped[str | None] = mapped_column(String)
+    last_error: Mapped[str | None] = mapped_column(Text)

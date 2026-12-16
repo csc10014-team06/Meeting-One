@@ -52,8 +52,15 @@ class MeUpdate(Strict):
     nicknames: list[str] | None = None
     current_password: str | None = None
     new_password: str | None = Field(default=None, min_length=8, max_length=200)
+    trello_username: str | None = Field(default=None, max_length=101)  # "" or null unlinks (D20)
 
     @field_validator("nicknames")
     @classmethod
     def _nick(cls, v: list[str] | None) -> list[str] | None:
         return None if v is None else _names(v)
+
+    @field_validator("trello_username")
+    @classmethod
+    def _trello(cls, v: str | None) -> str | None:
+        """Trello shows usernames as @name and stores them in lower case."""
+        return (v or "").removeprefix("@").lower() or None
