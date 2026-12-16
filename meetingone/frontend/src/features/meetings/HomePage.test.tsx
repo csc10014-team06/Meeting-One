@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { Meeting, Project, User } from "@/api/types";
@@ -6,7 +6,7 @@ import { keys } from "@/api/meetings";
 import { wk } from "@/api/work";
 import { UserProvider } from "@/app/AuthProvider";
 import { t } from "@/i18n";
-import { fmtLongDate, todayIso } from "@/lib/time";
+import { todayIso } from "@/lib/time";
 import { HomePage } from "./HomePage";
 
 const me: User = { user_id: 1, email: "long@x.vn", full_name: "Trần Hoàng Long", display_name: "Long", nicknames: [], has_voice_sample: true, created_at: "" };
@@ -30,7 +30,7 @@ function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData([...keys.meetings, 100], {
     items: [meeting("m1", "Sprint 1", "2026-10-01", 7), meeting("m2", "Sprint 2", "2026-11-01", 7), meeting("m3", "Kickoff", "2026-11-20", 8),
-      meeting("m4", "Một mình", "2026-09-01", null), meeting("m5", "Họp tới", today, 8)],
+      meeting("m4", "Một mình", "2026-09-01", null), meeting("m5", "Next up", today, 8)],
     total: 5, limit: 100, offset: 0,
   });
   qc.setQueryData([...wk.projects, false], { items: [project(7, "Library app", "2026-11-01", 3), project(8, "Tết", today, 2)], active: 2, archived: 0 });
@@ -42,30 +42,17 @@ function setup() {
   return today;
 }
 
-test("D20 home: no task or flag cards; projects newest first, the arrow opens meetings, the name opens the project", () => {
+test("home shows the next meeting and opens selected project details", () => {
   setup();
-  const cards = screen.getByRole("region", { name: t.home.myMeetings });
-  expect(within(cards).getAllByText(/./, { selector: ".kpi-label" }).map((x) => x.textContent)).toEqual([t.home.toConfirm, t.home2.processingN]);
-  const box = screen.getByRole("region", { name: new RegExp(t.home3.recentProjects) });
-  const names = within(box).getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/projects/")).map((a) => a.getAttribute("href"));
-  expect(names).toEqual(["/projects/8", "/projects/7"]); // Tết had the latest meeting
-  const arrow = screen.getByRole("button", { name: t.home3.showMeetings("Library app") });
-  expect(arrow).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByText("Sprint 1")).toBeNull();
-  fireEvent.click(arrow);
-  expect(screen.getByRole("button", { name: t.home3.hideMeetings("Library app") })).toHaveAttribute("aria-expanded", "true");
-  const list = document.getElementById("hp-p-7")!;
-  expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Sprint 2"), expect.stringContaining("Sprint 1")]);
-  expect(within(list).getByText(t.home3.seeAll(3))).toBeInTheDocument(); // project has 3 meetings, I see 2
-  fireEvent.click(screen.getByRole("button", { name: t.home3.showMeetings(t.home3.noProject) }));
-  expect(screen.getByText("Một mình")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Next up" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: t.redesign.openMeeting })).toHaveAttribute("href", "/meetings/m5");
+  fireEvent.click(screen.getByRole("button", { name: /Library app/ }));
+  expect(screen.getByRole("heading", { name: "Library app" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: new RegExp(t.redesign.openProject) })).toHaveAttribute("href", "/projects/7");
 });
 
-test("the calendar lists upcoming meetings and the meetings of a picked day", () => {
-  const today = setup();
-  const upcoming = screen.getByRole("region", { name: t.home3.upcoming });
-  expect(within(upcoming).getByText("Họp tới")).toBeInTheDocument();
-  expect(within(upcoming).queryByText("Kickoff")).toBeNull(); // in the past
-  fireEvent.click(screen.getByRole("button", { name: `${fmtLongDate(today)} · ${t.home3.count(1)}` }));
-  expect(within(screen.getByRole("region", { name: fmtLongDate(today) })).getByText("Họp tới")).toBeInTheDocument();
+test("the home page picks the nearest upcoming meeting", () => {
+  setup();
+  expect(screen.getByRole("heading", { name: "Next up" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Kickoff" })).toBeNull();
 });
