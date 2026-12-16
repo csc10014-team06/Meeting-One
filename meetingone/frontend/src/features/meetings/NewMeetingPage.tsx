@@ -50,6 +50,7 @@ export function NewMeetingPage() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [params] = useSearchParams();
+  const uploadMode = params.get("mode") === "upload";
   const projects = useProjects(false);
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(newMeetingSchema),
@@ -116,6 +117,10 @@ export function NewMeetingPage() {
     if (!getValues("title")) setValue("title", f.name.replace(/\.[^.]+$/, "").slice(0, 200));
   };
   const fileErr = pickErr ?? errors.file?.message ?? null;
+
+  useEffect(() => {
+    if (uploadMode) document.getElementById("nm-recording")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [uploadMode]);
 
   const submit = handleSubmit(async (v) => {
     if (!v.file) return;
@@ -221,7 +226,7 @@ export function NewMeetingPage() {
       </div>
 
       <div className="nm-col nm-side">
-      <Card className="form-card">
+      <Card id="nm-recording" className="form-card">
         <h3>{t.nm2.secAudio}</h3>
         {!file ? (
           <div

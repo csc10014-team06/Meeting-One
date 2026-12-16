@@ -264,7 +264,7 @@ export function ProjectPage() {
   const { id = "0" } = useParams();
   const pid = Number(id);
   const me = useUser();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const tab = (["overview", "meetings", "tasks", "members"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
   const q = useProjectOverview(pid);
   const view = useViewAs();
@@ -279,12 +279,13 @@ export function ProjectPage() {
   const tabs: [Tab, string][] = [["overview", t.project.tabs.overview], ["meetings", t.project.tabs.meetings(d.meetings.length)],
     ["tasks", t.project.tabs.tasks(d.tasks.length)], ["members", t.project.tabs.members(p.members.length)]];
   return (
-    <>
+    <div className="project-detail-page">
       <div><div className="crumbs"><Link to="/projects">{t.projects.title}</Link> / {p.name}</div></div>
-      <header className="page-head" style={{ marginTop: -12 }}>
+      <header className="page-head project-detail-heading">
         <div>
           <h1 className="page-title">{p.name}</h1>
-          <p>{p.description ?? ""}{p.start_date ? ` · ${fmtShort(p.start_date)} – ${fmtShort(p.end_date)}` : ""}{p.archived ? ` · ${t.projects.archivedPill}` : ""}</p>
+          <p>{p.description ?? ""}{p.start_date ? ` · ${fmtShort(p.start_date)} – ${fmtShort(p.end_date)}` : ""}</p>
+          <div className="project-detail-meta"><span className="project-owner-badge">{owner ? t.redesign.ownerProject : t.redesign.memberProject}</span>{p.archived && <span className="project-archived-badge">{t.projects.archivedPill}</span>}<span>{t.projects.peopleMeetings(p.members.length, d.meetings.length)}</span></div>
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Avatars people={p.members} size={28} />
@@ -294,8 +295,8 @@ export function ProjectPage() {
       </header>
       <nav className="tabs" aria-label={t.project.sections}>
         {tabs.map(([k, l]) => (
-          <button key={k} type="button" className={`tab ${tab === k ? "active" : ""}`} aria-current={tab === k ? "page" : undefined}
-                  onClick={() => setParams(k === "overview" ? {} : { tab: k }, { replace: true })}>{l}</button>
+          <Link key={k} className={`tab ${tab === k ? "active" : ""}`} aria-current={tab === k ? "page" : undefined}
+                to={"/projects/" + pid + (k === "overview" ? "" : "?tab=" + k)}>{l}</Link>
         ))}
       </nav>
       {tab === "overview" && <Overview d={d} />}
@@ -312,6 +313,6 @@ export function ProjectPage() {
       {tab === "members" && <Members d={d} owner={owner} />}
       {settings && <ProjectForm project={p} onClose={() => setSettings(false)} />}
       {attach && <AttachMeetingDialog projectId={p.project_id} ownerId={p.owner?.user_id ?? null} onClose={() => setAttach(false)} />}
-    </>
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { SearchPage as SearchPageData } from "@/api/types";
+import { t } from "@/i18n";
 import { SearchBox } from "./SearchBox";
 import { SearchPage } from "./SearchPage";
 
@@ -165,6 +166,8 @@ describe("SearchPage and SearchBox", () => {
 
     const input = screen.getByRole("searchbox");
     expect(input).toHaveValue("ngân");
+    expect(input).toHaveAttribute("placeholder", t.redesign.searchPlaceholder);
+    expect(screen.queryByRole("group")).toBeNull();
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() => expect(input).toHaveValue(""));
   });

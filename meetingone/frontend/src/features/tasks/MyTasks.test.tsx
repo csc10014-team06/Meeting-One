@@ -49,12 +49,12 @@ function setup(items: MyTask[], path = "/tasks") {
 test("D20: My tasks is a read-only list: no board, no status select, no progress note", () => {
   setup([task("a", { deadline: "2026-12-20T23:59" }), task("b")]);
   expect(screen.getByRole("heading", { name: t.tm.title })).toBeInTheDocument();
-  const table = screen.getByRole("table");
-  expect(within(table).getByText("Việc a")).toBeInTheDocument();
-  expect(within(table).getByText("Việc b")).toBeInTheDocument();
+  const group = screen.getByRole("heading", { name: "Library app" }).closest("section")!;
+  expect(within(group).getByText("Việc a")).toBeInTheDocument();
+  expect(within(group).getByText("Việc b")).toBeInTheDocument();
   expect(screen.queryByRole("region")).toBeNull(); // no board columns
   expect(screen.queryByRole("combobox")).toBeNull(); // no status select
-  fireEvent.click(within(table).getByRole("button", { name: `${t.v3.more}: Việc a` }));
+  fireEvent.click(within(group).getByRole("button", { name: `${t.v3.more}: Việc a` }));
   expect(screen.getAllByRole("menuitem").map((x) => x.textContent)).toEqual([t.tm.flag, t.tm.openMeeting]);
 });
 
@@ -70,7 +70,7 @@ test("flagging needs a reason", () => {
 
 test("my own flag shows its reason and a Withdraw button instead of the menu", () => {
   setup([task("c", { flag: flagBy(1, 2, "Vy") })]);
-  const row = screen.getByText("Việc c").closest("tr")!;
+  const row = screen.getByText("Việc c").closest("article")!;
   expect(within(row).getByText(t.tm.flagged)).toBeInTheDocument();
   expect(within(row).getByText(new RegExp(t.tm.reasons.not_my_task))).toBeInTheDocument();
   expect(within(row).getByRole("button", { name: t.tm.withdraw })).toBeInTheDocument();
@@ -87,7 +87,7 @@ test("project chips filter the list", () => {
 test("D17: another assignee's flag shows on my row, and I can still flag it myself", () => {
   const other = flagBy(9, 5, "An");
   setup([task("a", { flags: [other] })]);
-  const row = screen.getByText("Việc a").closest("tr")!;
+  const row = screen.getByText("Việc a").closest("article")!;
   expect(within(row).getByText(t.tm.otherFlagged("An"))).toBeInTheDocument();
   expect(within(row).queryByRole("button", { name: t.tm.withdraw })).toBeNull();
   fireEvent.click(within(row).getByRole("button", { name: `${t.v3.more}: Việc a` }));

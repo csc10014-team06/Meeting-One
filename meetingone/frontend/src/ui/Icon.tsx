@@ -1,3 +1,5 @@
+import logoMeetingOne from "./figma-logo.svg";
+
 // Icons from the prototype (lucide paths).
 const ICON: Record<string, string> = {
   home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -67,14 +69,5 @@ export function PauseIcon({ size = 12, color = "#fff" }: { size?: number; color?
 }
 
 export function Logo({ size = 32 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
-      <rect x="0" y="2" width="34" height="34" rx="9" fill="#1c1b18" />
-      <rect x="8" y="14" width="3" height="12" rx="1.5" fill="#f5f2ea" />
-      <rect x="13.5" y="10" width="3" height="20" rx="1.5" fill="#f5f2ea" />
-      <rect x="19" y="15" width="3" height="10" rx="1.5" fill="#f5f2ea" />
-      <rect x="24.5" y="12" width="3" height="16" rx="1.5" fill="#e8462a" />
-      <circle cx="32" cy="4" r="3.6" fill="#e8462a" stroke="#fff" strokeWidth="1.4" />
-    </svg>
-  );
+  return <img src={logoMeetingOne} alt="" width={size} height={size} />;
 }

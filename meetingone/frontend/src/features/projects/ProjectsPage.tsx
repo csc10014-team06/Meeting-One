@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { Project } from "@/api/types";
+import type { Meeting, Project } from "@/api/types";
+import { useMeetings } from "@/api/meetings";
 import { useProjects } from "@/api/work";
-import { fmtShort } from "@/lib/time";
-import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Pill, Spinner } from "@/ui";
+import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Spinner } from "@/ui";
 import { t } from "@/i18n";
+import { statusInfo } from "@/features/meetings/common";
+import { fmtShort, todayIso } from "@/lib/time";
 import { ProjectForm } from "./ProjectForm";
 
 /** v2 avs(): avatars side by side (not stacked). */
@@ -16,45 +18,44 @@ export function Avatars({ people, size = 26 }: { people: { user_id: number; disp
   );
 }
 
-// project dot colours, same order as the sidebar list
-const DOTS = ["d-info", "d-success", "d-warning", "d-rec", "d-neutral"];
-
-/** v3 (Figma 12): dot + name, members · meetings, task count, avatars; flags and archived as pills. */
-function ProjectCard({ p, i }: { p: Project; i: number }) {
-  const st = p.stats;
+function ProjectListRow({ p, index, meetings }: { p: Project; index: number; meetings: Meeting[] }) {
+  const today = todayIso();
+  const related = meetings.filter((m) => m.project?.project_id === p.project_id)
+    .sort((a, b) => (a.meeting_date ?? "").localeCompare(b.meeting_date ?? ""));
+  const next = related.find((m) => (m.meeting_date ?? "").slice(0, 10) >= today) ?? related.at(-1);
+  const status = next ? statusInfo(next)[0] : p.stats.flagged ? t.projects.flags(p.stats.flagged) : "";
+  const initials = p.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <Link className="card pcard" to={`/projects/${p.project_id}`}>
-      <div className="pc-top">
-        <h3><i className={`sdot ${DOTS[i % DOTS.length]}`} aria-hidden="true" />{p.name}</h3>
-        <span className="desc">
-          {t.projects.peopleMeetings(p.members.length, st.meetings)}
-          {st.last_meeting_date ? ` · ${t.projects.lastMeeting(fmtShort(st.last_meeting_date))}` : ""}
-        </span>
-      </div>
-      <span className="pc-prog">
-        <span className="pc-prog-row"><span>{t.project.taskCount}</span><span>{t.project.tasksN(st.tasks)}</span></span>
+    <div className="project-list-row">
+      <Link className="project-list-name" to={`/projects/${p.project_id}`}>
+          <span className={`project-mark p${index % 5}`}>{initials}</span>
+        <span><b>{p.name}</b><small>{p.my_role === "owner" ? t.nav2.roleOwner : t.nav2.roleMember} · {t.projects.peopleMeetings(p.members.length, p.stats.meetings)}</small></span>
+      </Link>
+      <span className="project-avatars"><Avatars people={p.members.slice(0, 4)} size={22} /></span>
+      <span className="project-nextmeeting">
+        {next ? <>
+          <span><b>{next.title || next.audio?.file_name || t.redesign.meeting}</b><small>{next.meeting_date ? fmtShort(next.meeting_date) : t.redesign.noMeeting}</small></span>
+        </> : <span><b>{t.redesign.noMeeting}</b><small>{t.home3.calendar}</small></span>}
       </span>
-      <span className="pc-foot">
-        <Avatars people={p.members} size={22} />
-        {(st.flagged > 0 || p.archived) && (
-          <span className="chips">
-            {st.flagged > 0 && <Pill tone="danger">{t.projects.flags(st.flagged)}</Pill>}
-            {p.archived && <Pill>{t.projects.archivedPill}</Pill>}
-          </span>
-        )}
-      </span>
-    </Link>
+      {status ? <span className={`project-status ${p.stats.flagged ? "pink" : ""}`}>{status}</span> : <span />}
+      <Link className="project-list-arrow" aria-label={`${t.redesign.openProject}: ${p.name}`} to={`/projects/${p.project_id}`}><Icon name="chevron-right" size={15} /></Link>
+    </div>
   );
 }
 
 /** 12 · Projects (v2): my projects as cards, Active / Archived, create a project. */
 export function ProjectsPage() {
   const [archived, setArchived] = useState(false);
+  const [filter, setFilter] = useState<"all" | "owned" | "joined">("all");
   const [creating, setCreating] = useState(false);
   const q = useProjects(archived);
-  const list = q.data?.items ?? [];
+  const meetings = useMeetings(100);
+  const source = [...(q.data?.items ?? [])].sort((a, b) => (b.stats.last_meeting_date ?? "").localeCompare(a.stats.last_meeting_date ?? "") || a.name.localeCompare(b.name));
+  const list = source.filter((p) => filter === "all" || (filter === "owned" ? p.my_role === "owner" : p.my_role === "member"));
+  const owned = source.filter((p) => p.my_role === "owner").length;
+  const joined = source.filter((p) => p.my_role === "member").length;
   return (
-    <>
+    <div className="projects-page">
       <header className="page-head">
         <div>
           <h1 className="page-title">{t.projects.title}</h1>
@@ -62,23 +63,22 @@ export function ProjectsPage() {
         </div>
         <Button onClick={() => setCreating(true)}><Icon name="plus" size={16} /> {t.projects.newProject}</Button>
       </header>
-      <div className="chips" role="group" aria-label={t.projects.filter}>
-        <Chip pressed={!archived} onClick={() => setArchived(false)}>{t.projects.active}</Chip>
-        <Chip pressed={archived} onClick={() => setArchived(true)}>{t.projects.archived}</Chip>
+      <div className="project-filters" role="group" aria-label={t.projects.filter}>
+        <Chip pressed={!archived && filter === "all"} onClick={() => { setArchived(false); setFilter("all"); }}>{t.redesign.all}<span className="filter-count">{q.data?.active ?? 0}</span></Chip>
+        <Chip pressed={!archived && filter === "owned"} onClick={() => { setArchived(false); setFilter("owned"); }}>{t.redesign.owned}<span className="filter-count">{owned}</span></Chip>
+        <Chip pressed={!archived && filter === "joined"} onClick={() => { setArchived(false); setFilter("joined"); }}>{t.redesign.joined}<span className="filter-count">{joined}</span></Chip>
       </div>
-      {q.isLoading ? <Spinner label={t.common.loading} />
+      {q.isLoading || meetings.isLoading ? <Spinner label={t.common.loading} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-        : list.length ? <div className="grid3c">{list.map((p, i) => <ProjectCard key={p.project_id} p={p} i={i} />)}</div>
+        : meetings.isError ? <ErrorBox error={meetings.error} onRetry={() => meetings.refetch()} />
+        : list.length ? <div className="project-table">{list.map((p, i) => <ProjectListRow key={p.project_id} p={p} index={i} meetings={meetings.data?.items ?? []} />)}</div>
         : <div className="card empty">
             {archived ? <Empty title={t.projects.noneArchived}>{t.projects.noneArchivedSub}</Empty> : <Empty title={t.projects.none}>{t.projects.noneSub}</Empty>}
           </div>}
-      {!archived && (
-        <button className="dashed-card" type="button" onClick={() => setCreating(true)}>
-          <b>{t.projects.createCard}</b>
-          <span>{t.projects.createCardSub}</span>
-        </button>
-      )}
+      <button type="button" className="archive-toggle" aria-expanded={archived} onClick={() => { setArchived((v) => !v); setFilter("all"); }}>
+        <Icon name={archived ? "chevron-down" : "chevron-right"} size={14} /> {t.projects.archived} ({q.data?.archived ?? 0})
+      </button>
       {creating && <ProjectForm onClose={() => setCreating(false)} />}
-    </>
+    </div>
   );
 }

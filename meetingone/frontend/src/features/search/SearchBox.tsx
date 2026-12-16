@@ -28,13 +28,13 @@ export function SearchBox() {
   };
 
   return (
-    <form role="search" onSubmit={submit} className="px-2">
+    <form role="search" onSubmit={submit} className="app-search">
       <input
         className="search"
         type="search"
         maxLength={200}
-        placeholder={t.search.placeholder}
-        aria-label={t.search.placeholder}
+        placeholder={t.redesign.searchPlaceholder}
+        aria-label={t.redesign.searchPlaceholder}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={onKeyDown}
