@@ -68,4 +68,6 @@ export function PauseIcon({ size = 12, color = "#fff" }: { size?: number; color?
   );
 }
 
-export function Logo() { return <img src={logoMeetingOne} alt="" width="32" height="32" />; }
+export function Logo({ size = 32 }: { size?: number }) {
+  return <img src={logoMeetingOne} alt="" width={size} height={size} />;
+}

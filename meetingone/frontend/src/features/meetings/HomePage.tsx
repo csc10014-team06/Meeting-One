@@ -6,12 +6,11 @@ import type { Meeting, Project } from "@/api/types";
 import { useUser } from "@/app/AuthProvider";
 import { useViewAs } from "@/app/viewAs";
 import { fmtDate, fmtLongDate, fmtShort, todayIso } from "@/lib/time";
-import { Avatar, Badge, Empty, ErrorBox, Icon, Spinner } from "@/ui";
+import { Badge, Empty, ErrorBox, Icon, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "./common";
 
 const meetingName = (m: Meeting) => m.title || m.audio?.file_name || m.meeting_id;
-const newestFirst = (a: Meeting, b: Meeting) => (b.meeting_date ?? "").localeCompare(a.meeting_date ?? "") || b.created_at.localeCompare(a.created_at);
 /** Projects with the most recent meeting first; projects without meetings last, by name. */
 export const byRecent = (a: Project, b: Project) =>
   (b.stats.last_meeting_date ?? "").localeCompare(a.stats.last_meeting_date ?? "") || a.name.localeCompare(b.name);
