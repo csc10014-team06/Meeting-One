@@ -55,7 +55,7 @@ export function useLogout() {
 export function useUpdateMe() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (b: Partial<{ full_name: string; display_name: string; nicknames: string[]; current_password: string; new_password: string }>) =>
+    mutationFn: (b: Partial<{ full_name: string; display_name: string; nicknames: string[]; current_password: string; new_password: string; trello_username: string | null }>) =>
       api<User>("/me", { method: "PATCH", json: b }),
     onSuccess: (u) => qc.setQueryData(meKey, u),
   });

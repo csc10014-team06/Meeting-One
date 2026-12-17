@@ -8,16 +8,18 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db import repo
-from ..services import directory, quota, storage
+from ..services import directory, mail, quota, storage
+from ..services.trello import FAKE_PREFIX
 from ..settings import Settings
 from . import serialize
 from .deps import MeetingAccess, access, current_user, db, settings
 from .errors import ApiError, conflict, invalid, not_found
+from .plans import _visible_plan
 from .projects import member_project
 
 router = APIRouter(tags=["Meetings"])
@@ -65,18 +67,47 @@ def _guest_names(raw: list[str], people: list[m.User]) -> list[str]:
     return names
 
 
+def _plan_for_upload(s: Session, plan_id: int | None, user: m.User) -> m.MeetingPlan | None:
+    if plan_id is None:
+        return None
+    try:
+        plan = _visible_plan(s, plan_id, user)
+    except ApiError:
+        raise invalid("unknown meeting plan", {"field": "plan_id"})
+    if plan.organizer_user_id != user.user_id and not any(a.user_id == user.user_id for a in plan.attendees):
+        raise ApiError(403, "forbidden", "only the organizer or an attendee can upload a recording for this plan",
+                       {"field": "plan_id"})
+    if plan.status == "cancelled":
+        raise conflict("the meeting plan is cancelled")
+    if plan.starts_at > dt.datetime.now(mail.VN_TZ).strftime("%Y-%m-%dT%H:%M"):
+        raise conflict("the meeting has not started yet")
+    if plan.meeting_id is not None:
+        raise conflict("the meeting plan already has a recording")
+    return plan
+
+
 @router.post("/meetings", status_code=202)
 def create_meeting(request: Request, file: UploadFile = File(...), title: str | None = Form(None),
                    meeting_date: str | None = Form(None), language: str = Form("vi-VN"),
                    participant_ids: str | None = Form(None), project_id: int | None = Form(None),
-                   guest_names: list[str] = Form([]), s: Session = Depends(db),
-                   user: m.User = Depends(current_user), cfg: Settings = Depends(settings)):
+                   plan_id: int | None = Form(None), guest_names: list[str] = Form([]),
+                   s: Session = Depends(db), user: m.User = Depends(current_user),
+                   cfg: Settings = Depends(settings)):
     ext = storage.extension(file, storage.MEETING_EXT)
     date = (meeting_date or "").strip() or dt.date.today().isoformat()
     try:
         dt.date.fromisoformat(date)
     except ValueError:
         raise invalid("meeting_date must be YYYY-MM-DD", {"field": "meeting_date"})
+    plan = _plan_for_upload(s, plan_id, user)
+    if title is None and plan is not None:
+        title = plan.title
+    if participant_ids is not None:
+        ids = [i for i in _ids(participant_ids) if i != user.user_id]
+    elif plan is not None:
+        ids = [a.user_id for a in plan.attendees if a.user_id != user.user_id]
+    else:
+        ids = []
     project = None
     if project_id is not None:
         project = s.get(m.Project, project_id)
@@ -84,14 +115,23 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
             raise invalid("unknown project", {"field": "project_id"})
         if project.archived:
             raise invalid("the project is archived", {"field": "project_id"})
-    ids = [i for i in _ids(participant_ids) if i != user.user_id]
-    if project is not None and participant_ids is None:  # default: everyone in the project
-        ids = [x.user_id for x in project.members if x.user_id != user.user_id]
-    # same rule as PUT /meetings/{id}/project: attaching gives the project owner flag rights on the meeting
-    if project is not None and project.owner_user_id != user.user_id and project.owner_user_id not in ids:
-        raise ApiError(403, "forbidden", "the project owner must take part in the meeting", {"field": "project_id"})
-    hidden = set(directory.hidden(s, request.app.state.introductions, user.user_id, ids)) \
-        if cfg.private_directory else set()
+        if participant_ids is None and plan is None:  # default: everyone in the project
+            ids = [x.user_id for x in project.members if x.user_id != user.user_id]
+        # same rule as PUT /meetings/{id}/project: attaching gives the project owner flag rights on the meeting
+        if project.owner_user_id != user.user_id and project.owner_user_id not in ids:
+            raise ApiError(403, "forbidden", "the project owner must take part in the meeting", {"field": "project_id"})
+    elif plan is not None and plan.project is not None:
+        p = plan.project
+        if (
+            any(x.user_id == user.user_id for x in p.members)
+            and not p.archived
+            and (p.owner_user_id == user.user_id or p.owner_user_id in ids)
+        ):
+            project = p
+    plan_attendees = {a.user_id for a in plan.attendees} if plan is not None else set()
+    check_hidden = [i for i in ids if i not in plan_attendees]
+    hidden = set(directory.hidden(s, request.app.state.introductions, user.user_id, check_hidden)) \
+        if (cfg.private_directory and check_hidden) else set()
     members = list(s.execute(select(m.User).where(m.User.user_id.in_(ids))).scalars()) if ids else []
     members = [u for u in members if u.user_id not in hidden]  # hidden people answer like unknown ones
     if len(members) != len(ids):
@@ -102,14 +142,22 @@ def create_meeting(request: Request, file: UploadFile = File(...), title: str | 
     token = quota.before_upload(s, cfg, book, user)  # reserves one meeting until the row below is committed
     try:
         return _store(request, s, cfg, book, token, user, file, ext, title, date, language, project, members,
-                      guests)
+                      guests, plan_id=plan.plan_id if plan is not None else None)
     finally:
         book.release(token)
 
 
+def _link_plan(s: Session, plan_id: int, meeting_id: str) -> bool:
+    """One conditional UPDATE: of two uploads that both passed the check, only the first gets the plan."""
+    s.flush()  # the meeting row must exist before the foreign key points at it
+    return s.execute(update(m.MeetingPlan).where(
+        m.MeetingPlan.plan_id == plan_id, m.MeetingPlan.meeting_id.is_(None), m.MeetingPlan.status == "planned",
+    ).values(meeting_id=meeting_id)).rowcount == 1
+
+
 def _store(request: Request, s: Session, cfg: Settings, book, token: str, user: m.User, file: UploadFile, ext: str,
            title: str | None, date: str, language: str, project, members: list,
-           guests: list[str]) -> dict:
+           guests: list[str], *, plan_id: int | None = None) -> dict:
     meeting_id = storage.new_meeting_id()
     folder = storage.meeting_dir(cfg.data_dir, meeting_id)
     original = folder / f"original{ext}"
@@ -129,6 +177,10 @@ def _store(request: Request, s: Session, cfg: Settings, book, token: str, user: 
     mt.guests = [m.Guest(display_name=n, added_by_user_id=user.user_id) for n in guests]
     s.add(mt)
     with book.lock:  # commit + release together: in between, quota checks would count this meeting twice
+        if plan_id is not None and not _link_plan(s, plan_id, meeting_id):
+            s.rollback()
+            storage.remove_tree(folder)
+            raise conflict("the meeting plan is cancelled or already has a recording")
         s.commit()  # the worker thread must see the row
         book.release(token)
     jobs(request).submit(meeting_id, "speech")
@@ -242,9 +294,13 @@ class MeetingProjectIn(BaseModel):
 def set_project(body: MeetingProjectIn, a: MeetingAccess = Depends(access), s: Session = Depends(db)):
     """Attach the meeting to a project the host is a member of (also after confirm), or detach it with null.
     Attaching gives the project owner flag rights on the meeting, so the caller must own the project or its owner must
-    have taken part in the meeting. The current project again is a no-op. Participants are not added to the project."""
+    have taken part in the meeting. The current project again is a no-op. Participants are not added to the project.
+    Once tasks of the meeting are on a project's Trello board, the meeting stays in that project (D20): its other
+    tasks would land on another board."""
     a.require_host()
     mt = a.meeting
+    if body.project_id != mt.project_id and _on_trello(s, mt.meeting_id):
+        raise conflict("tasks of this meeting are already on the project's Trello board: it stays in that project")
     if body.project_id is None:
         mt.project_id = None
     elif body.project_id != mt.project_id:
@@ -257,3 +313,10 @@ def set_project(body: MeetingProjectIn, a: MeetingAccess = Depends(access), s: S
     s.flush()
     s.refresh(mt)
     return serialize.meeting(mt, a.user, repo.task_counts(s, mt.meeting_id))
+
+
+def _on_trello(s: Session, meeting_id: str) -> bool:
+    """A real card exists (cards of the fake client do not count: nothing was sent)."""
+    return s.execute(select(m.TrelloCard.task_id).where(
+        m.TrelloCard.meeting_id == meeting_id, m.TrelloCard.card_id.is_not(None),
+        m.TrelloCard.card_id.not_like(FAKE_PREFIX + "%")).limit(1)).first() is not None

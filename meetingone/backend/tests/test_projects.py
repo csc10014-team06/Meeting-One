@@ -32,7 +32,7 @@ def test_projects_crud_and_access(team):
     p = r.json()
     pid = p["project_id"]
     assert p["my_role"] == "owner" and [x["display_name"] for x in p["members"]] == ["Long", "Vy"]
-    assert p["stats"] == {"meetings": 0, "tasks": 0, "flagged": 0, "last_meeting_date": None}
+    assert p["stats"] == {"meetings": 0, "tasks": 0, "exported": 0, "flagged": 0, "last_meeting_date": None}
     assert host.post(f"{A}/projects", json={"name": "x", "start_date": "2026-12-01", "end_date": "2026-11-01"}).status_code == 422
     assert host.post(f"{A}/projects", json={"name": ""}).status_code == 422
     assert "project_added" in kinds(vy)
@@ -60,7 +60,8 @@ def test_projects_crud_and_access(team):
 
 @pytest.fixture
 def confirmed(app, team):
-    """A confirmed meeting in project 'Library app' (members Long, Vy, An); every task assigned to Vy."""
+    """A confirmed meeting in project 'Library app' (members Long, Vy, An); every task assigned to Vy and exported
+    to Trello by the fake client (D20: only tasks in Trello can be flagged)."""
     host, vy = team["host"], team["vy"]
     pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [team["vy_id"], team["an_id"]]}).json()["project_id"]
     r = host.post(f"{A}/meetings", files={"file": ("hop.wav", open_wav(), "audio/wav")},
@@ -79,6 +80,7 @@ def confirmed(app, team):
     for tid in ids:
         host.patch(f"{A}/meetings/{mid}/tasks/{tid}", json={"assignee": {"user_id": team["vy_id"]}})
     assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 200
+    app.state.jobs.wait_idle()
     return {**team, "pid": pid, "mid": mid, "ids": ids}
 
 
@@ -126,40 +128,44 @@ def test_my_tasks_flag_and_resolve(confirmed):
     assert an.get(f"{A}/flags").json()["items"] == []
     flags = host.get(f"{A}/flags").json()
     assert len(flags["items"]) == 1 and flags["items"][0]["task"]["task_id"] == t1
+    assert flags["items"][0]["task"]["exported_at"] and flags["items"][0]["task"]["trello_url"] is None  # fake client
     fid = flags["items"][0]["flag_id"]
-    assert an.post(f"{A}/flags/{fid}/resolve", json={"action": "keep"}).status_code == 404
-    assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "reassign"}).status_code == 422
-    r = host.post(f"{A}/flags/{fid}/resolve", json={"action": "reassign", "user_id": confirmed["an_id"],
-                                                    "reply": "An takes it"})
-    assert r.status_code == 200 and r.json()["resolution"] == "reassigned"
-    assert r.json()["task"]["assignee"]["user_id"] == confirmed["an_id"] and r.json()["task"]["assignee"]["guest_id"] is None
-    assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "keep"}).status_code == 409
-    assert [t["task_id"] for t in an.get(f"{A}/me/tasks").json()["items"]] == [t1]
-    assert "task_reassigned" in kinds(an) and "flag_resolved" in kinds(vy)
-    assert t1 not in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
-    assert host.get(f"{A}/flags").json()["resolved"][0]["resolution"] == "reassigned"
+    before = flags["items"][0]["task"]
+    assert an.post(f"{A}/flags/{fid}/resolve", json={"reply": "x"}).status_code == 404
+    # D20: the host fixes the task in Trello; the old keep / edit / reassign / remove actions are refused
+    for old in ({"action": "keep"}, {"action": "reassign", "user_id": confirmed["an_id"]}, {"title": "New"},
+                {"deadline": "2026-11-20T17:00"}, {"reply": "x" * 501}):
+        assert host.post(f"{A}/flags/{fid}/resolve", json=old).status_code == 422
+    r = host.post(f"{A}/flags/{fid}/resolve", json={"reply": "  Đã sửa trong Trello  "})
+    assert r.status_code == 200 and r.json()["resolution"] == "resolved" and r.json()["reply"] == "Đã sửa trong Trello"
+    after = r.json()["task"]
+    assert {k: after[k] for k in ("title", "deadline", "assignees", "status")} == \
+        {k: before[k] for k in ("title", "deadline", "assignees", "status")}  # the app changes nothing
+    assert host.post(f"{A}/flags/{fid}/resolve", json={}).status_code == 409
+    sent = [n for n in vy.get(f"{A}/me/notifications").json()["items"] if n["kind"] == "flag_resolved"]
+    assert sent[0]["params"] == {"task_title": before["title"], "by": "Long", "reply": "Đã sửa trong Trello"}
+    assert host.get(f"{A}/flags").json()["resolved"][0]["resolution"] == "resolved"
+    assert t1 in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
 
-    # edit and remove
+    # flag=open lists only my flagged tasks; resolving needs no body
     t2 = ids[2]
     vy.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "wrong_deadline"})
+    assert [t["task_id"] for t in vy.get(f"{A}/me/tasks", params={"flag": "open"}).json()["items"]] == [t2]
+    assert vy.get(f"{A}/me/tasks", params={"flag": "closed"}).status_code == 422
     fid = host.get(f"{A}/flags").json()["items"][0]["flag_id"]
-    assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "edit", "deadline": "2026-11-20"}).status_code == 422
-    r = host.post(f"{A}/flags/{fid}/resolve", json={"action": "edit", "deadline": "2026-11-20T17:00"})
-    assert r.status_code == 200 and r.json()["task"]["deadline"] == "2026-11-20T17:00"
-    t3 = ids[3] if len(ids) > 3 else None
-    if t3:
-        vy.post(f"{A}/me/tasks/{mid}/{t3}/flag", json={"reason": "not_a_task"})
-        fid = host.get(f"{A}/flags").json()["items"][0]["flag_id"]
-        host.post(f"{A}/flags/{fid}/resolve", json={"action": "remove"})
-        assert t3 not in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
+    r = host.post(f"{A}/flags/{fid}/resolve")
+    assert r.status_code == 200 and r.json()["reply"] is None
+    assert vy.get(f"{A}/me/tasks", params={"flag": "open"}).json()["items"] == []
 
     # project overview
     ov = vy.get(f"{A}/projects/{pid}/overview").json()
     st = ov["project"]["stats"]
-    assert st["meetings"] == 1 and st["flagged"] == 0 and st["tasks"] == len(ov["tasks"])
+    assert st["meetings"] == 1 and st["flagged"] == 0 and st["tasks"] == len(ov["tasks"]) == st["exported"]
     by = {x["display_name"]: x for x in ov["by_member"]}
-    assert by["An"]["total"] == 1 and by["Vy"]["flagged"] == 0
+    assert (by["Vy"]["total"], by["Vy"]["exported"], by["Vy"]["flagged"]) == (len(ids), len(ids), 0)
+    assert (by["An"]["total"], by["An"]["exported"]) == (0, 0)
     assert ov["meetings"][0]["meeting_id"] == mid and ov["summaries"][0]["summary"]
+    assert ov["meetings"][0]["export_state"] == "fake"
     assert ov["can_resolve_flags"] is False and host.get(f"{A}/projects/{pid}/overview").json()["can_resolve_flags"]
     assert [x["meeting_id"] for x in host.get(f"{A}/meetings", params={"project_id": pid}).json()["items"]] == [mid]
 
@@ -235,13 +241,13 @@ def test_project_stats_count_only_visible_meetings(app, team):
     assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 200
     assert host.get(f"{A}/projects/{pid}").json()["stats"]["tasks"] > 0
     assert vy.get(f"{A}/projects/{pid}").json()["stats"] == {
-        "meetings": 0, "tasks": 0, "flagged": 0, "last_meeting_date": None}
+        "meetings": 0, "tasks": 0, "exported": 0, "flagged": 0, "last_meeting_date": None}
     assert vy.get(f"{A}/projects/{pid}/overview").json()["tasks"] == []
 
 
 def test_multi_assignee_counts_and_flags(app, team):
-    """D17: by_member counts every task a person is one of the assignees of; two assignees can flag one task;
-    reassign replaces only the flagger; remove resolves every flag. D20: no work status anywhere."""
+    """D17: by_member counts every task a person is one of the assignees of; two assignees can flag one task and
+    resolving one flag leaves the other open. D20: no work status; the app never changes a task after confirm."""
     host, vy, an = team["host"], team["vy"], team["an"]
     vy_id, an_id, host_id = team["vy_id"], team["an_id"], team["h"]["user_id"]
     pid = host.post(f"{A}/projects", json={"name": "Library app", "member_ids": [vy_id, an_id]}).json()["project_id"]
@@ -261,15 +267,17 @@ def test_multi_assignee_counts_and_flags(app, team):
     for tid in ids[3:]:
         host.patch(f"{url}/{tid}", json={"status": "rejected"})
     assert host.post(f"{A}/meetings/{mid}/confirm", json={"approve_drafts": True}).status_code == 200
+    app.state.jobs.wait_idle()  # the fake Trello export: only tasks in Trello can be flagged
 
     def stats():
         return host.get(f"{A}/projects/{pid}").json()["stats"]
 
-    assert stats() == {"meetings": 1, "tasks": 3, "flagged": 0, "last_meeting_date": "2026-11-18"}
+    assert stats() == {"meetings": 1, "tasks": 3, "exported": 3, "flagged": 0, "last_meeting_date": "2026-11-18"}
     assert host.patch(f"{url}/{t0}/assignees/guest/{gid}", json={"work_status": "done"}).status_code in (404, 405)  # D20
     assert all("work_status" not in a for a in host.get(f"{url}/{t0}").json()["assignees"])
     by = {x["display_name"]: x for x in host.get(f"{A}/projects/{pid}/overview").json()["by_member"]}
-    assert (by["Vy"]["total"], by["Vy"]["flagged"]) == (3, 0) and (by["An"]["total"], by["Long"]["total"]) == (3, 0)
+    assert (by["Vy"]["total"], by["Vy"]["exported"], by["Vy"]["flagged"]) == (3, 3, 0)
+    assert (by["An"]["total"], by["Long"]["total"]) == (3, 0)
 
     # two flags on one task (one per person)
     assert vy.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "not_my_task",
@@ -293,45 +301,20 @@ def test_multi_assignee_counts_and_flags(app, team):
     other = next(f for f in seen if f["by"]["user_id"] == vy_id)
     assert other["reason"] == "not_my_task" and other["suggested"] is None and other["note"] is None
 
-    # reassign Vy's flag: Long replaces only Vy's row; An keeps hers (and her flag)
-    assert host.post(f"{A}/flags/{vy_flag['flag_id']}/resolve",
-                     json={"action": "reassign", "user_id": vy_id}).status_code == 422  # the flagger
-    r = host.post(f"{A}/flags/{vy_flag['flag_id']}/resolve", json={"action": "reassign", "user_id": host_id})
-    assert r.status_code == 200
-    assert [a["user_id"] for a in r.json()["task"]["assignees"]] == [host_id, an_id]
-    assert t2 not in [t["task_id"] for t in vy.get(f"{A}/me/tasks").json()["items"]]
+    # resolving Vy's flag closes only hers and leaves the task as it is (it is fixed in Trello)
+    before = host.get(f"{url}/{t2}").json()
+    r = host.post(f"{A}/flags/{vy_flag['flag_id']}/resolve", json={"reply": "Sửa rồi"})
+    assert r.status_code == 200 and r.json()["resolution"] == "resolved"
+    after = host.get(f"{url}/{t2}").json()
+    assert {k: after[k] for k in ("title", "deadline", "assignees", "status")} == \
+        {k: before[k] for k in ("title", "deadline", "assignees", "status")}
+    assert [t["flag"] for t in vy.get(f"{A}/me/tasks").json()["items"] if t["task_id"] == t2] == [None]
     assert [t["flag"]["reason"] for t in an.get(f"{A}/me/tasks").json()["items"] if t["task_id"] == t2] == \
         ["wrong_deadline"]
-
-    # reassigning to someone already on the task just removes the flagger
-    vy.post(f"{A}/me/tasks/{mid}/{t1}/flag", json={"reason": "not_my_task"})
-    fid = next(f["flag_id"] for f in host.get(f"{A}/flags").json()["items"] if f["task"]["task_id"] == t1)
-    r = host.post(f"{A}/flags/{fid}/resolve", json={"action": "reassign", "user_id": an_id})
-    assert [a["user_id"] for a in r.json()["task"]["assignees"]] == [an_id]
-    assert "task_reassigned" not in [n["kind"] for n in an.get(f"{A}/me/notifications").json()["items"]]
-
-    # edit changes the task and closes the flag; remove rejects the task and closes every flag on it
-    an_fid = next(f["flag_id"] for f in host.get(f"{A}/flags").json()["items"] if f["task"]["task_id"] == t2)
-    r = host.post(f"{A}/flags/{an_fid}/resolve", json={"action": "edit", "deadline": "2026-11-30T17:00"})
-    assert r.status_code == 200 and r.json()["resolution"] == "edited"
-    assert r.json()["task"]["deadline"] == "2026-11-30T17:00"
-    assert [a["user_id"] for a in r.json()["task"]["assignees"]] == [host_id, an_id]
-    an.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "not_a_task"})
-    host.post(f"{A}/me/tasks/{mid}/{t2}/flag", json={"reason": "other"})  # Long is an assignee of t2 now
-    open_t2 = [f for f in host.get(f"{A}/flags").json()["items"] if f["task"]["task_id"] == t2]
-    assert len(open_t2) == 2
-    r = host.post(f"{A}/flags/{open_t2[0]['flag_id']}/resolve", json={"action": "remove"})
-    assert r.status_code == 200 and r.json()["task"]["status"] == "rejected"
-    assert [f for f in host.get(f"{A}/flags").json()["items"] if f["task"]["task_id"] == t2] == []
-    assert stats()["tasks"] == 2
-
-    # edit changes the whole task: the other account assignees are told (task_edited), the flagger gets flag_resolved
-    vy.post(f"{A}/me/tasks/{mid}/{t0}/flag", json={"reason": "wrong_deadline"})
-    fid = next(f["flag_id"] for f in host.get(f"{A}/flags").json()["items"] if f["task"]["task_id"] == t0)
-    assert host.post(f"{A}/flags/{fid}/resolve", json={"action": "edit", "title": "New title"}).status_code == 200
+    assert stats()["flagged"] == 1
     kinds = lambda c: [n["kind"] for n in c.get(f"{A}/me/notifications").json()["items"]]  # noqa: E731
-    assert "task_edited" in kinds(an) and "task_edited" not in kinds(vy) and "flag_resolved" in kinds(vy)
-
+    assert "flag_resolved" in kinds(vy) and "flag_resolved" not in kinds(an)
+    assert not {"task_reassigned", "task_edited"} & set(kinds(vy) + kinds(an) + kinds(host))
 
 def test_new_meeting_in_a_project_needs_the_owner(team):
     """Same rule as attaching later (PUT /meetings/{id}/project): a member who leaves the owner out of a new project

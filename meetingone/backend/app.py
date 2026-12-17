@@ -11,12 +11,13 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete
 
-from .api import (ask, auth, avatar, errors, export, flags, meetings, my_tasks, notifications, projects,
+from .api import (ask, auth, avatar, errors, export, flags, meetings, my_tasks, notifications, plans, projects,
                   search, tasks, transcript, users, voice)
 from .db import models as m
 from .db.session import Database, upgrade
 from .services import directory, quota, security
 from .services.jobs import JobRunner
+from .services.mail import Mailer
 from .services.pipeline_adapter import PipelineAdapter, make_adapter
 from .settings import Settings, get_settings
 
@@ -36,7 +37,9 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
         with app.state.db.session() as s:
             s.execute(delete(m.SessionRow).where(m.SessionRow.expires_at < m.now_iso()))
         app.state.jobs.recover()  # meetings interrupted by a restart -> failed, the host can retry
+        app.state.mailer.start()
         yield
+        app.state.mailer.stop()
         app.state.jobs.shutdown()
 
     app = FastAPI(title="MeetingOne API", version="0.2.0", lifespan=lifespan,
@@ -50,6 +53,7 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
     app.state.introductions = directory.Introductions()
     app.state.usage_book = quota.UsageBook()
     app.state.jobs = JobRunner(app.state.db, app.state.adapter, settings)
+    app.state.mailer = Mailer(app.state.db, settings)
     errors.install(app)
 
     @app.middleware("http")
@@ -75,7 +79,7 @@ def create_app(settings: Settings | None = None, adapter: PipelineAdapter | None
 
 
 def routers() -> list[APIRouter]:
-    return [auth.router, users.router, voice.router, avatar.router, meetings.router, transcript.router,
+    return [auth.router, users.router, voice.router, avatar.router, meetings.router, plans.router, transcript.router,
             tasks.router, my_tasks.router, projects.router, flags.router, notifications.router, search.router,
             ask.router, export.router]
 

@@ -106,3 +106,19 @@ Run through the shared HTTPS link from **3 laptops and 1 phone**, Chrome and Edg
 | 60 | Host machine restarts, then `scripts\share.ps1` again | same `*.ts.net` link works; meetings and tasks are still there | |
 | 61 | `python -m backend.admin users` / `usage` / `lock <email>` on the host | usage per person; a locked account is signed out and cannot sign in | pytest |
 | 62 | `scripts\backup.ps1`, then restore the copy on another member's laptop (`--restore <copy> --to var`) | same meetings and tasks, audio plays | pytest |
+
+## Trello export (D20 plan 2)
+Once, with the team's real Trello workspace (`docs/trello-setup.md`) and the bot's keys in the host's `.env`.
+
+| # | Check | Expected | Auto |
+|---|---|---|---|
+| 63 | Start the server | the log says `Trello export: REAL` | |
+| 64 | Two members link their Trello account in the profile (or `PATCH /me`); one enters a wrong username | linked ones show their username; the wrong one gets "no Trello account has this username" | pytest (scripted) |
+| 65 | Confirm the demo meeting `[Demo xử lý sẵn]`, attached to a project | the confirm answers at once; `export_state` goes `pending` -> `done`; a private board named after the project appears with Cần làm / Đang làm / Xong | pytest (fake) |
+| 66 | Open the board as a linked project member, then as a member of another project | the first sees one card per approved task (name, members, due date in local time, description with quotes and link back; no card for removed tasks); the second does not see the board | |
+| 67 | Click "Mở trong MeetingOne" on a card | the meeting opens on the tasks tab | |
+| 68 | `python -m backend.services.export_trello <meeting_id>` twice | no new card (no duplicates) | pytest |
+| 69 | Remove a member from the project; then add them back | they lose the board, then get it back; a person added to the board by hand stays | pytest (scripted) |
+| 70 | As a member, flag an exported task; as host, fix it in Trello and resolve with a reply | the member gets the bell with the reply; the task in the app is unchanged | pytest |
+| 71 | A board with many cards: confirm a meeting, Retry, look at the log | no duplicates, no 429 errors (checks the limits in `trello-setup.md`, "Not checked") | |
+| 72 | Confirm a meeting before a member links; then that member links their Trello username | within a few seconds they are on the board and on the cards of their tasks; nothing else on the cards changed | pytest (scripted) |

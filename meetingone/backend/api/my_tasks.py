@@ -1,6 +1,7 @@
-"""/me/tasks ("My tasks"): my approved tasks of confirmed meetings, read-only. Since D20 people track their work in
-Notion, so there is no work status or progress note here. An assignee who thinks a task is wrong flags it for the
-host (only the host or project owner resolves it; the assignee can withdraw it).
+"""/me/tasks ("My tasks"): my approved tasks of confirmed meetings, read-only. Since D20 people track their work on
+their project's Trello board, so there is no work status or progress note here. An assignee who sees a problem with a
+task that is in Trello flags it here; the host or project owner fixes it in Trello and answers the flag (the assignee
+can withdraw it).
 D17: a task can have several assignees; each person sees and flags only their own part."""
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..services.notify import notify
-from . import work
+from . import serialize, work
 from .deps import current_user, db
 from .errors import conflict, invalid, not_found
 
@@ -43,8 +44,12 @@ def _item(s: Session, t: m.Task, mt: m.Meeting, user: m.User) -> dict:
 
 
 @router.get("/me/tasks")
-def my_tasks(project_id: int | None = None, s: Session = Depends(db), user: m.User = Depends(current_user)):
-    """Sorted by deadline (no deadline last). `flagged` = how many of them carry my own open flag."""
+def my_tasks(project_id: int | None = None, flag: str | None = None, s: Session = Depends(db),
+             user: m.User = Depends(current_user)):
+    """Sorted by deadline (no deadline last). `flagged` = how many of them carry my own open flag.
+    flag=open: only the tasks I flagged."""
+    if flag not in (None, "open"):
+        raise invalid("flag can only be open", {"field": "flag", "allowed": ["open"]})
     q = _mine(user)
     if project_id is not None:
         q = q.where(m.Meeting.project_id == project_id)
@@ -53,6 +58,8 @@ def my_tasks(project_id: int | None = None, s: Session = Depends(db), user: m.Us
     cache: dict = {}
     items = [work.work_item(s, t, mt, flags.get((t.meeting_id, t.task_id), []), cache, me=user.user_id,
                             private=True) for t, mt in rows]
+    if flag == "open":
+        items = [x for x in items if x["flag"]]
     items.sort(key=work.sort_key)
     projects = {x["project"]["project_id"]: x["project"] for x in items if x["project"]}
     return {"items": items, "flagged": sum(1 for x in items if x["flag"]),
@@ -71,6 +78,8 @@ def flag_task(meeting_id: str, task_id: str, body: FlagIn, s: Session = Depends(
               user: m.User = Depends(current_user)):
     """The flag stays open until the host resolves it or I withdraw it; the host and the project owner are notified."""
     t, mt = _row(s, user, meeting_id, task_id)
+    if not serialize.exported(t):  # before that the host fixes it before confirming, or retries the export
+        raise conflict("the task is not in Trello yet")
     if body.reason not in REASONS:
         raise invalid("unknown reason", {"field": "reason", "allowed": list(REASONS)})
     if _my_flag(s, t, user):

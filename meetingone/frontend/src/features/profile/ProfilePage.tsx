@@ -83,6 +83,57 @@ function AvatarEdit() {
   );
 }
 
+export const TRELLO_NAME = /^@?[a-zA-Z0-9_]{3,100}$/;
+
+/** Why linking a Trello account failed, in words for the person (the server checks the name with Trello, D22). */
+export function trelloErr(e: unknown): string | null {
+  if (!e) return null;
+  if (!(e instanceof ApiError)) return t.common.networkError;
+  if (e.status === 409) return e.details?.field === "trello_username" ? t.profile.trelloTaken : t.profile.trelloOff;
+  if (e.status === 422) return e.message.startsWith("no Trello") ? t.profile.trelloNotFound : t.profile.trelloBadFormat;
+  if (e.status === 502) return t.profile.trelloUnavailable;
+  return e.message;
+}
+
+/** Link my Trello account (D22, plan 3 screen 13): I am then put on my projects' boards and my task cards. The server
+ *  only checks that the name exists (accepted for the demo: 7 closed accounts). */
+function TrelloLink() {
+  const me = useUser();
+  const toast = useToast();
+  const link = useUpdateMe();
+  const [name, setName] = useState("");
+  const typed = name.trim();
+  const badFormat = !!typed && !TRELLO_NAME.test(typed);
+  const save = (value: string | null) =>
+    link.mutate({ trello_username: value }, {
+      onSuccess: () => { setName(""); toast(value ? t.profile.trelloLinkedToast : t.profile.trelloUnlinkedToast); },
+    });
+  return (
+    <Card className="form-card">
+      <h3>{t.profile.trello}</h3>
+      <p className="hint">{t.profile.trelloHint}</p>
+      {me.trello_username ? (
+        <div className="voice-file ok">
+          <Icon name="check" size={18} />
+          <div><b>{t.profile.trelloLinked(me.trello_username)}</b></div>
+          <Button variant="outline" size="sm" busy={link.isPending} onClick={() => save(null)}>{t.profile.trelloUnlink}</Button>
+        </div>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); if (typed && !badFormat) save(typed); }}>
+          <Field label={t.profile.trelloLabel} htmlFor="pfTrello" error={badFormat ? t.profile.trelloBadFormat : null}>
+            <Input id="pfTrello" value={name} maxLength={101} autoComplete="off" spellCheck={false}
+                   placeholder={t.profile.trelloPlaceholder} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          {trelloErr(link.error) && <p className="err-text" role="alert">{trelloErr(link.error)}</p>}
+          <div className="form-foot">
+            <Button type="submit" busy={link.isPending} disabled={!typed || badFormat}>{t.profile.trelloLink}</Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
 /** 17 · Profile (v3, two columns): identity + picture, name, display name, nicknames; voice sample; password. */
 export function ProfilePage() {
   const me = useUser();
@@ -144,6 +195,8 @@ export function ProfilePage() {
           </div>
         )}
       </Card>
+
+      <TrelloLink />
 
       <Card className="form-card">
         <h3>{t.profile.password}</h3>
