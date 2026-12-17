@@ -28,8 +28,8 @@ export function LoginPage() {
     <AuthLayout>
       <form className="auth" noValidate onSubmit={handleSubmit((v) => login.mutate(v, { onSuccess: () => nav(from, { replace: true }) }))}>
         <AuthTabs mode="signin" signupOpen={signupOpen} />
-        <h2>{t.auth.welcome}</h2>
-        <p className="sub">{t.auth.welcomeSub}</p>
+        <h2>{t.auth.signIn}</h2>
+        <p className="sub">{t.fig.loginSub}</p>
         <Field label={t.auth.email} htmlFor="siEmail">
           <Input id="siEmail" type="email" autoComplete="username" autoFocus {...register("email")} />
         </Field>

@@ -1,37 +1,30 @@
 import { forwardRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Input, LangSwitch, Logo } from "@/ui";
+import { Input, LangSwitch } from "@/ui";
+import logoUrl from "@/assets/logo.svg";
+import bgUrl from "@/assets/login-bg.svg";
 import { t } from "@/i18n";
 
-/** Sign in / Sign up / Voice sample (v3 "Tinh gọn"): the left column shows the brand, one sentence and one real-looking
- *  task card with its evidence chip (what the product does), the right column holds the form. */
+/** Sign in / Sign up / Voice sample (Figma v3 "Login / Default / Ver2"): the confetti field over the whole page, the
+ *  brand and one sentence on the left, the form in a white card on the right. */
 export function AuthLayout({ children }: { children: ReactNode }) {
-  const c = t.auth.card;
   return (
     <div className="auth-page">
+      <img className="auth-bg" src={bgUrl} width={1440} height={900} alt="" aria-hidden="true" />
       <div className="auth-left">
         <Link to="/login" className="brand">
-          <Logo size={28} />
+          <img src={logoUrl} width={32} height={32} alt="" />
           <span className="brand-name">{t.app}</span>
         </Link>
         <div className="hero">
-          <Badge tone="danger">{t.auth.badge}</Badge>
-          <h1>{t.auth.heroTitle}</h1>
-          <p>{t.auth.heroText}</p>
-          <div className="auth-card" aria-hidden="true">
-            <div className="auth-card-top">
-              <b>{c.task}</b>
-              <span className="auth-chip">{c.chip}</span>
-            </div>
-            <span className="auth-ev"><b>▶ 04:12</b>{c.quote}</span>
-            <span className="auth-card-status"><i className="sdot d-warning" />{c.status}</span>
-          </div>
+          <h1>{t.fig.loginHero[0]}<br />{t.fig.loginHero[1]}</h1>
+          <p>{t.fig.loginLead}</p>
         </div>
-        <ol className="auth-steps">{t.auth.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+        <span className="auth-foot">{t.fig.loginFoot}</span>
       </div>
       <div className="auth-right">
         <LangSwitch className="auth-lang" />
-        {children}
+        <main className="auth-box">{children}</main>
       </div>
     </div>
   );

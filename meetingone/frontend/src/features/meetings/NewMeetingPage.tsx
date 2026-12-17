@@ -12,6 +12,7 @@ import { useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Card, Field, Icon, Input, Select } from "@/ui";
 import { t } from "@/i18n";
+import { FlowSteps } from "./common";
 import { MAX_GUESTS, cleanName, foldName, guestError, guestNameError } from "./guestNames";
 import { uploadErrorText } from "./uploadErrors";
 
@@ -144,9 +145,11 @@ export function NewMeetingPage() {
   const uploading = progress !== null;
   return (
     <form className="form-col nm-page" noValidate onSubmit={submit}>
-      <div>
-        <h1 className="page-title">{t.newMeeting.title}</h1>
+      <div className="nm-head">
+        <div className="crumbs"><Link to="/">{t.nav.home}</Link><Icon name="chevron-right" size={14} />{t.fig.uploadTitle}</div>
+        <h1 className="page-title">{t.fig.uploadTitle}</h1>
         <p className="lead">{t.newMeeting.sub}</p>
+        <FlowSteps current={0} />
       </div>
 
       {/* v3 (Figma 09): meeting details on the left, the recording, consent and upload on the right */}
@@ -240,7 +243,7 @@ export function NewMeetingPage() {
           </div>
         ) : (
           <div className="file-row">
-            <Icon name="file" size={22} />
+            <span className="file-ic"><Icon name="wave" size={20} /></span>
             <div className="meta">
               <b>{file.name}</b>
               <span className="hint">{mb(file.size)}{uploading ? ` · ${t.newMeeting.uploading(Math.round((progress ?? 0) * 100))}` : ""}</span>
@@ -265,8 +268,15 @@ export function NewMeetingPage() {
         <span className="hint">{!file || !consent ? t.newMeeting.needBoth : ""}</span>
         {err && <p className="err-text" role="alert">{err}</p>}
         <Link className="btn btn-outline" to="/">{t.common.cancel}</Link>
-        <Button type="submit" busy={uploading} disabled={!file || !consent}>{t.newMeeting.submit}</Button>
+        <Button type="submit" busy={uploading} disabled={!file || !consent}><Icon name="upload-arrow" size={18} /> {t.newMeeting.submit}</Button>
       </div>
+
+      <Card className="form-card after-card">
+        <h3 className="sec-label">{t.fig.afterUpload}</h3>
+        <ol className="after-steps">
+          {t.fig.afterSteps.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}
+        </ol>
+      </Card>
       </div>
       </div>
     </form>

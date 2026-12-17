@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Project } from "@/api/types";
 import { useProjects } from "@/api/work";
-import { fmtShort } from "@/lib/time";
-import { Avatar, Button, Chip, Empty, ErrorBox, Icon, Pill, Spinner } from "@/ui";
+import { fmtDate } from "@/lib/time";
+import { Avatar, Button, Empty, ErrorBox, Icon, Spinner } from "@/ui";
+import { initials } from "@/ui/Avatar";
+import { projectTone } from "@/features/meetings/HomePage";
 import { t } from "@/i18n";
 import { ProjectForm } from "./ProjectForm";
 
@@ -16,67 +18,84 @@ export function Avatars({ people, size = 26 }: { people: { user_id: number; disp
   );
 }
 
-// project dot colours, same order as the sidebar list
-const DOTS = ["d-info", "d-success", "d-warning", "d-rec", "d-neutral"];
-
-/** v3 (Figma 12): dot + name, members · meetings, task count, avatars; flags and archived as pills. */
-function ProjectCard({ p, i }: { p: Project; i: number }) {
+/** Figma "Projects / Default" row: tinted initials, name + "role · people · meetings", member faces, the last meeting
+ *  as a date tile, flags, and the chevron tile. The whole row opens the project. */
+function ProjectRow({ p, i }: { p: Project; i: number }) {
   const st = p.stats;
+  const last = st.last_meeting_date;
   return (
-    <Link className="card pcard" to={`/projects/${p.project_id}`}>
-      <div className="pc-top">
-        <h3><i className={`sdot ${DOTS[i % DOTS.length]}`} aria-hidden="true" />{p.name}</h3>
-        <span className="desc">
-          {t.projects.peopleMeetings(p.members.length, st.meetings)}
-          {st.last_meeting_date ? ` · ${t.projects.lastMeeting(fmtShort(st.last_meeting_date))}` : ""}
+    <Link className={`card prow tone-${projectTone(i)}`} to={`/projects/${p.project_id}`} aria-label={t.fig.open(p.name)}>
+      <span className="hp-av" aria-hidden="true">{initials(p.name)}</span>
+      <span className="prow-name">
+        <b>{p.name}</b>
+        <small>{p.my_role === "owner" ? t.fig.roleOwner : t.fig.roleMember} · {t.fig.people(p.members.length)} · {t.fig.meetingsN(st.meetings)}</small>
+      </span>
+      <span className="prow-avs" aria-hidden="true">
+        {p.members.slice(0, 4).map((m) => <Avatar key={m.user_id} name={m.display_name} id={m.user_id} src={m.avatar_url} size={24} />)}
+      </span>
+      <span className="prow-next">
+        {last ? (
+          <span className="dt"><small>{t.fig.monthShort(Number(last.slice(5, 7)))}</small><b>{Number(last.slice(8, 10))}</b></span>
+        ) : <span className="dt none">{t.fig.noMeetingYet}</span>}
+        <span className="prow-nt">
+          <b>{last ? t.fig.lastMeetingLbl : t.fig.noMeetingYet}</b>
+          <small>{last ? fmtDate(last) : t.fig.noMeetingSub}</small>
         </span>
-      </div>
-      <span className="pc-prog">
-        <span className="pc-prog-row"><span>{t.project.taskCount}</span><span>{t.project.tasksN(st.tasks)}</span></span>
       </span>
-      <span className="pc-foot">
-        <Avatars people={p.members} size={22} />
-        {(st.flagged > 0 || p.archived) && (
-          <span className="chips">
-            {st.flagged > 0 && <Pill tone="danger">{t.projects.flags(st.flagged)}</Pill>}
-            {p.archived && <Pill>{t.projects.archivedPill}</Pill>}
-          </span>
-        )}
+      <span className="prow-chip">
+        {st.flagged > 0 && <span className="pill p-danger">{t.projects.flags(st.flagged)}</span>}
+        {p.archived && <span className="pill p-neutral">{t.projects.archivedPill}</span>}
       </span>
+      <span className="chev-tile" aria-hidden="true"><Icon name="chevron-right" size={20} /></span>
     </Link>
   );
 }
 
-/** 12 · Projects (v2): my projects as cards, Active / Archived, create a project. */
+type Tab = "all" | "owned" | "joined";
+
+/** 12 · Projects (Figma v3 "Projects / Default"): All / I own / I joined, one row per project, the archived ones
+ *  folded at the bottom; "New project" top right. */
 export function ProjectsPage() {
-  const [archived, setArchived] = useState(false);
+  const [tab, setTab] = useState<Tab>("all");
+  const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
-  const q = useProjects(archived);
-  const list = q.data?.items ?? [];
+  const q = useProjects(false);
+  const qa = useProjects(true);
+  const all = q.data?.items ?? [];
+  const owned = all.filter((p) => p.my_role === "owner");
+  const list = tab === "owned" ? owned : tab === "joined" ? all.filter((p) => p.my_role !== "owner") : all;
+  const archived = qa.data?.items ?? [];
+  const tabs: [Tab, string, number][] = [["all", t.fig.tabAll, all.length], ["owned", t.fig.tabOwned, owned.length], ["joined", t.fig.tabJoined, all.length - owned.length]];
   return (
     <>
       <header className="page-head">
         <div>
           <h1 className="page-title">{t.projects.title}</h1>
-          <p>{t.projects.counts(q.data?.active ?? 0, q.data?.archived ?? 0)}</p>
+          <p>{t.fig.projSub}</p>
         </div>
-        <Button onClick={() => setCreating(true)}><Icon name="plus" size={16} /> {t.projects.newProject}</Button>
+        <Button variant="outline" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> {t.fig.createProject}</Button>
       </header>
-      <div className="chips" role="group" aria-label={t.projects.filter}>
-        <Chip pressed={!archived} onClick={() => setArchived(false)}>{t.projects.active}</Chip>
-        <Chip pressed={archived} onClick={() => setArchived(true)}>{t.projects.archived}</Chip>
+      <div className="segmented" role="group" aria-label={t.projects.filter}>
+        {tabs.map(([k, label, n]) => (
+          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{label} <span className="n">{n}</span></button>
+        ))}
       </div>
       {q.isLoading ? <Spinner label={t.common.loading} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-        : list.length ? <div className="grid3c">{list.map((p, i) => <ProjectCard key={p.project_id} p={p} i={i} />)}</div>
-        : <div className="card empty">
-            {archived ? <Empty title={t.projects.noneArchived}>{t.projects.noneArchivedSub}</Empty> : <Empty title={t.projects.none}>{t.projects.noneSub}</Empty>}
-          </div>}
-      {!archived && (
-        <button className="dashed-card" type="button" onClick={() => setCreating(true)}>
-          <b>{t.projects.createCard}</b>
-          <span>{t.projects.createCardSub}</span>
-        </button>
+        : list.length ? <div className="prows">{list.map((p) => <ProjectRow key={p.project_id} p={p} i={all.indexOf(p)} />)}</div>
+        : (
+          <div className="card empty">
+            <Empty title={t.projects.none}>{t.projects.noneSub}</Empty>
+            <Button variant="outline" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> {t.fig.createProject}</Button>
+          </div>
+        )}
+      {archived.length > 0 && (
+        <div className="archived-fold">
+          <button type="button" className="fold-btn" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
+            <Icon name="archive" size={16} /> {t.fig.archivedN(archived.length)} <Icon name={showArchived ? "chevron-up" : "chevron-down"} size={14} />
+          </button>
+          {showArchived && <div className="prows">{archived.map((p, i) => <ProjectRow key={p.project_id} p={p} i={all.length + i} />)}</div>}
+        </div>
       )}
       {creating && <ProjectForm onClose={() => setCreating(false)} />}
     </>

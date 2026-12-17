@@ -3,26 +3,25 @@ import { Link } from "react-router-dom";
 import { useMeetingsPage } from "@/api/meetings";
 import type { Meeting } from "@/api/types";
 import { fmtDate, fmtMinutes } from "@/lib/time";
-import { Badge, Button, Empty, ErrorBox, Spinner } from "@/ui";
+import { Badge, Button, Empty, ErrorBox, Icon, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "./common";
 
 const PAGE = 20;
 
-/** One meeting in a list (Home "recent meetings" and the all-meetings page). */
+/** One meeting in a list (Figma "Calendar / Past" row): a date tile, title, "project · date · length · role", status. */
 export function MeetingRow({ m }: { m: Meeting }) {
   const [label, tone] = statusInfo(m);
+  const d = m.meeting_date;
   return (
-    <Link className="list-row" to={meetingLink(m)}>
-      <span className="row-main">
-        <span className="day">{m.meeting_date?.slice(8, 10) || "–"}</span>
-        <span>
-          <span className="t">{m.title || m.audio?.file_name || m.meeting_id}</span>
-          <small>
-            {m.project?.name ? `${m.project.name} · ` : ""}{fmtDate(m.meeting_date)}{m.audio?.duration_ms ? ` · ${fmtMinutes(m.audio.duration_ms)}` : ""} · {m.my_role === "host" ? t.common.host : t.common.member}
-            {m.is_demo ? ` · ${t.common.demoLabel}` : ""}
-          </small>
-        </span>
+    <Link className="tl-item" to={meetingLink(m)}>
+      <span className="dt"><small>{d ? t.fig.monthShort(Number(d.slice(5, 7))) : ""}</small><b>{d ? d.slice(8, 10) : "–"}</b></span>
+      <span className="tl-t">
+        <b>{m.title || m.audio?.file_name || m.meeting_id}</b>
+        <small>
+          {m.project?.name ? `${m.project.name} · ` : ""}{fmtDate(m.meeting_date)}{m.audio?.duration_ms ? ` · ${fmtMinutes(m.audio.duration_ms)}` : ""} · {m.my_role === "host" ? t.common.host : t.common.member}
+          {m.is_demo ? ` · ${t.common.demoLabel}` : ""}
+        </small>
       </span>
       <Badge tone={tone}>{label}</Badge>
     </Link>
@@ -42,9 +41,9 @@ export function MeetingsPage() {
           <h1 className="page-title">{t.meetingsList.title}</h1>
           <p>{t.meetingsList.sub(total)}</p>
         </div>
-        <Link className="btn btn-dark" to="/meetings/new">{t.nav.newMeeting}</Link>
+        <Link className="btn btn-dark" to="/meetings/new"><Icon name="upload-arrow" size={18} /> {t.fig.upload}</Link>
       </header>
-      <section className="card box">
+      <section className="card pd-card">
         {page.isLoading ? <Spinner label={t.common.loading} />
           : page.isError ? <ErrorBox error={page.error} onRetry={() => page.refetch()} />
           : !page.data?.items.length ? <Empty title={t.home.noMeetings}>{t.home.noMeetingsSub}</Empty>

@@ -1,4 +1,4 @@
-// OWNER: the Search member. Sidebar search box (slot added by the contract PR in AppShell).
+// OWNER: the Search member. The top-bar search pill (Figma v3 "Tìm hoặc hỏi AI"); Enter or "Search" opens /search?q=.
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "@/i18n";
@@ -28,17 +28,17 @@ export function SearchBox() {
   };
 
   return (
-    <form role="search" onSubmit={submit} className="px-2">
+    <form role="search" onSubmit={submit} className="top-search">
       <input
-        className="search"
         type="search"
         maxLength={200}
-        placeholder={t.search.placeholder}
-        aria-label={t.search.placeholder}
+        placeholder={t.fig.searchPlaceholder}
+        aria-label={t.fig.searchPlaceholder}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={onKeyDown}
       />
+      <button type="submit" className="go">{t.fig.searchGo}</button>
     </form>
   );
 }

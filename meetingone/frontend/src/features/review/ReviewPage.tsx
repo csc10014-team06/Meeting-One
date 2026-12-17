@@ -5,7 +5,7 @@ import { useMeeting, useTranscript } from "@/api/meetings";
 import { confirmBlockers, localBlockers, useConfirmMeeting, useSummary, useTasks, useUpdateTask, type TaskPatch } from "@/api/tasks";
 import type { Meeting, Task } from "@/api/types";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Banner, Button, Card, ErrorBox, Icon, Menu, Modal, Pill, Spinner, useToast } from "@/ui";
+import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
@@ -26,48 +26,50 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
   const low = !removed && task.confidence != null && task.confidence < LOW_CONFIDENCE;
   const eod = task.deadline?.endsWith("T23:59");
   return (
-    <div className={`rv-row ${removed ? "removed" : ""}`}>
-      <div>
-        <div className="t rv-title">{task.title}</div>
-        <div className="t-sub">
-          {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={m.meeting_id} ev={e} speaker={speakerName(e.speaker_id)} />)}
-          {removed && <span className="soft-pill">{t.v3.removedPill}</span>}
-          {task.source === "manual" && <Pill tone="info">{t.tasks.manual}</Pill>}
-          {low && <span className="soft-pill" title={t.review.lowConfidence}>{t.v3.aiCheck(Math.round((task.confidence ?? 0) * 100))}</span>}
+    <article className={`rv-card ${removed ? "removed" : ""}`}>
+      <div className="rv-top">
+        <span className="pill p-neutral">{removed ? t.fig.removedShort : t.fig.draft}</span>
+        <span className="rv-title">{task.title}</span>
+        {task.source === "manual" && <Pill tone="info">{t.tasks.manual}</Pill>}
+        {low && <span className="rv-low" title={t.review.lowConfidence}>{t.v3.aiCheck(Math.round((task.confidence ?? 0) * 100))}</span>}
+        <div className="rv-acts">
+          {removed
+            ? <Button variant="soft" size="sm" onClick={() => patch({ status: "draft" })} disabled={update.isPending}><Icon name="undo" size={14} /> {t.review.undo}</Button>
+            : <>
+                <Button variant="soft" size="sm" onClick={onEdit}><Icon name="edit" size={14} /> {t.review.edit}</Button>
+                <Button variant="soft" size="sm" disabled={update.isPending} onClick={() => patch({ status: "rejected" })}
+                        aria-label={`${t.review.remove}: ${task.title}`}>{t.review.remove}</Button>
+              </>}
         </div>
       </div>
-      {/* several people (D17): each change replaces the task's list at once */}
-      <AssigneePicker
-        compact
-        label={`${t.review.assignee}: ${task.title}`}
-        value={picked}
-        disabled={update.isPending || removed}
-        warn={!removed && needsPerson(picked)}
-        onChange={(next) => patch({ assignees: assigneesPayload(next) })}
-        options={personOptions(m)}
-      />
-      <div>
-        <input
-          type="datetime-local"
-          aria-label={`${t.review.deadline}: ${task.title}`}
-          defaultValue={task.deadline ?? ""}
-          key={task.deadline ?? "none"}
-          disabled={removed}
-          title={task.deadline_text ?? undefined}
-          onBlur={(e) => (e.target.value || null) !== task.deadline && patch({ deadline: e.target.value || null })}
+      <div className="rv-meta">
+        {/* several people (D17): each change replaces the task's list at once */}
+        <AssigneePicker
+          compact
+          label={`${t.review.assignee}: ${task.title}`}
+          value={picked}
+          disabled={update.isPending || removed}
+          warn={!removed && needsPerson(picked)}
+          onChange={(next) => patch({ assignees: assigneesPayload(next) })}
+          options={personOptions(m)}
         />
-        {!removed && (task.deadline_text && !task.deadline ? <span className="dl-help">{t.v3.spoken(task.deadline_text)}</span>
-          : eod ? <span className="dl-help">{t.v3.defaultEod}</span> : null)}
+        <label className="rv-due">
+          <Icon name="calendar" size={14} />
+          <input
+            type="datetime-local"
+            aria-label={`${t.review.deadline}: ${task.title}`}
+            defaultValue={task.deadline ?? ""}
+            key={task.deadline ?? "none"}
+            disabled={removed}
+            title={task.deadline_text ?? undefined}
+            onBlur={(e) => (e.target.value || null) !== task.deadline && patch({ deadline: e.target.value || null })}
+          />
+        </label>
+        {!removed && (task.deadline_text ? <span className="rv-said">{t.fig.said(task.deadline_text)}</span>
+          : eod ? <span className="rv-said">{t.v3.defaultEod}</span> : null)}
+        {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={m.meeting_id} ev={e} speaker={speakerName(e.speaker_id)} />)}
       </div>
-      <div className="acts">
-        {removed
-          ? <button type="button" className="link-btn restore" onClick={() => patch({ status: "draft" })} disabled={update.isPending}>{t.review.keep}</button>
-          : <Menu label={`${t.v3.more}: ${task.title}`} items={[
-              { label: t.common.edit, onSelect: onEdit },
-              { label: t.review.remove, danger: true, disabled: update.isPending, onSelect: () => patch({ status: "rejected" }) },
-            ]} />}
-      </div>
-    </div>
+    </article>
   );
 }
 
@@ -125,19 +127,18 @@ export function ReviewPage() {
 
   return (
     <>
-      <MeetingHead m={m} heading={t.review.title} lead={t.review.lead} right={<>
+      <MeetingHead m={m} step={3} heading={t.review.title} lead={t.review.lead} right={<>
         {m.project && <span className="meta-chip">{m.project.name} · {t.meeting.participants(m.participants.length)}</span>}
         <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t.review.addShort}</Button>
       </>} />
       <SummaryBar meetingId={id} />
-      <Card className="panel">
-        <div className="panel-head">
-          <h2>{t.review.found} <span className="count">{list.length}</span></h2>
-        </div>
-        <div className="rv-head"><span>{t.cols.task}</span><span>{t.cols.assignee}</span><span>{t.cols.deadline}</span><span /></div>
+      <div className="rv-panel-head">
+        <h2>{t.review.found} <span className="count">{list.length}</span></h2>
+      </div>
+      <div className="rv-list">
         {list.length ? list.map((x) => <Row key={x.task_id} m={m} task={x} speakerName={speakerName} onEdit={() => setEditing(x)} />)
           : <p className="empty">{t.tasks.none}</p>}
-      </Card>
+      </div>
 
       <div className={`confirm-bar sticky-bar ${ready ? "ok" : "blocked"}`}>
         <span className="msg" title={unassigned.length ? t.review.barUnassigned(unassigned.length) : kept ? t.review.barReady(kept) : t.review.barNothing}>

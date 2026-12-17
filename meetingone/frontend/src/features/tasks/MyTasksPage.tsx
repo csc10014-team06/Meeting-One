@@ -132,13 +132,14 @@ export function MyTasksPage() {
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         : !all.length ? <section className="card empty"><Empty title={t.tm.empty}>{t.tm.emptySub}</Empty></section>
         : (
-          <section className="card tbl-card" style={{ padding: "8px 12px" }}>
-            <table className="tbl tm-list">
-              <thead><tr><th>{t.cols.task}</th><th>{t.tm.colProject}</th><th>{t.cols.deadline}</th><th>{t.tm.colFlag}</th><th /></tr></thead>
-              <tbody>
+          <section className="tm-wrap">
+            {/* Figma "My Tasks / Default": one card per task; explicit roles keep it a table for screen readers */}
+            <table className="tbl tm-list" role="table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.cols.task}</th><th role="columnheader">{t.tm.colProject}</th><th role="columnheader">{t.cols.deadline}</th><th role="columnheader">{t.tm.colFlag}</th><th role="columnheader"><span className="sr-only">{t.v3.more}</span></th></tr></thead>
+              <tbody role="rowgroup">
                 {items.map((x) => (
-                  <tr key={key(x)}>
-                    <td className="t">
+                  <tr key={key(x)} role="row" className={x.flag ? "flagged" : ""}>
+                    <td className="t" role="cell">
                       {x.title}
                       <small>
                         <Link className="link-btn" to={`/meetings/${x.meeting.meeting_id}?tab=tasks`}>{x.meeting.title || x.meeting.meeting_date}</Link>
@@ -146,10 +147,10 @@ export function MyTasksPage() {
                         {x.evidence.slice(0, 1).map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={x.meeting.meeting_id} ev={e} />)}
                       </small>
                     </td>
-                    <td>{x.project ? <Link className="link-btn" to={`/projects/${x.project.project_id}`}>{x.project.name}</Link> : t.project.noProject}</td>
-                    <td><DuePill deadline={x.deadline} /></td>
-                    <td><FlagCell task={x} /></td>
-                    <td style={{ textAlign: "right" }}>
+                    <td role="cell" className="tm-proj">{x.project ? <Link className="link-btn" to={`/projects/${x.project.project_id}`}>{x.project.name}</Link> : t.project.noProject}</td>
+                    <td role="cell" className="tm-due"><DuePill deadline={x.deadline} /></td>
+                    <td role="cell" className="tm-flag"><FlagCell task={x} /></td>
+                    <td role="cell" className="tm-act">
                       <Actions task={x} onFlag={() => setFlagging(x)}
                                onWithdraw={() => withdraw.mutate(x, { onSuccess: () => toast(t.tm.withdrawn), onError: (e) => toast(errorText(e)) })} />
                     </td>

@@ -42,11 +42,14 @@ function setup() {
   return today;
 }
 
-test("D20 home: no task or flag cards; projects newest first, the arrow opens meetings, the name opens the project", () => {
+test("D20 home: featured meeting + waiting card, no task cards; projects newest first, the arrow opens meetings", () => {
   setup();
-  const cards = screen.getByRole("region", { name: t.home.myMeetings });
-  expect(within(cards).getAllByText(/./, { selector: ".kpi-label" }).map((x) => x.textContent)).toEqual([t.home.toConfirm, t.home2.processingN]);
-  const box = screen.getByRole("region", { name: new RegExp(t.home3.recentProjects) });
+  const top = screen.getByRole("region", { name: t.home.myMeetings });
+  // nothing needs me (all confirmed): the newest meeting is featured, the waiting count is 0
+  expect(within(top).getByRole("heading", { name: "Họp tới" })).toBeInTheDocument();
+  expect(within(top).getByText(t.fig.waiting)).toBeInTheDocument();
+  expect(within(top).getByText("0")).toBeInTheDocument();
+  const box = screen.getByRole("region", { name: t.fig.projectsSec });
   const names = within(box).getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/projects/")).map((a) => a.getAttribute("href"));
   expect(names).toEqual(["/projects/8", "/projects/7"]); // Tết had the latest meeting
   const arrow = screen.getByRole("button", { name: t.home3.showMeetings("Library app") });

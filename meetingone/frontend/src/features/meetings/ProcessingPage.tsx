@@ -55,7 +55,7 @@ export function ProcessingPage() {
 
   return (
     <>
-      <MeetingHead m={m} crumb={t.processing.crumb} />
+      <MeetingHead m={m} step={1} crumb={t.processing.crumb} />
       <div className="banner info proc-info"><Icon name="info" size={16} /> {t.processing.leave}</div>
 
       {st.status === "awaiting_speakers" && (
