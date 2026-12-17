@@ -9,6 +9,7 @@ import { EvidenceChip } from "@/player/EvidenceChip";
 import { Button, Chip, Menu, DuePill, Empty, ErrorBox, Modal, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { FlagPill } from "./AssigneeStatus";
+import { TrelloLink } from "@/features/meetings/TrelloExport";
 import { errorText } from "@/api/errorText";
 
 const REASONS: FlagReason[] = ["not_my_task", "wrong_description", "wrong_deadline", "not_a_task", "blocked", "other"];
@@ -151,6 +152,7 @@ export function MyTasksPage() {
                     <td role="cell" className="tm-due"><DuePill deadline={x.deadline} /></td>
                     <td role="cell" className="tm-flag"><FlagCell task={x} /></td>
                     <td role="cell" className="tm-act">
+                      <TrelloLink url={x.trello_url} title={x.title} />
                       <Actions task={x} onFlag={() => setFlagging(x)}
                                onWithdraw={() => withdraw.mutate(x, { onSuccess: () => toast(t.tm.withdrawn), onError: (e) => toast(errorText(e)) })} />
                     </td>

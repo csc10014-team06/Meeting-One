@@ -7,6 +7,7 @@ import { EvidenceChip } from "@/player/EvidenceChip";
 import { Banner, Card, DuePill, Empty, ErrorBox, Pill, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { AssigneeList } from "@/features/tasks/AssigneeStatus";
+import { TrelloLink } from "./TrelloExport";
 
 export const reviewTone = { draft: "warning", approved: "success", rejected: "neutral" } as const;
 
@@ -81,7 +82,7 @@ export function TasksTab({ m, transcript }: { m: Meeting; transcript?: Transcrip
                   <AssigneeList rows={x.assignees} />
                 </td>
                 <td title={x.deadline_text ?? undefined}><DuePill deadline={x.deadline} /></td>
-                <td><TaskStatus task={x} /></td>
+                <td><span className="status-cell"><TaskStatus task={x} /><TrelloLink url={x.trello_url} title={x.title} /></span></td>
               </tr>
             ))}
           </tbody>

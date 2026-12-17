@@ -15,14 +15,15 @@ export function meetingLink(m: Pick<Meeting, "meeting_id" | "status" | "review_s
   return `${base}/processing`;
 }
 
-export function statusInfo(m: Pick<Meeting, "status" | "review_state">): [string, Tone] {
+export function statusInfo(m: Pick<Meeting, "status" | "review_state"> & { export_state?: Meeting["export_state"] }): [string, Tone] {
   if (m.status === "failed") return [t.status.failed, "danger"];
   if (m.status === "awaiting_speakers") return [t.status.awaiting_speakers, "warning"];
-  if (m.status === "done") return m.review_state === "confirmed" ? [t.status.confirmed, "success"] : [t.status.in_review, "info"];
+  if (m.status === "done" && m.review_state === "confirmed") return m.export_state === "done" ? [t.trello.exported, "success"] : [t.status.confirmed, "success"];
+  if (m.status === "done") return [t.status.in_review, "info"];
   return [t.status[m.status] ?? m.status, "info"];
 }
 
-export function StatusPill({ m }: { m: Pick<Meeting, "status" | "review_state"> }) {
+export function StatusPill({ m }: { m: Pick<Meeting, "status" | "review_state" | "export_state"> }) {
   const [label, tone] = statusInfo(m);
   return <Badge tone={tone}>{label}</Badge>;
 }

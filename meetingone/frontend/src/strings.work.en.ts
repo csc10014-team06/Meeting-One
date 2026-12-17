@@ -256,6 +256,23 @@ export const workEn: typeof workVi = {
     noSamples: (names: string) => `No voice sample yet: ${names}. Name these people by hand.`,
     suggestedPct: (p: number) => `Suggested · ${p}% match`,
   },
+  trello: {
+    state: {
+      pending: "Sending the tasks to Trello…",
+      done: "Tasks sent to Trello",
+      partial: "Only part of the tasks reached Trello",
+      failed: "The tasks could not be sent to Trello",
+      skipped: "Not sent to Trello",
+      fake: "Test export: nothing was sent to a real Trello board",
+    } as Record<string, string>,
+    doneSub: "Each task has a card on the project's Trello board. The tasks are managed in Trello from now on.",
+    fakeSub: "The server has no Trello keys. Once real keys are set, press Retry to send the tasks to the project's board.",
+    cantRetry: "Could not retry: the server has no real Trello keys, the export is already running, or nothing is left to send.",
+    retry: "Retry",
+    retried: "Sent to Trello again.",
+    open: "Open in Trello",
+    exported: "In Trello",
+  },
   plans: {
     calendar: "Meetings",
     calendarSub: "Meetings you host or are invited to, in time order.",

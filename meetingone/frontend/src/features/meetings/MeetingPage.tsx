@@ -10,6 +10,7 @@ import { SummaryTab, TasksTab } from "./DetailTabs";
 import { ExportDialog } from "./ExportDialog";
 import { DeleteMeetingDialog, canDeleteMeeting } from "./DeleteMeeting";
 import { AskPanel } from "@/features/ask/AskPanel";
+import { ExportBanner } from "./TrelloExport";
 
 /** 06 · Details (Summary | Tasks | Transcript) and 09 · Finalized meeting (read-only state). */
 export function MeetingPage() {
@@ -65,6 +66,7 @@ export function MeetingPage() {
       <DeleteMeetingDialog m={m} open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)} />
       {/* the host already has the "Review" button in the header; the banner tells participants why tasks are hidden */}
       {m.review_state === "in_review" && m.my_role !== "host" && <Banner kind="info">{t.meeting.inReviewBanner}</Banner>}
+      <ExportBanner m={m} />
       <div className={hasTranscript ? "md-grid" : undefined}>
       <div className="md-main">
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>

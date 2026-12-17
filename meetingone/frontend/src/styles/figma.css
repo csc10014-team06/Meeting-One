@@ -758,3 +758,13 @@ svg.icon { stroke-width: 1.8; }
 .nm-plan-row .dt { width: 52px; height: 52px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 12px; background: #e6f8f4; color: #00796a; }
 .nm-plan-row .dt small { font-size: 10px; font-weight: 700; letter-spacing: .6px; }
 .nm-plan-row .dt b { font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+
+/* ---------- Trello export (Meeting Detail: "Đã chuyển … sang Trello") ---------- */
+.trello-bar { align-items: center; gap: 12px; padding: 14px 16px 14px 18px; }
+.trello-bar .tb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.trello-bar .tb-text b { font-size: 13px; font-weight: 700; }
+.trello-bar .tb-text small { font-size: 12px; font-weight: 500; opacity: .85; }
+.trello-bar .btn { background: #fff; flex-shrink: 0; }
+.trello-link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink-900); text-decoration: underline; white-space: nowrap; }
+.status-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.tm-list .tm-act { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }

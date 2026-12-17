@@ -255,6 +255,23 @@ export const workVi = {
     noSamples: (names: string) => `Chưa có mẫu giọng: ${names}. Đặt tên những người này bằng tay.`,
     suggestedPct: (p: number) => `Gợi ý · khớp ${p}%`,
   },
+  trello: {
+    state: {
+      pending: "Đang chuyển việc sang Trello…",
+      done: "Đã chuyển việc sang Trello",
+      partial: "Mới chuyển được một phần việc sang Trello",
+      failed: "Chưa chuyển được việc sang Trello",
+      skipped: "Chưa chuyển sang Trello",
+      fake: "Xuất thử: chưa có việc nào lên Trello thật",
+    } as Record<string, string>,
+    doneSub: "Mỗi việc đã có thẻ trên bảng Trello của dự án. Từ giờ việc được quản lý ở Trello.",
+    fakeSub: "Máy chủ chưa có khoá Trello. Khi đã có khoá thật, bấm Thử lại để gửi các việc lên bảng của dự án.",
+    cantRetry: "Chưa gửi lại được: máy chủ chưa có khoá Trello thật, việc đang được gửi, hoặc không còn việc nào cần gửi.",
+    retry: "Thử lại",
+    retried: "Đã gửi lại sang Trello.",
+    open: "Mở trong Trello",
+    exported: "Đã xuất Trello",
+  },
   plans: {
     calendar: "Lịch họp",
     calendarSub: "Cuộc họp bạn chủ trì hoặc được mời, theo thời gian.",
