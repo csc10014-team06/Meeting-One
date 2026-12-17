@@ -17,6 +17,9 @@ import { ProcessingPage } from "@/features/meetings/ProcessingPage";
 import { SpeakersPage } from "@/features/meetings/SpeakersPage";
 import { MeetingsPage } from "@/features/meetings/MeetingsPage";
 import { HelpPage } from "@/features/meetings/HelpPage";
+import { PlansPage } from "@/features/plans/PlansPage";
+import { PlanPage } from "@/features/plans/PlanPage";
+import { PlanFormPage } from "@/features/plans/PlanFormPage";
 import { SidebarProjects } from "@/features/meetings/common";
 import { PlayerBar } from "@/player/PlayerBar";
 import { AppShell } from "./AppShell";
@@ -41,6 +44,10 @@ export const router = createBrowserRouter([
       { path: "/meetings/:id/speakers", element: <SpeakersPage /> },
       { path: "/meetings/:id/review", element: <ReviewPage /> },
       { path: "/meetings/:id", element: <MeetingPage /> },
+      { path: "/plans", element: <PlansPage /> },
+      { path: "/plans/new", element: <PlanFormPage key="new" /> },
+      { path: "/plans/:id", element: <PlanPage /> },
+      { path: "/plans/:id/edit", element: <PlanFormPage key="edit" /> },
       { path: "/projects", element: <ProjectsPage /> },
       { path: "/projects/:id", element: <ProjectPage /> },
       { path: "/tasks", element: <MyTasksPage /> },

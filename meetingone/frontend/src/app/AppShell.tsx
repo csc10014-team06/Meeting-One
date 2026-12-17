@@ -17,7 +17,7 @@ import { setViewAs, useViewAs } from "./viewAs";
 const NAV: [string, string, string][] = [
   ["/", "home", t.nav.home],
   ["/projects", "folder", t.nav2.projects],
-  ["/meetings", "calendar", t.fig.meetings],
+  ["/plans", "calendar", t.plans.calendar],
   ["/tasks", "check-square", t.fig.myTasks],
 ];
 
@@ -64,13 +64,12 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
       <button type="button" className="drawer-scrim" aria-label={t.fig.closeMenu} tabIndex={-1} onClick={() => setDrawer(false)} />
       <aside id="app-sidebar" className="sidebar" aria-label={t.a11y.nav}>
         <div className="brand-row"><Brand /></div>
-        {/* Figma has "Schedule a meeting" (dark) over "Upload a recording" (soft); scheduling has no screens yet, so the
-            upload is the one main action until it does */}
-        <Link to="/meetings/new" className="side-cta"><Icon name="upload-arrow" size={18} /> {t.fig.upload}</Link>
+        <Link to="/plans/new" className="side-cta"><Icon name="plus" size={18} /> {t.plans.schedule}</Link>
+        <Link to="/meetings/new" className="side-cta soft"><Icon name="upload-arrow" size={18} /> {t.fig.upload}</Link>
         <nav className="nav">
           <div className="nav-group">{t.fig.general}</div>
           {NAV.map(([to, icon, label]) => (
-            <NavLink key={to} to={to} end={to === "/" || to === "/meetings"} className={item}>
+            <NavLink key={to} to={to} end={to === "/"} className={item}>
               <span className="nav-icon"><Icon name={icon} size={18} /></span>
               <span className="nav-label">{label}</span>
             </NavLink>

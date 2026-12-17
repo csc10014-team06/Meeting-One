@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PROCESSING, useMeetings } from "@/api/meetings";
 import { useProjects } from "@/api/work";
-import type { Meeting, Project } from "@/api/types";
+import { minutesBetween, nowVN, planPhase, usePlans } from "@/api/plans";
+import type { Meeting, MeetingPlan, Project } from "@/api/types";
 import { useUser } from "@/app/AuthProvider";
 import { useViewAs } from "@/app/viewAs";
 import { fmtDate, fmtLongDate, todayIso } from "@/lib/time";
@@ -142,6 +143,41 @@ function WaitingCard({ items }: { items: Meeting[] }) {
   );
 }
 
+/** Figma "Cuộc họp tiếp theo" for a planned meeting: eyebrow with the project, title, "when · Meet · people · role",
+ *  Join Google Meet + Agenda, and the countdown (or "live"). */
+function NextPlan({ p, now }: { p: MeetingPlan; now: string }) {
+  const phase = planPhase(p, now);
+  const mins = Math.max(0, minutesBetween(now, p.starts_at));
+  const today = p.starts_at.slice(0, 10) === now.slice(0, 10);
+  const people = new Set([...p.attendees.map((a) => a.user_id), p.organizer?.user_id]).size;
+  return (
+    <section className="next-card" aria-labelledby="next-title">
+      <div className="next-inner">
+        <div className="next-main">
+          <span className="next-eyebrow"><i className="sdot d-info" aria-hidden="true" />{t.fig.eyebrowNext} · {p.project?.name ?? t.plans.noProject}</span>
+          <h2 id="next-title">{p.title}</h2>
+          <p>
+            {today ? t.plans.today : fmtLongDate(p.starts_at)} {p.starts_at.slice(11, 16)}–{p.ends_at.slice(11, 16)}
+            {p.meet_url ? " · Google Meet" : ""} · {t.plans.people(people)} · {p.my_role === "organizer" ? t.plans.youHost : t.plans.hosts(p.organizer?.display_name ?? "?")}
+          </p>
+          <div className="next-actions">
+            {p.meet_url && <a className="btn btn-dark" href={p.meet_url} target="_blank" rel="noopener noreferrer">{t.plans.joinMeet} <Icon name="external" size={16} /></a>}
+            <Link className={`btn ${p.meet_url ? "btn-soft" : "btn-dark"}`} to={`/plans/${p.plan_id}`}>{t.plans.agendaTitle}</Link>
+          </div>
+        </div>
+        <div className="next-count">
+          {phase === "live" ? <span className="pill p-info">{t.plans.live}</span> : mins < 1440 ? (
+            <>
+              <span className="n">{mins < 60 ? mins : Math.round(mins / 60)}<small> {mins < 60 ? t.fig.minUnit : t.fig.hourUnit}</small></span>
+              <span className="l">{t.fig.untilStart}</span>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const MAX_PROJECTS = 8;
 
 /** 01 · Home (Figma v3 "S2 - Default"): greeting, the featured meeting and what is waiting for me, then my projects
@@ -159,6 +195,10 @@ export function HomePage() {
   const processing = all.filter((m) => PROCESSING.includes(m.status)).sort(newestFirst);
   const waiting = [...needsMe, ...processing];
   const featured = needsMe[0] ?? [...all].sort(newestFirst)[0];
+  const [now] = useState(() => nowVN());
+  const plans = usePlans({ from: now.slice(0, 10) });
+  // the next planned meeting (live or ahead) takes the featured card; else the meeting that needs me
+  const nextPlan = (plans.data?.items ?? []).find((p) => ["live", "upcoming"].includes(planPhase(p, now)));
   const projs = [...(projects.data?.items ?? [])].sort(byRecent).slice(0, MAX_PROJECTS);
   const inProject = (pid: number) => all.filter((m) => m.project?.project_id === pid).sort(newestFirst);
   const loose = all.filter((m) => !m.project).sort(newestFirst);
@@ -179,7 +219,8 @@ export function HomePage() {
         : meetings.isError ? <ErrorBox error={meetings.error} onRetry={() => meetings.refetch()} />
         : (
           <div className="home-top" role="region" aria-label={t.home.myMeetings}>
-            {featured ? <FeaturedMeeting m={featured} needs={!!needsMe[0]} />
+            {nextPlan ? <NextPlan p={nextPlan} now={now} />
+              : featured ? <FeaturedMeeting m={featured} needs={!!needsMe[0]} />
               : <section className="card next-empty"><Empty title={t.home2.noProjects}>{t.fig.noMeetingsYet}</Empty></section>}
             <WaitingCard items={waiting} />
           </div>

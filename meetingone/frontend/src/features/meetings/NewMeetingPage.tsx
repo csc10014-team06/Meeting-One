@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useUserSearch } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { keys, uploadMeeting, useServerFlags } from "@/api/meetings";
+import { usePlan } from "@/api/plans";
 import type { UserBrief } from "@/api/types";
 import { useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
@@ -50,7 +51,9 @@ export function NewMeetingPage() {
   const me = useUser();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const linkedId = Number(params.get("plan") ?? 0);
+  const linked = usePlan(linkedId);
   const projects = useProjects(false);
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(newMeetingSchema),
@@ -69,11 +72,29 @@ export function NewMeetingPage() {
   // preselected from a project page (?project=ID): fill its members once the list is loaded
   const filled = useRef(false);
   useEffect(() => {
-    if (filled.current || !projects.data) return;
+    if (filled.current || !projects.data || linkedId > 0) return; // a linked plan fills these itself
     filled.current = true;
     const pre = getValues("project") || String(projects.data.items[0]?.project_id ?? "");
     if (pre) chooseProject(pre);
   }, [projects.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ?plan=ID (from a planned meeting): fill title, date, project and people from the plan once it is loaded
+  const planFilled = useRef(false);
+  useEffect(() => {
+    const pl = linked.data;
+    if (!pl || planFilled.current) return;
+    planFilled.current = true;
+    setValue("title", pl.title);
+    setValue("meeting_date", pl.starts_at.slice(0, 10));
+    if (pl.project) setValue("project", String(pl.project.project_id));
+    const ids = new Set<number>();
+    setValue("people", [pl.organizer, ...pl.attendees].filter((u): u is UserBrief => !!u && u.user_id !== me.user_id && !ids.has(u.user_id) && !!ids.add(u.user_id)));
+  }, [linked.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the server needs the project owner among the participants (403 otherwise): add them when the plan left them out
+  useEffect(() => {
+    const owner = projects.data?.items.find((x) => String(x.project_id) === project)?.members.find((x) => x.user_id === ownerId);
+    if (!linked.data || !owner || owner.user_id === me.user_id || people.some((x) => x.user_id === owner.user_id)) return;
+    setValue("people", [...people, owner]);
+  }, [linked.data, projects.data, project, ownerId, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const file = watch("file");
   const consent = watch("consent");
   const [q, setQ] = useState("");
@@ -129,6 +150,7 @@ export function NewMeetingPage() {
     form.append("meeting_date", v.meeting_date);
     form.append("participant_ids", v.people.map((p) => p.user_id).join(","));
     if (v.project) form.append("project_id", v.project);
+    if (linked.data) form.append("plan_id", String(linked.data.plan_id));
     for (const g of guestList) form.append("guest_names", g);
     setErr(null);
     setProgress(0);
@@ -155,6 +177,19 @@ export function NewMeetingPage() {
       {/* v3 (Figma 09): meeting details on the left, the recording, consent and upload on the right */}
       <div className="nm-grid">
       <div className="nm-col">
+      {linked.data && (
+        <Card className="form-card nm-plan">
+          <span className="field-label">{t.plans.linkedPlan} <span className="opt">{t.plans.optional}</span></span>
+          <div className="nm-plan-row">
+            <span className="dt"><small>{t.fig.monthShort(Number(linked.data.starts_at.slice(5, 7)))}</small><b>{linked.data.starts_at.slice(8, 10)}</b></span>
+            <span className="tl-t">
+              <b>{linked.data.title}</b>
+              <small>{linked.data.starts_at.slice(11, 16)}–{linked.data.ends_at.slice(11, 16)} · {t.plans.hosts(linked.data.organizer?.display_name ?? "?")}</small>
+            </span>
+            <button type="button" className="link-btn" onClick={() => { const n = new URLSearchParams(params); n.delete("plan"); setParams(n, { replace: true }); }}>{t.plans.unlinkPlan}</button>
+          </div>
+        </Card>
+      )}
       <Card className="form-card">
         <h3>{t.nm2.secProject}</h3>
         <Field label={t.nm2.project} htmlFor="nmProject">

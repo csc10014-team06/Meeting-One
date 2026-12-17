@@ -6,6 +6,7 @@ import type { Guest, Meeting, ProjectBrief, Task, TaskAssignee, Transcript, User
 // v0.3 contract: each feature owns its own mock file; this file only spreads them in.
 import { askHandlers } from "./ask";
 import { searchHandlers } from "./search";
+import { planHandlers } from "./plans";
 
 const A = "/api/v1";
 const now = () => new Date().toISOString();
@@ -191,4 +192,5 @@ export const handlers = [
   http.get(`${A}/me/voice-sample`, () => (me?.has_voice_sample ? HttpResponse.json({ sample_id: 1, duration_ms: 31000, consent_at: now(), created_at: now() }) : err(404, "not_found", "no voice sample"))),
   ...searchHandlers,
   ...askHandlers,
+  ...planHandlers({ me: () => (me ? brief(me) : null), users: () => users.map(brief) }),
 ];

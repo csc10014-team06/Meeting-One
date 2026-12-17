@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useUserSearch } from "@/api/auth";
 import { useServerFlags } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import { useMeetings, useSetMeetingProject } from "@/api/meetings";
-import type { Meeting, MyTask, ProjectOverview } from "@/api/types";
+import { nowVN, planPhase, usePlans } from "@/api/plans";
+import type { Meeting, MeetingPlan, MyTask, ProjectOverview } from "@/api/types";
 import { useProjectMember, useProjectOverview, useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { asViewed, useViewAs } from "@/app/viewAs";
@@ -128,21 +129,47 @@ function TimelineRow({ m }: { m: Meeting }) {
   );
 }
 
+/** A planned meeting in the project timeline: time tile today (dark) or date tile, "when · host", "Upcoming" / "Live". */
+function PlanTimelineRow({ p, now }: { p: MeetingPlan; now: string }) {
+  const live = planPhase(p, now) === "live";
+  const today = p.starts_at.slice(0, 10) === now.slice(0, 10);
+  return (
+    <Link className="tl-item" to={`/plans/${p.plan_id}`}>
+      {today ? <span className="dt time">{p.starts_at.slice(11, 16)}</span>
+        : <span className="dt"><small>{t.fig.monthShort(Number(p.starts_at.slice(5, 7)))}</small><b>{p.starts_at.slice(8, 10)}</b></span>}
+      <span className="tl-t">
+        <b>{p.title}</b>
+        <small>{fmtDate(p.starts_at)}, {p.starts_at.slice(11, 16)}–{p.ends_at.slice(11, 16)} · {p.my_role === "organizer" ? t.plans.youHost : t.plans.hosts(p.organizer?.display_name ?? "?")}</small>
+      </span>
+      <span className={`pill ${live ? "p-info" : "p-neutral"} tl-pill`}>{live ? t.plans.live : t.plans.upcomingBadge}</span>
+    </Link>
+  );
+}
+
 /** Figma "Project Detail / Owner": timeline of meetings and tasks per member on the left; the meeting summaries and
  *  the members on the right. */
 function Overview({ d, onMembers }: { d: ProjectOverview; onMembers: () => void }) {
   const st = d.project.stats;
+  const [now] = useState(() => nowVN());
+  const plans = usePlans({ from: now.slice(0, 10), project_id: d.project.project_id });
+  const upcoming = (plans.data?.items ?? []).filter((x) => planPhase(x, now) !== "ended").slice(0, 4);
   return (
     <div className="pd-grid">
       <div className="col-stack">
         <section className="card pd-card" aria-labelledby="pd-tl">
           <h2 id="pd-tl" className="sec-label">{t.fig.timeline}</h2>
+          {upcoming.length > 0 && (
+            <>
+              <h3 className="pd-sub">{t.plans.upcoming}</h3>
+              <div className="tl-list">{upcoming.map((x) => <PlanTimelineRow key={x.plan_id} p={x} now={now} />)}</div>
+            </>
+          )}
           {d.meetings.length ? (
             <>
               <h3 className="pd-sub">{t.fig.pastMeetings}</h3>
               <div className="tl-list">{d.meetings.slice(0, 6).map((m) => <TimelineRow key={m.meeting_id} m={m} />)}</div>
             </>
-          ) : <Empty title={t.project.noMeetings}>{t.project.noMeetingsSub}</Empty>}
+          ) : !upcoming.length && <Empty title={t.project.noMeetings}>{t.project.noMeetingsSub}</Empty>}
         </section>
         <section className="card pd-card" aria-labelledby="pd-bm">
           <h2 id="pd-bm" className="sec-label">{t.fig.tasksByMember}</h2>
@@ -306,6 +333,7 @@ export function ProjectPage() {
   const tab = (["overview", "meetings", "tasks", "members"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
   const q = useProjectOverview(pid);
   const projects = useProjects(false);
+  const nav = useNavigate();
   const view = useViewAs();
   const [settings, setSettings] = useState(false);
   const [attach, setAttach] = useState(false);
@@ -336,8 +364,11 @@ export function ProjectPage() {
           {p.description && <p className="pd-desc">{p.description}</p>}
         </div>
         <div className="pd-actions">
-          {!p.archived && <Link className="btn btn-dark" to={`/meetings/new?project=${p.project_id}`}><Icon name="plus" size={18} /> {t.project.newMeeting}</Link>}
-          {owner && <Menu label={t.v3.more} items={[{ label: t.project.settings, onSelect: () => setSettings(true) }]} />}
+          {!p.archived && <Link className="btn btn-dark" to={`/plans/new?project=${p.project_id}`}><Icon name="plus" size={18} /> {t.plans.scheduleForProject}</Link>}
+          <Menu label={t.v3.more} items={[
+            !p.archived && { label: t.fig.upload, onSelect: () => nav(`/meetings/new?project=${p.project_id}`) },
+            owner && { label: t.project.settings, onSelect: () => setSettings(true) },
+          ]} />
         </div>
       </header>
       <nav className="tabs" aria-label={t.project.sections}>
