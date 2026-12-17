@@ -4,9 +4,9 @@ import { useUserSearch } from "@/api/auth";
 import { useServerFlags } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import { useMeetings, useSetMeetingProject } from "@/api/meetings";
-import { nowVN, planPhase, usePlans } from "@/api/plans";
+import { planPhase, useNowVN, usePlans } from "@/api/plans";
 import type { Meeting, MeetingPlan, MyTask, ProjectOverview } from "@/api/types";
-import { useProjectMember, useProjectOverview, useProjects } from "@/api/work";
+import { useProjectMember, useProjectOverview } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { asViewed, useViewAs } from "@/app/viewAs";
 import { fmtDate, fmtShort } from "@/lib/time";
@@ -150,7 +150,7 @@ function PlanTimelineRow({ p, now }: { p: MeetingPlan; now: string }) {
  *  the members on the right. */
 function Overview({ d, onMembers }: { d: ProjectOverview; onMembers: () => void }) {
   const st = d.project.stats;
-  const [now] = useState(() => nowVN());
+  const now = useNowVN();
   const plans = usePlans({ from: now.slice(0, 10), project_id: d.project.project_id });
   const upcoming = (plans.data?.items ?? []).filter((x) => planPhase(x, now) !== "ended").slice(0, 4);
   return (
@@ -332,7 +332,6 @@ export function ProjectPage() {
   const [params, setParams] = useSearchParams();
   const tab = (["overview", "meetings", "tasks", "members"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
   const q = useProjectOverview(pid);
-  const projects = useProjects(false);
   const nav = useNavigate();
   const view = useViewAs();
   const [settings, setSettings] = useState(false);
@@ -343,14 +342,13 @@ export function ProjectPage() {
   const d = { ...q.data, meetings: q.data.meetings.map((m) => asViewed(m, view)) };
   const p = d.project;
   const owner = p.owner?.user_id === me.user_id;
-  const pIndex = Math.max(0, (projects.data?.items ?? []).findIndex((x) => x.project_id === p.project_id));
   const tabs: [Tab, string][] = [["overview", t.project.tabs.overview], ["meetings", t.project.tabs.meetings(d.meetings.length)],
     ["tasks", t.project.tabs.tasks(d.tasks.length)], ["members", t.project.tabs.members(p.members.length)]];
   return (
     <>
       <div className="crumbs"><Link to="/projects">{t.projects.title}</Link><Icon name="chevron-right" size={14} />{p.name}</div>
       <header className="pd-head">
-        <span className={`hp-av tone-${projectTone(pIndex)}`} aria-hidden="true">{initials(p.name)}</span>
+        <span className={`hp-av tone-${projectTone(p.project_id)}`} aria-hidden="true">{initials(p.name)}</span>
         <div className="pd-title">
           <div className="pd-title-row">
             <h1 className="page-title">{p.name}</h1>

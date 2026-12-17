@@ -93,9 +93,9 @@ export function SidebarProjects() {
   return (
     <div className="recent">
       <div className="section-label">{t.nav2.projectsLabel}</div>
-      {items.map((p, i) => (
+      {items.map((p) => (
         <NavLink key={p.project_id} to={`/projects/${p.project_id}`} title={p.name}>
-          <i className={`sdot d-${DOTS[i % DOTS.length]}`} aria-hidden="true" />{p.name}
+          <i className={`sdot d-${DOTS[(((p.project_id - 1) % DOTS.length) + DOTS.length) % DOTS.length]}`} aria-hidden="true" />{p.name}
         </NavLink>
       ))}
     </div>

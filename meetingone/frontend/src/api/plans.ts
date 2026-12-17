@@ -1,5 +1,6 @@
 // Planned meetings (D20/D21: /meeting-plans). Times are local "YYYY-MM-DDTHH:MM" in Asia/Ho_Chi_Minh, as the server
 // stores and checks them; the helpers below compare them with "now" in that zone, whatever the browser's zone is.
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { wk } from "./work";
@@ -78,6 +79,22 @@ export function nowVN(now: Date = new Date()): string {
     timeZone: VN, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(now).map((x) => [x.type, x.value]));
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+/** nowVN() that moves on every 30 s, so countdowns, "live" and "ended" change without a reload. */
+export function useNowVN(everyMs = 30_000): string {
+  const [now, setNow] = useState(() => nowVN());
+  useEffect(() => {
+    const id = setInterval(() => setNow(nowVN()), everyMs);
+    return () => clearInterval(id);
+  }, [everyMs]);
+  return now;
+}
+
+/** "25 phút", "1 giờ 30 phút", "3 ngày": whole units, never rounded up. */
+export function splitMinutes(mins: number): { d: number; h: number; m: number } {
+  const m = Math.max(0, Math.floor(mins));
+  return { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60), m: m % 60 };
 }
 
 export type PlanPhase = "upcoming" | "live" | "ended" | "cancelled";

@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { minutesBetween, nowVN, planPhase, usePlans } from "@/api/plans";
+import { minutesBetween, planPhase, useNowVN, usePlans } from "@/api/plans";
 import type { MeetingPlan } from "@/api/types";
 import { useProjects } from "@/api/work";
 import { fmtLongDate } from "@/lib/time";
@@ -29,11 +28,11 @@ function MeetButton({ p, strong }: { p: MeetingPlan; strong: boolean }) {
 
 /** Figma "Calendar / Upcoming" row: time (today) or date tile, title + "time · Meet · people", project chip, host,
  *  live badge, and the Join / Upload / Open action on the right. The title opens the plan. */
-export function PlanRow({ p, i, today, now, strong, projectIndex }: {
-  p: MeetingPlan; i: number; today: string; now: string; strong?: boolean; projectIndex: (id: number) => number;
+export function PlanRow({ p, i, today, now, strong }: {
+  p: MeetingPlan; i: number; today: string; now: string; strong?: boolean;
 }) {
   const phase = planPhase(p, now);
-  const tone = p.project ? projectTone(projectIndex(p.project.project_id)) : "neutral";
+  const tone = p.project ? projectTone(p.project.project_id) : "neutral";
   const left = phase === "live" ? minutesBetween(now, p.ends_at) : 0;
   const host = p.my_role === "organizer" ? t.plans.youHost : t.plans.hosts(p.organizer?.display_name ?? "?");
   const sub = [
@@ -93,20 +92,20 @@ export function PlansPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "past" ? "past" : "upcoming";
   const project = params.get("project") ?? "";
-  const [now] = useState(() => nowVN());
+  const now = useNowVN();
   const today = now.slice(0, 10);
   const projects = useProjects(false);
   const pid = project ? Number(project) : undefined;
-  const up = usePlans({ from: today, project_id: pid });
+  const up = usePlans({ from: today, project_id: pid, include_cancelled: true });
   const past = usePlans({ from: shiftDays(today, -PAST_DAYS), to: today, project_id: pid, include_cancelled: true });
-  const upItems = (up.data?.items ?? []).filter((p) => ["upcoming", "live"].includes(planPhase(p, now)));
+  // ahead or live, and the cancelled ones that were still ahead (shown struck through, so nobody waits for them)
+  const upItems = (up.data?.items ?? []).filter((p) => ["upcoming", "live"].includes(planPhase(p, now)) || (p.status === "cancelled" && p.ends_at > now));
   const pastItems = (past.data?.items ?? []).filter((p) => ["ended", "cancelled"].includes(planPhase(p, now))).reverse();
   const q = tab === "past" ? past : up;
   const items = tab === "past" ? pastItems : upItems;
   const all = projects.data?.items ?? [];
-  const projectIndex = (id: number) => Math.max(0, all.findIndex((x) => x.project_id === id));
   const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ tab, project, ...next }).filter(([k, v]) => v && !(k === "tab" && v === "upcoming"))), { replace: true });
-  const firstStrong = upItems[0]?.plan_id;
+  const firstStrong = upItems.find((p) => p.status !== "cancelled")?.plan_id;
   return (
     <>
       <header className="page-head">
@@ -140,7 +139,7 @@ export function PlansPage() {
               <section key={day} aria-label={dayLabel(day, today)}>
                 <h2 className="plan-day">{dayLabel(day, today)}</h2>
                 <div className="plan-list">
-                  {list.map((p, i) => <PlanRow key={p.plan_id} p={p} i={i} today={today} now={now} strong={p.plan_id === firstStrong} projectIndex={projectIndex} />)}
+                  {list.map((p, i) => <PlanRow key={p.plan_id} p={p} i={i} today={today} now={now} strong={p.plan_id === firstStrong} />)}
                 </div>
               </section>
             ))}

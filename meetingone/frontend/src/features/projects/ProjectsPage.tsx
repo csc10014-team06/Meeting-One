@@ -20,11 +20,11 @@ export function Avatars({ people, size = 26 }: { people: { user_id: number; disp
 
 /** Figma "Projects / Default" row: tinted initials, name + "role · people · meetings", member faces, the last meeting
  *  as a date tile, flags, and the chevron tile. The whole row opens the project. */
-function ProjectRow({ p, i }: { p: Project; i: number }) {
+function ProjectRow({ p }: { p: Project }) {
   const st = p.stats;
   const last = st.last_meeting_date;
   return (
-    <Link className={`card prow tone-${projectTone(i)}`} to={`/projects/${p.project_id}`} aria-label={t.fig.open(p.name)}>
+    <Link className={`card prow tone-${projectTone(p.project_id)}`} to={`/projects/${p.project_id}`} aria-label={t.fig.open(p.name)}>
       <span className="hp-av" aria-hidden="true">{initials(p.name)}</span>
       <span className="prow-name">
         <b>{p.name}</b>
@@ -82,10 +82,12 @@ export function ProjectsPage() {
       </div>
       {q.isLoading ? <Spinner label={t.common.loading} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-        : list.length ? <div className="prows">{list.map((p) => <ProjectRow key={p.project_id} p={p} i={all.indexOf(p)} />)}</div>
+        : list.length ? <div className="prows">{list.map((p) => <ProjectRow key={p.project_id} p={p} />)}</div>
         : (
           <div className="card empty">
-            <Empty title={t.projects.none}>{t.projects.noneSub}</Empty>
+            {all.length && tab === "owned" ? <Empty title={t.fig.noneOwned}>{t.fig.noneOwnedSub}</Empty>
+              : all.length && tab === "joined" ? <Empty title={t.fig.noneJoined}>{t.fig.noneJoinedSub}</Empty>
+              : <Empty title={t.projects.none}>{t.projects.noneSub}</Empty>}
             <Button variant="outline" onClick={() => setCreating(true)}><Icon name="plus" size={18} /> {t.fig.createProject}</Button>
           </div>
         )}
@@ -94,7 +96,7 @@ export function ProjectsPage() {
           <button type="button" className="fold-btn" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
             <Icon name="archive" size={16} /> {t.fig.archivedN(archived.length)} <Icon name={showArchived ? "chevron-up" : "chevron-down"} size={14} />
           </button>
-          {showArchived && <div className="prows">{archived.map((p, i) => <ProjectRow key={p.project_id} p={p} i={all.length + i} />)}</div>}
+          {showArchived && <div className="prows">{archived.map((p) => <ProjectRow key={p.project_id} p={p} />)}</div>}
         </div>
       )}
       {creating && <ProjectForm onClose={() => setCreating(false)} />}

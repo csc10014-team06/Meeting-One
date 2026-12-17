@@ -19,9 +19,10 @@ test("upcoming plans are grouped by day, the live one first with its Join button
   const day = now.slice(0, 10);
   const later = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10) + 2)).toISOString().slice(0, 10);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  qc.setQueryData([...pk.plans, { from: day, project_id: undefined }], { items: [
+  qc.setQueryData([...pk.plans, { from: day, project_id: undefined, include_cancelled: true }], { items: [
     plan(1, "Đang họp", `${day}T00:00`, `${day}T23:59`),
     plan(2, "Họp sau", `${later}T10:00`, `${later}T11:00`, { meet_url: null, meet_state: "none" }),
+    plan(3, "Họp đã huỷ", `${later}T14:00`, `${later}T15:00`, { status: "cancelled" }),
   ] });
   qc.setQueryData([...wk.projects, false], { items: [], active: 0, archived: 0 });
   render(<QueryClientProvider client={qc}><MemoryRouter><PlansPage /></MemoryRouter></QueryClientProvider>);
@@ -32,4 +33,8 @@ test("upcoming plans are grouped by day, the live one first with its Join button
   expect(within(days[0]).getByRole("link", { name: new RegExp(t.plans.joinMeet) })).toHaveAttribute("href", "https://meet.google.com/aaa-bbbb-ccc");
   expect(within(days[1]).getByText(t.plans.meetLater)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Họp sau/ })).toHaveAttribute("href", "/plans/2");
+  // a cancelled plan that was still ahead stays in Upcoming, marked, without a Join button
+  const cancelled = screen.getByText("Họp đã huỷ").closest(".plan-row")!;
+  expect(within(cancelled as HTMLElement).getByText(t.plans.cancelled)).toBeInTheDocument();
+  expect(within(cancelled as HTMLElement).queryByRole("link", { name: new RegExp(t.plans.joinMeet) })).toBeNull();
 });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useMeeting } from "@/api/meetings";
-import { canEditPlan, minutesBetween, nowVN, planPhase, useCancelPlan, useCreateMeetLink, usePlan, type PlanPhase } from "@/api/plans";
+import { canEditPlan, minutesBetween, planPhase, useNowVN, useCancelPlan, useCreateMeetLink, usePlan, type PlanPhase } from "@/api/plans";
 import type { MeetingPlan } from "@/api/types";
 import { errorText } from "@/api/errorText";
 import { fmtLongDate } from "@/lib/time";
@@ -80,7 +80,7 @@ export function PlanPage() {
   const toast = useToast();
   const cancel = useCancelPlan(Number(id));
   const [asking, setAsking] = useState(false);
-  const [now] = useState(() => nowVN());
+  const now = useNowVN();
   if (q.isError) return q.error instanceof ApiError && q.error.status === 404 ? <Navigate to="/plans" replace /> : <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data) return <Spinner label={t.common.loading} />;
   const p = q.data;

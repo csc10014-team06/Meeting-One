@@ -1,4 +1,4 @@
-import { canEditPlan, minutesBetween, nowVN, planPhase } from "./plans";
+import { canEditPlan, minutesBetween, nowVN, planPhase, splitMinutes } from "./plans";
 import type { MeetingPlan } from "./types";
 
 const plan = (x: Partial<MeetingPlan>): MeetingPlan => ({
@@ -27,4 +27,9 @@ test("only the organizer edits, and only before the start", () => {
 
 test("minutesBetween crosses days", () => {
   expect(minutesBetween("2026-12-31T23:30", "2027-01-01T00:15")).toBe(45);
+});
+
+test("countdowns never round up: 90 min is 1 h 30, not 2 h", () => {
+  expect(splitMinutes(90)).toEqual({ d: 0, h: 1, m: 30 });
+  expect(splitMinutes(59.9)).toEqual({ d: 0, h: 0, m: 59 });
 });

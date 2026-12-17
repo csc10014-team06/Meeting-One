@@ -2,10 +2,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PROCESSING, useMeetings } from "@/api/meetings";
 import { useProjects } from "@/api/work";
-import { minutesBetween, nowVN, planPhase, usePlans } from "@/api/plans";
+import { minutesBetween, planPhase, splitMinutes, useNowVN, usePlans } from "@/api/plans";
 import type { Meeting, MeetingPlan, Project } from "@/api/types";
 import { useUser } from "@/app/AuthProvider";
-import { useViewAs } from "@/app/viewAs";
+import { asViewed, useViewAs } from "@/app/viewAs";
 import { fmtDate, fmtLongDate, todayIso } from "@/lib/time";
 import { Badge, Empty, ErrorBox, Icon, Spinner } from "@/ui";
 import { initials } from "@/ui/Avatar";
@@ -19,9 +19,10 @@ const newestFirst = (a: Meeting, b: Meeting) => (b.meeting_date ?? "").localeCom
 export const byRecent = (a: Project, b: Project) =>
   (b.stats.last_meeting_date ?? "").localeCompare(a.stats.last_meeting_date ?? "") || a.name.localeCompare(b.name);
 
-/** Figma project colours, in order: blue, teal, pink, purple, yellow (avatar tint + sub-line ink + sidebar dot). */
+/** Figma project colours, in order: blue, teal, pink, purple, yellow (avatar tint + sub-line ink + sidebar dot).
+ *  Chosen from the project id, so a project keeps its colour on every page, archived or not. */
 export const PROJECT_TONES = ["blue", "teal", "pink", "purple", "yellow"] as const;
-export const projectTone = (i: number) => PROJECT_TONES[i % PROJECT_TONES.length];
+export const projectTone = (projectId: number) => PROJECT_TONES[(((projectId - 1) % PROJECT_TONES.length) + PROJECT_TONES.length) % PROJECT_TONES.length];
 
 const needsNames = (m: Meeting) => m.my_role === "host" && m.status === "awaiting_speakers";
 const needsReview = (m: Meeting) => m.my_role === "host" && m.status === "done" && m.review_state === "in_review";
@@ -138,7 +139,7 @@ function WaitingCard({ items }: { items: Meeting[] }) {
           })}
         </ul>
       ) : <p className="hint">{t.fig.noWaiting}</p>}
-      <Link className="see-all" to="/meetings">{t.fig.seeAllN(items.length)} <Icon name="arrow-right" size={14} /></Link>
+      <Link className="see-all" to="/meetings">{t.fig.allMeetings} <Icon name="arrow-right" size={14} /></Link>
     </section>
   );
 }
@@ -148,6 +149,7 @@ function WaitingCard({ items }: { items: Meeting[] }) {
 function NextPlan({ p, now }: { p: MeetingPlan; now: string }) {
   const phase = planPhase(p, now);
   const mins = Math.max(0, minutesBetween(now, p.starts_at));
+  const left = splitMinutes(mins);
   const today = p.starts_at.slice(0, 10) === now.slice(0, 10);
   const people = new Set([...p.attendees.map((a) => a.user_id), p.organizer?.user_id]).size;
   return (
@@ -168,7 +170,7 @@ function NextPlan({ p, now }: { p: MeetingPlan; now: string }) {
         <div className="next-count">
           {phase === "live" ? <span className="pill p-info">{t.plans.live}</span> : mins < 1440 ? (
             <>
-              <span className="n">{mins < 60 ? mins : Math.round(mins / 60)}<small> {mins < 60 ? t.fig.minUnit : t.fig.hourUnit}</small></span>
+              <span className="n">{mins < 60 ? mins : left.h}<small> {mins < 60 ? t.fig.minUnit : `${t.fig.hourUnit}${left.m ? ` ${left.m} ${t.fig.minUnit}` : ""}`}</small></span>
               <span className="l">{t.fig.untilStart}</span>
             </>
           ) : null}
@@ -190,12 +192,13 @@ export function HomePage() {
   const [open, setOpen] = useState<Set<number | "none">>(new Set());
   const toggle = (k: number | "none") => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
-  const all = meetings.data?.items ?? [];
+  // "view as member" (demo): my hosted meetings read as a member's, so no host actions or "needs you" chips
+  const all = (meetings.data?.items ?? []).map((m) => asViewed(m, view));
   const needsMe = view === "host" ? all.filter((m) => needsNames(m) || needsReview(m)).sort(newestFirst) : [];
   const processing = all.filter((m) => PROCESSING.includes(m.status)).sort(newestFirst);
   const waiting = [...needsMe, ...processing];
   const featured = needsMe[0] ?? [...all].sort(newestFirst)[0];
-  const [now] = useState(() => nowVN());
+  const now = useNowVN();
   const plans = usePlans({ from: now.slice(0, 10) });
   // the next planned meeting (live or ahead) takes the featured card; else the meeting that needs me
   const nextPlan = (plans.data?.items ?? []).find((p) => ["live", "upcoming"].includes(planPhase(p, now)));
@@ -221,7 +224,7 @@ export function HomePage() {
           <div className="home-top" role="region" aria-label={t.home.myMeetings}>
             {nextPlan ? <NextPlan p={nextPlan} now={now} />
               : featured ? <FeaturedMeeting m={featured} needs={!!needsMe[0]} />
-              : <section className="card next-empty"><Empty title={t.home2.noProjects}>{t.fig.noMeetingsYet}</Empty></section>}
+              : <section className="card next-empty"><Empty title={t.home.noMeetings}>{t.fig.noMeetingsYet}</Empty></section>}
             <WaitingCard items={waiting} />
           </div>
         )}
@@ -238,7 +241,7 @@ export function HomePage() {
             : (
               <div className="hp-projects">
                 {projs.map((p) => (
-                  <ProjectRow key={p.project_id} project={p} meetings={inProject(p.project_id)} tone={projectTone((projects.data?.items ?? []).indexOf(p))}
+                  <ProjectRow key={p.project_id} project={p} meetings={inProject(p.project_id)} tone={projectTone(p.project_id)}
                               open={open.has(p.project_id)} onToggle={() => toggle(p.project_id)} />
                 ))}
               </div>

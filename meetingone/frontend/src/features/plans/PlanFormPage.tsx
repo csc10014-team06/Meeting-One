@@ -44,7 +44,8 @@ function PlanForm({ initial, planId }: { initial?: PlanDraft; planId?: number })
 
   const fillFromProject = (pid: string) => {
     const p = projects.data?.items.find((x) => String(x.project_id) === pid);
-    setD((x) => ({ ...x, project: pid, people: p ? p.members.filter((m) => m.user_id !== me.user_id) : x.people }));
+    // add the project's members to whoever is already invited (never drop someone added by hand)
+    setD((x) => ({ ...x, project: pid, people: p ? [...x.people, ...p.members.filter((m) => m.user_id !== me.user_id && !x.people.some((y) => y.user_id === m.user_id))] : x.people }));
   };
   // ?project=ID from a project page: fill its members once the projects are loaded (create only)
   const filled = useRef(false);
