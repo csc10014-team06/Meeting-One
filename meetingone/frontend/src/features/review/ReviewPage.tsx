@@ -140,6 +140,7 @@ export function ReviewPage() {
           : <p className="empty">{t.tasks.none}</p>}
       </div>
 
+      {!m.project && kept > 0 && <Banner kind="warn">{t.trello.noProjectWarn}</Banner>}
       <div className={`confirm-bar sticky-bar ${ready ? "ok" : "blocked"}`}>
         <span className="msg" title={unassigned.length ? t.review.barUnassigned(unassigned.length) : kept ? t.review.barReady(kept) : t.review.barNothing}>
           <i className={`sdot d-${unassigned.length ? "warning" : "success"}`} aria-hidden="true" />
@@ -157,7 +158,7 @@ export function ReviewPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t.review.confirmTitle}
-        description={kept ? t.review.confirmText(kept) : t.review.confirmTextNone}
+        description={kept ? (m.project ? t.trello.confirmTrello(kept, m.project.name) : t.review.confirmText(kept)) : t.review.confirmTextNone}
         footer={<>
           <Button variant="outline" onClick={() => setConfirmOpen(false)}>{t.common.cancel}</Button>
           <Button busy={confirm.isPending} disabled={!ready}

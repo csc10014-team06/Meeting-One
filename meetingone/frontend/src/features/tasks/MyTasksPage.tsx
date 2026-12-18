@@ -6,10 +6,10 @@ import { useFlagTask, useMyTasks, useWithdrawFlag } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { fmtAgo } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Button, Chip, Menu, DuePill, Empty, ErrorBox, Modal, Select, Spinner, useToast } from "@/ui";
+import { Button, Chip, Menu, DuePill, Empty, ErrorBox, Icon, Modal, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { FlagPill } from "./AssigneeStatus";
-import { TrelloLink } from "@/features/meetings/TrelloExport";
+import { TrelloLink, TrelloLinkBanner } from "@/features/meetings/TrelloExport";
 import { errorText } from "@/api/errorText";
 
 const REASONS: FlagReason[] = ["not_my_task", "wrong_description", "wrong_deadline", "not_a_task", "blocked", "other"];
@@ -22,6 +22,23 @@ export function othersFlagged(task: Pick<MyTask, "flag" | "flags">): string | nu
 
 const key = (x: MyTask) => `${x.meeting.meeting_id}/${x.task_id}`;
 const byDeadline = (a: MyTask, b: MyTask) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9");
+
+function loadHidden(userId: number): Set<string> {
+  try {
+    const raw = localStorage.getItem(`mo_hidden_tasks_${userId}`);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveHidden(userId: number, ids: Set<string>) {
+  try {
+    localStorage.setItem(`mo_hidden_tasks_${userId}`, JSON.stringify([...ids]));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 /** Row actions: a flagged task keeps its Withdraw button; otherwise one ⋯ menu with Flag / Open meeting. */
 function Actions({ task, onFlag, onWithdraw }: { task: MyTask; onFlag: () => void; onWithdraw: () => void }) {
@@ -108,30 +125,57 @@ function useParticipants(task: MyTask) {
 /** 14 · My tasks (D20): every confirmed task assigned to me, from every project, read-only. Work status and the
  *  board were removed (tasks are managed in Notion after export); here I can only flag a wrong task for the host. */
 export function MyTasksPage() {
+  const me = useUser();
   const q = useMyTasks();
   const withdraw = useWithdrawFlag();
   const toast = useToast();
   const [proj, setProj] = useState<number | "all">("all");
+  const [showHidden, setShowHidden] = useState(false);
+  const [hidden, setHidden] = useState<Set<string>>(() => loadHidden(me.user_id));
   const [flagging, setFlagging] = useState<MyTask | null>(null);
   const all = q.data?.items ?? [];
-  const items = all.filter((x) => proj === "all" || x.project?.project_id === proj).sort(byDeadline);
+  const toggleHide = (x: MyTask) => {
+    const k = key(x);
+    setHidden((prev) => {
+      const next = new Set(prev);
+      const wasHidden = next.has(k);
+      if (wasHidden) next.delete(k);
+      else next.add(k);
+      saveHidden(me.user_id, next);
+      toast(wasHidden ? t.tm.unhiddenToast : t.tm.hiddenToast);
+      if (wasHidden && !all.some((item) => next.has(key(item)))) setShowHidden(false);
+      return next;
+    });
+  };
+  const hiddenCount = all.filter((x) => hidden.has(key(x))).length;
+  const items = all
+    .filter((x) => (proj === "all" || x.project?.project_id === proj) && (showHidden ? hidden.has(key(x)) : !hidden.has(key(x))))
+    .sort(byDeadline);
   return (
     <>
       <header className="page-head">
         <div>
           <h1 className="page-title">{t.tm.title}</h1>
-          <p>{t.tm.sub}</p>
+          <p>{t.trello.myTasksNote}</p>
         </div>
+        <a className="btn btn-outline btn-sm" href="https://trello.com" target="_blank" rel="noopener noreferrer">
+          {t.trello.openTrello} <Icon name="external" size={14} />
+        </a>
       </header>
+      {!me.trello_username && <TrelloLinkBanner text={t.trello.linkBannerMyTasks} />}
       <div className="chips" role="group" aria-label={t.tm.filterProject}>
-        <Chip pressed={proj === "all"} onClick={() => setProj("all")}>{t.tm.allProjects}</Chip>
+        <Chip pressed={!showHidden && proj === "all"} onClick={() => { setShowHidden(false); setProj("all"); }}>{t.tm.allProjects}</Chip>
         {(q.data?.projects ?? []).map((p) => (
-          <Chip key={p.project_id} pressed={proj === p.project_id} onClick={() => setProj(p.project_id)}>{p.name}</Chip>
+          <Chip key={p.project_id} pressed={!showHidden && proj === p.project_id} onClick={() => { setShowHidden(false); setProj(p.project_id); }}>{p.name}</Chip>
         ))}
+        {hiddenCount > 0 && (
+          <Chip pressed={showHidden} onClick={() => setShowHidden((v) => !v)}>{t.tm.hiddenTab(hiddenCount)}</Chip>
+        )}
       </div>
       {q.isLoading ? <Spinner label={t.common.loading} />
         : q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
         : !all.length ? <section className="card empty"><Empty title={t.tm.empty}>{t.tm.emptySub}</Empty></section>
+        : !items.length ? <section className="card empty"><Empty title={t.tm.allHidden}>{t.tm.allHiddenSub}</Empty></section>
         : (
           <section className="tm-wrap">
             {/* Figma "My Tasks / Default": one card per task; explicit roles keep it a table for screen readers */}
@@ -153,8 +197,11 @@ export function MyTasksPage() {
                     <td role="cell" className="tm-flag"><FlagCell task={x} /></td>
                     <td role="cell" className="tm-act">
                       <TrelloLink url={x.trello_url} title={x.title} />
-                      <Actions task={x} onFlag={() => setFlagging(x)}
-                               onWithdraw={() => withdraw.mutate(x, { onSuccess: () => toast(t.tm.withdrawn), onError: (e) => toast(errorText(e)) })} />
+                      <Button variant="soft" size="sm" onClick={() => toggleHide(x)}>{showHidden ? t.tm.unhide : t.tm.hide}</Button>
+                      {!showHidden && (
+                        <Actions task={x} onFlag={() => setFlagging(x)}
+                                 onWithdraw={() => withdraw.mutate(x, { onSuccess: () => toast(t.tm.withdrawn), onError: (e) => toast(errorText(e)) })} />
+                      )}
                     </td>
                   </tr>
                 ))}

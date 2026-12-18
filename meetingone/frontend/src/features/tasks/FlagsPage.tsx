@@ -7,6 +7,7 @@ import { fmtAgo, fmtDeadline } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Avatar, Button, Chip, Empty, ErrorBox, Menu, Modal, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { TrelloLink } from "@/features/meetings/TrelloExport";
 import { errorText } from "@/api/errorText";
 
 type Mode = "keep" | "edit" | "reassign" | "remove";
@@ -126,6 +127,7 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
           { label: t.flags.reassign, onSelect: () => onAct("reassign") },
           { label: t.flags.remove, danger: true, onSelect: () => onAct("remove") },
         ]} />
+        <TrelloLink url={tk.trello_url} title={tk.title} />
       </div>
     </article>
   );

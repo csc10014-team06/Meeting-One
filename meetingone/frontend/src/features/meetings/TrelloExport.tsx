@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/meetings";
 import { useRetryExport } from "@/api/tasks";
@@ -47,6 +48,22 @@ export function ExportBanner({ m }: { m: Meeting }) {
         {state === "fake" && host && <small>{t.trello.fakeSub}</small>}
       </span>
       {again}
+      {(state === "done" || state === "partial") && (
+        <a className="btn btn-outline btn-sm" href="https://trello.com" target="_blank" rel="noopener noreferrer">
+          {t.trello.openBoard} <Icon name="external" size={14} />
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** Prompt shown when the current user has not linked a Trello account yet (Figma: My Tasks / Project Detail). */
+export function TrelloLinkBanner({ text }: { text: string }) {
+  return (
+    <div className="banner info trello-bar" role="status">
+      <Icon name="info" size={16} />
+      <span className="tb-text"><span>{text}</span></span>
+      <Link className="btn btn-outline btn-sm" to="/profile">{t.trello.goProfile}</Link>
     </div>
   );
 }

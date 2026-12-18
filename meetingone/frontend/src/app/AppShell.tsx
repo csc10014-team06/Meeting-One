@@ -109,6 +109,7 @@ export function AppShell({ children, sidebarExtra, player }: { children?: ReactN
             <NavLink key={to} to={to} end={to === "/"} className={item}>
               <span className="nav-icon"><Icon name={icon} size={18} /></span>
               <span className="nav-label">{label}</span>
+              {to === "/tasks" && <span className="nav-tag">{t.trello.badge}</span>}
             </NavLink>
           ))}
           {view === "host" && (

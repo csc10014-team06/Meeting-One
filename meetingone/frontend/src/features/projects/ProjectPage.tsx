@@ -18,6 +18,7 @@ import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "@/features/meetings/common";
 import { attachError } from "@/features/meetings/guestNames";
 import { AssigneeList } from "@/features/tasks/AssigneeStatus";
+import { TrelloLink, TrelloLinkBanner } from "@/features/meetings/TrelloExport";
 import { ProjectForm } from "./ProjectForm";
 import { errorText } from "@/api/errorText";
 
@@ -257,7 +258,12 @@ function Tasks({ d, owner, meId }: { d: ProjectOverview; owner: boolean; meId: n
                   </td>
                   <td><AssigneeList rows={x.assignees} flags={x.flags} /></td>
                   <td><DuePill deadline={x.deadline} /></td>
-                  <td style={{ textAlign: "right" }}>{isFlagged(x) && (owner || x.meeting.host?.user_id === meId) && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <span className="tm-act">
+                      <TrelloLink url={x.trello_url} title={x.title} />
+                      {isFlagged(x) && (owner || x.meeting.host?.user_id === meId) && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -362,6 +368,9 @@ export function ProjectPage() {
           {p.description && <p className="pd-desc">{p.description}</p>}
         </div>
         <div className="pd-actions">
+          <a className="btn btn-outline btn-sm" href="https://trello.com" target="_blank" rel="noopener noreferrer">
+            {t.trello.openBoard} <Icon name="external" size={14} />
+          </a>
           {!p.archived && <Link className="btn btn-dark" to={`/plans/new?project=${p.project_id}`}><Icon name="plus" size={18} /> {t.plans.scheduleForProject}</Link>}
           <Menu label={t.v3.more} items={[
             !p.archived && { label: t.fig.upload, onSelect: () => nav(`/meetings/new?project=${p.project_id}`) },
@@ -369,6 +378,7 @@ export function ProjectPage() {
           ]} />
         </div>
       </header>
+      {!me.trello_username && <TrelloLinkBanner text={t.trello.linkBannerProject} />}
       <nav className="tabs" aria-label={t.project.sections}>
         {tabs.map(([k, l]) => (
           <button key={k} type="button" className={`tab ${tab === k ? "active" : ""}`} aria-current={tab === k ? "page" : undefined}
