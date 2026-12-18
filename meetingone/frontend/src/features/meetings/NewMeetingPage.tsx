@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useUserSearch } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { keys, uploadMeeting, useServerFlags } from "@/api/meetings";
-import { usePlan } from "@/api/plans";
+import { usePlan, usePlans } from "@/api/plans";
 import type { UserBrief } from "@/api/types";
 import { useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
@@ -54,6 +54,11 @@ export function NewMeetingPage() {
   const [params, setParams] = useSearchParams();
   const linkedId = Number(params.get("plan") ?? 0);
   const linked = usePlan(linkedId);
+  const allPlans = usePlans();
+  const planOptions = (allPlans.data?.items ?? [])
+    .filter((p) => p.status !== "cancelled" && !p.meeting_id)
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+    .map((p) => ({ value: String(p.plan_id), label: `${p.title} (${p.starts_at.slice(8, 10)}/${p.starts_at.slice(5, 7)} ${p.starts_at.slice(11, 16)})` }));
   const projects = useProjects(false);
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(newMeetingSchema),
@@ -78,11 +83,11 @@ export function NewMeetingPage() {
     if (pre) chooseProject(pre);
   }, [projects.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // ?plan=ID (from a planned meeting): fill title, date, project and people from the plan once it is loaded
-  const planFilled = useRef(false);
+  const planFilled = useRef<number | null>(null);
   useEffect(() => {
     const pl = linked.data;
-    if (!pl || planFilled.current) return;
-    planFilled.current = true;
+    if (!pl || planFilled.current === pl.plan_id) return;
+    planFilled.current = pl.plan_id;
     setValue("title", pl.title);
     setValue("meeting_date", pl.starts_at.slice(0, 10));
     if (pl.project) setValue("project", String(pl.project.project_id));
@@ -177,7 +182,7 @@ export function NewMeetingPage() {
       {/* v3 (Figma 09): meeting details on the left, the recording, consent and upload on the right */}
       <div className="nm-grid">
       <div className="nm-col">
-      {linked.data && (
+      {linked.data ? (
         <Card className="form-card nm-plan">
           <span className="field-label">{t.plans.linkedPlan} <span className="opt">{t.plans.optional}</span></span>
           <div className="nm-plan-row">
@@ -186,8 +191,21 @@ export function NewMeetingPage() {
               <b>{linked.data.title}</b>
               <small>{linked.data.starts_at.slice(11, 16)}–{linked.data.ends_at.slice(11, 16)} · {t.plans.hosts(linked.data.organizer?.display_name ?? "?")}</small>
             </span>
-            <button type="button" className="link-btn" onClick={() => { const n = new URLSearchParams(params); n.delete("plan"); setParams(n, { replace: true }); }}>{t.plans.unlinkPlan}</button>
+            <button type="button" className="link-btn" onClick={() => { planFilled.current = null; const n = new URLSearchParams(params); n.delete("plan"); setParams(n, { replace: true }); }}>{t.plans.unlinkPlan}</button>
           </div>
+        </Card>
+      ) : planOptions.length > 0 && (
+        <Card className="form-card nm-plan">
+          <Field label={<>{t.plans.linkedPlan} <span className="opt">{t.plans.optional}</span></>} htmlFor="nmPlan">
+            <Select id="nmPlan" className="input-sel" aria-label={t.plans.linkedPlan} value=""
+                    emptyLabel="—" options={planOptions}
+                    onChange={(v) => {
+                      if (!v) return;
+                      const n = new URLSearchParams(params);
+                      n.set("plan", v);
+                      setParams(n, { replace: true });
+                    }} />
+          </Field>
         </Card>
       )}
       <Card className="form-card">

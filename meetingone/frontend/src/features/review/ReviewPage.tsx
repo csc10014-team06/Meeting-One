@@ -4,8 +4,9 @@ import { ApiError } from "@/api/client";
 import { useMeeting, useTranscript } from "@/api/meetings";
 import { confirmBlockers, localBlockers, useConfirmMeeting, useSummary, useTasks, useUpdateTask, type TaskPatch } from "@/api/tasks";
 import type { Meeting, Task } from "@/api/types";
-import { EvidenceChip } from "@/player/EvidenceChip";
-import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, Spinner, useToast } from "@/ui";
+import { fmtClock } from "@/lib/time";
+import { usePlayer } from "@/player/PlayerProvider";
+import { Banner, Button, Card, ErrorBox, Icon, Modal, Pill, PlayIcon, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
 import { MeetingHead } from "@/features/meetings/common";
 import { useSpeakerName } from "@/features/meetings/DetailTabs";
@@ -17,6 +18,7 @@ const LOW_CONFIDENCE = 0.6;
 
 function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speakerName: (s?: string | null) => string | null; onEdit: () => void }) {
   const update = useUpdateTask(m.meeting_id);
+  const { playSegment, state } = usePlayer();
   const toast = useToast();
   const patch = (p: TaskPatch) => update.mutate({ taskId: task.task_id, patch: p }, {
     onError: (e) => toast(errorText(e)),
@@ -24,7 +26,8 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
   const removed = task.status === "rejected";
   const picked = pickedFromRows(task.assignees);
   const low = !removed && task.confidence != null && task.confidence < LOW_CONFIDENCE;
-  const eod = task.deadline?.endsWith("T23:59");
+  const ev = task.evidence[0];
+  const playingEv = !!ev && state.clip?.meetingId === m.meeting_id && state.clip.segmentId === ev.segment_id && state.playing;
   return (
     <article className={`rv-card ${removed ? "removed" : ""}`}>
       <div className="rv-top">
@@ -53,7 +56,7 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
           onChange={(next) => patch({ assignees: assigneesPayload(next) })}
           options={personOptions(m)}
         />
-        <label className="rv-due">
+        <label className="rv-due" title={task.deadline_text ? t.fig.said(task.deadline_text) : undefined}>
           <Icon name="calendar" size={14} />
           <input
             type="datetime-local"
@@ -61,13 +64,21 @@ function Row({ m, task, speakerName, onEdit }: { m: Meeting; task: Task; speaker
             defaultValue={task.deadline ?? ""}
             key={task.deadline ?? "none"}
             disabled={removed}
-            title={task.deadline_text ?? undefined}
+            title={task.deadline_text ? t.fig.said(task.deadline_text) : undefined}
             onBlur={(e) => (e.target.value || null) !== task.deadline && patch({ deadline: e.target.value || null })}
           />
         </label>
-        {!removed && (task.deadline_text ? <span className="rv-said">{t.fig.said(task.deadline_text)}</span>
-          : eod ? <span className="rv-said">{t.v3.defaultEod}</span> : null)}
-        {task.evidence.map((e) => <EvidenceChip key={e.segment_id + e.quote} compact meetingId={m.meeting_id} ev={e} speaker={speakerName(e.speaker_id)} />)}
+        {ev && (
+          <button
+            type="button"
+            className={`ev-chip ${playingEv ? "active" : ""}`}
+            aria-pressed={playingEv}
+            title={ev.quote ? `${t.tasks.playEvidence}: “${ev.quote}”` : t.tasks.playEvidence}
+            onClick={() => playSegment({ meetingId: m.meeting_id, segmentId: ev.segment_id, startMs: ev.start_ms ?? 0, endMs: ev.end_ms, speaker: speakerName(ev.speaker_id), quote: ev.quote })}
+          >
+            <PlayIcon size={8} color="currentColor" /> <strong>{fmtClock(ev.start_ms ?? 0)}</strong>
+          </button>
+        )}
       </div>
     </article>
   );
