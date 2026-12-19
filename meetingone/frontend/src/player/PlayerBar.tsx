@@ -19,7 +19,7 @@ export function PlayerBar() {
     <div className="player-wrap">
       <div className="player" role="region" aria-label={t.a11y.player}>
         <button type="button" className="big-play" onClick={toggle} disabled={idle} aria-label={state.playing ? t.player.pause : t.player.play}>
-          {state.playing ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
+          {state.playing ? <PauseIcon size={14} color="currentColor" /> : <PlayIcon size={14} color="currentColor" />}
         </button>
         <div className="player-mid">
           <div className="player-line">

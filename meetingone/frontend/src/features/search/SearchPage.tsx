@@ -6,7 +6,8 @@ import type { SearchHit } from "@/api/types";
 import { useOpenSegment } from "@/features/meetings/segmentLink";
 import { fmtClock, fmtDate } from "@/lib/time";
 import { t } from "@/i18n";
-import { Button, Empty, ErrorBox, Spinner } from "@/ui";
+import { Button, Empty, ErrorBox, PlayIcon, Spinner } from "@/ui";
+import { initials } from "@/ui/Avatar";
 
 const PAGE_SIZE = 20;
 
@@ -37,6 +38,13 @@ export function SearchPage() {
   const items = loaded.query === q ? loaded.items : [];
   const total = data?.total ?? 0;
   const hasMore = items.length < total;
+  // consecutive hits of the same meeting share one card
+  const groups: { items: SearchHit[] }[] = [];
+  for (const hit of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.items[0].meeting_id === hit.meeting_id) last.items.push(hit);
+    else groups.push({ items: [hit] });
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -60,36 +68,45 @@ export function SearchPage() {
         <Empty title={t.search.empty} />
       )}
 
+      {/* Figma "Search / Results": one card per meeting (hits are grouped while they come in order), one row per line */}
       <div className="hits">
-        {items.map((hit) => (
-          <button
-            key={`${hit.meeting_id}:${hit.segment_id}`}
-            type="button"
-            className="card hit"
-            onClick={() => openSegment({
-              meetingId: hit.meeting_id,
-              segmentId: hit.segment_id,
-              startMs: hit.start_ms,
-              endMs: hit.end_ms,
-              speaker: hit.speaker_name,
-            })}
-          >
-            <span className="hit-top">
-              <b>{hit.meeting_title || t.search.untitledMeeting}</b>
-              <span className="hit-date">{fmtDate(hit.meeting_date)}</span>
-            </span>
-            <span className="hit-ev">
-              <b className="mono"><span aria-hidden="true">▶ </span><span>{fmtClock(hit.start_ms)}</span></b>
-              <span>{hit.speaker_name ?? t.search.unknownSpeaker}</span>
-            </span>
-            <p>
-              {hit.snippet.map((part, idx) => (
-                part.hit
-                  ? <mark key={idx} className="q-hl">{part.text}</mark>
-                  : <Fragment key={idx}>{part.text}</Fragment>
-              ))}
-            </p>
-          </button>
+        {groups.map((g) => (
+          <section key={`${g.items[0].meeting_id}:${g.items[0].segment_id}`} className="card hit-group">
+            <header className="hit-top">
+              <span className="hit-av" aria-hidden="true">{initials(g.items[0].meeting_title || "?")}</span>
+              <span className="hit-head">
+                <b>{g.items[0].meeting_title || t.search.untitledMeeting}</b>
+                <small><span className="hit-date">{fmtDate(g.items[0].meeting_date)}</span> · {t.fig.hitsN(g.items.length)}</small>
+              </span>
+            </header>
+            {g.items.map((hit) => (
+              <button
+                key={`${hit.meeting_id}:${hit.segment_id}`}
+                type="button"
+                className="hit"
+                onClick={() => openSegment({
+                  meetingId: hit.meeting_id,
+                  segmentId: hit.segment_id,
+                  startMs: hit.start_ms,
+                  endMs: hit.end_ms,
+                  speaker: hit.speaker_name,
+                })}
+              >
+                <span className="hit-time">{fmtClock(hit.start_ms)}</span>
+                <span className="hit-body">
+                  <span className="hit-who">{hit.speaker_name ?? t.search.unknownSpeaker}</span>
+                  <span className="hit-text">
+                    {hit.snippet.map((part, idx) => (
+                      part.hit
+                        ? <mark key={idx} className="q-hl">{part.text}</mark>
+                        : <Fragment key={idx}>{part.text}</Fragment>
+                    ))}
+                  </span>
+                </span>
+                <span className="hit-play" aria-hidden="true"><PlayIcon size={10} color="currentColor" /></span>
+              </button>
+            ))}
+          </section>
         ))}
       </div>
 

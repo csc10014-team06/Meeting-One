@@ -3,10 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { usePlayer } from "@/player/PlayerProvider";
 import type { Meeting, Task, Transcript } from "@/api/types";
 import { useSummary, useTasks } from "@/api/tasks";
-import { EvidenceChip } from "@/player/EvidenceChip";
-import { Banner, Card, DuePill, Empty, ErrorBox, Pill, Spinner } from "@/ui";
+import { fmtClock } from "@/lib/time";
+import { Banner, Card, DuePill, Empty, ErrorBox, Pill, PlayIcon, Spinner } from "@/ui";
 import { t } from "@/i18n";
 import { AssigneeList } from "@/features/tasks/AssigneeStatus";
+import { TrelloLink } from "./TrelloExport";
 
 export const reviewTone = { draft: "warning", approved: "success", rejected: "neutral" } as const;
 
@@ -59,31 +60,39 @@ export function TasksTab({ m, transcript }: { m: Meeting; transcript?: Transcrip
         <table className="tbl meeting-tasks">
           <thead><tr><th>{t.cols.task}</th><th>{t.cols.assignee}</th><th>{t.cols.deadline}</th><th>{t.cols.status}</th></tr></thead>
           <tbody>
-            {list.map((x) => (
+            {list.map((x) => {
+              const ev = x.evidence[0];
+              return (
               <tr key={x.task_id}>
                 <td className="t">
                   {x.title}
                   {x.source === "manual" && <> <Pill tone="info">{t.tasks.manual}</Pill></>}
-                  <small className="ev-line">
-                    {x.evidence.map((e) => (
-                      <EvidenceChip key={e.segment_id + e.quote} compact meetingId={m.meeting_id} ev={e} speaker={speakerName(e.speaker_id)} />
-                    ))}
-                    <button type="button" className="link-btn ev-go" onClick={() => {
-                      // play the clip (inside the click: autoplay rules) and show its line with the quote marked
-                      const e = x.evidence[0];
-                      playSegment({ meetingId: m.meeting_id, segmentId: e.segment_id, startMs: e.start_ms ?? 0, endMs: e.end_ms, speaker: speakerName(e.speaker_id), quote: e.quote });
-                      setParams({ tab: "transcript" }, { replace: true });
-                    }}>{t.meeting.goTranscript} →</button>
-                  </small>
+                  {ev && (
+                    <small className="ev-line">
+                      <button
+                        type="button"
+                        className="ev-chip"
+                        title={ev.quote ? `${t.meeting.goTranscript}: “${ev.quote}”` : t.meeting.goTranscript}
+                        onClick={() => {
+                          // play the clip (inside the click: autoplay rules) and show its line with the quote marked
+                          playSegment({ meetingId: m.meeting_id, segmentId: ev.segment_id, startMs: ev.start_ms ?? 0, endMs: ev.end_ms, speaker: speakerName(ev.speaker_id), quote: ev.quote });
+                          setParams({ tab: "transcript" }, { replace: true });
+                        }}
+                      >
+                        <PlayIcon size={8} color="currentColor" /> <strong>{fmtClock(ev.start_ms ?? 0)}</strong>
+                      </button>
+                    </small>
+                  )}
                 </td>
                 <td>
                   {/* D17: every assignee */}
                   <AssigneeList rows={x.assignees} />
                 </td>
                 <td title={x.deadline_text ?? undefined}><DuePill deadline={x.deadline} /></td>
-                <td><TaskStatus task={x} /></td>
+                <td><span className="status-cell"><TaskStatus task={x} /><TrelloLink url={x.trello_url} title={x.title} /></span></td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </section>

@@ -7,11 +7,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useUserSearch } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { keys, uploadMeeting, useServerFlags } from "@/api/meetings";
+import { usePlan, usePlans } from "@/api/plans";
 import type { UserBrief } from "@/api/types";
 import { useProjects } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { Avatar, Button, Card, Field, Icon, Input, Select } from "@/ui";
 import { t } from "@/i18n";
+import { FlowSteps } from "./common";
 import { MAX_GUESTS, cleanName, foldName, guestError, guestNameError } from "./guestNames";
 import { uploadErrorText } from "./uploadErrors";
 
@@ -49,7 +51,14 @@ export function NewMeetingPage() {
   const me = useUser();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const linkedId = Number(params.get("plan") ?? 0);
+  const linked = usePlan(linkedId);
+  const allPlans = usePlans();
+  const planOptions = (allPlans.data?.items ?? [])
+    .filter((p) => p.status !== "cancelled" && !p.meeting_id)
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+    .map((p) => ({ value: String(p.plan_id), label: `${p.title} (${p.starts_at.slice(8, 10)}/${p.starts_at.slice(5, 7)} ${p.starts_at.slice(11, 16)})` }));
   const projects = useProjects(false);
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(newMeetingSchema),
@@ -68,11 +77,29 @@ export function NewMeetingPage() {
   // preselected from a project page (?project=ID): fill its members once the list is loaded
   const filled = useRef(false);
   useEffect(() => {
-    if (filled.current || !projects.data) return;
+    if (filled.current || !projects.data || linkedId > 0) return; // a linked plan fills these itself
     filled.current = true;
     const pre = getValues("project") || String(projects.data.items[0]?.project_id ?? "");
     if (pre) chooseProject(pre);
   }, [projects.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ?plan=ID (from a planned meeting): fill title, date, project and people from the plan once it is loaded
+  const planFilled = useRef<number | null>(null);
+  useEffect(() => {
+    const pl = linked.data;
+    if (!pl || planFilled.current === pl.plan_id) return;
+    planFilled.current = pl.plan_id;
+    setValue("title", pl.title);
+    setValue("meeting_date", pl.starts_at.slice(0, 10));
+    if (pl.project) setValue("project", String(pl.project.project_id));
+    const ids = new Set<number>();
+    setValue("people", [pl.organizer, ...pl.attendees].filter((u): u is UserBrief => !!u && u.user_id !== me.user_id && !ids.has(u.user_id) && !!ids.add(u.user_id)));
+  }, [linked.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the server needs the project owner among the participants (403 otherwise): add them when the plan left them out
+  useEffect(() => {
+    const owner = projects.data?.items.find((x) => String(x.project_id) === project)?.members.find((x) => x.user_id === ownerId);
+    if (!linked.data || !owner || owner.user_id === me.user_id || people.some((x) => x.user_id === owner.user_id)) return;
+    setValue("people", [...people, owner]);
+  }, [linked.data, projects.data, project, ownerId, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const file = watch("file");
   const consent = watch("consent");
   const [q, setQ] = useState("");
@@ -128,6 +155,7 @@ export function NewMeetingPage() {
     form.append("meeting_date", v.meeting_date);
     form.append("participant_ids", v.people.map((p) => p.user_id).join(","));
     if (v.project) form.append("project_id", v.project);
+    if (linked.data) form.append("plan_id", String(linked.data.plan_id));
     for (const g of guestList) form.append("guest_names", g);
     setErr(null);
     setProgress(0);
@@ -144,14 +172,42 @@ export function NewMeetingPage() {
   const uploading = progress !== null;
   return (
     <form className="form-col nm-page" noValidate onSubmit={submit}>
-      <div>
-        <h1 className="page-title">{t.newMeeting.title}</h1>
+      <div className="nm-head">
+        <div className="crumbs"><Link to="/">{t.nav.home}</Link><Icon name="chevron-right" size={14} />{t.fig.uploadTitle}</div>
+        <h1 className="page-title">{t.fig.uploadTitle}</h1>
         <p className="lead">{t.newMeeting.sub}</p>
+        <FlowSteps current={0} />
       </div>
 
       {/* v3 (Figma 09): meeting details on the left, the recording, consent and upload on the right */}
       <div className="nm-grid">
       <div className="nm-col">
+      {linked.data ? (
+        <Card className="form-card nm-plan">
+          <span className="field-label">{t.plans.linkedPlan} <span className="opt">{t.plans.optional}</span></span>
+          <div className="nm-plan-row">
+            <span className="dt"><small>{t.fig.monthShort(Number(linked.data.starts_at.slice(5, 7)))}</small><b>{linked.data.starts_at.slice(8, 10)}</b></span>
+            <span className="tl-t">
+              <b>{linked.data.title}</b>
+              <small>{linked.data.starts_at.slice(11, 16)}–{linked.data.ends_at.slice(11, 16)} · {t.plans.hosts(linked.data.organizer?.display_name ?? "?")}</small>
+            </span>
+            <button type="button" className="link-btn" onClick={() => { planFilled.current = null; const n = new URLSearchParams(params); n.delete("plan"); setParams(n, { replace: true }); }}>{t.plans.unlinkPlan}</button>
+          </div>
+        </Card>
+      ) : planOptions.length > 0 && (
+        <Card className="form-card nm-plan">
+          <Field label={<>{t.plans.linkedPlan} <span className="opt">{t.plans.optional}</span></>} htmlFor="nmPlan">
+            <Select id="nmPlan" className="input-sel" aria-label={t.plans.linkedPlan} value=""
+                    emptyLabel="—" options={planOptions}
+                    onChange={(v) => {
+                      if (!v) return;
+                      const n = new URLSearchParams(params);
+                      n.set("plan", v);
+                      setParams(n, { replace: true });
+                    }} />
+          </Field>
+        </Card>
+      )}
       <Card className="form-card">
         <h3>{t.nm2.secProject}</h3>
         <Field label={t.nm2.project} htmlFor="nmProject">
@@ -240,7 +296,7 @@ export function NewMeetingPage() {
           </div>
         ) : (
           <div className="file-row">
-            <Icon name="file" size={22} />
+            <span className="file-ic"><Icon name="wave" size={20} /></span>
             <div className="meta">
               <b>{file.name}</b>
               <span className="hint">{mb(file.size)}{uploading ? ` · ${t.newMeeting.uploading(Math.round((progress ?? 0) * 100))}` : ""}</span>
@@ -265,8 +321,15 @@ export function NewMeetingPage() {
         <span className="hint">{!file || !consent ? t.newMeeting.needBoth : ""}</span>
         {err && <p className="err-text" role="alert">{err}</p>}
         <Link className="btn btn-outline" to="/">{t.common.cancel}</Link>
-        <Button type="submit" busy={uploading} disabled={!file || !consent}>{t.newMeeting.submit}</Button>
+        <Button type="submit" busy={uploading} disabled={!file || !consent}><Icon name="upload-arrow" size={18} /> {t.newMeeting.submit}</Button>
       </div>
+
+      <Card className="form-card after-card">
+        <h3 className="sec-label">{t.fig.afterUpload}</h3>
+        <ol className="after-steps">
+          {t.fig.afterSteps.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}
+        </ol>
+      </Card>
       </div>
       </div>
     </form>

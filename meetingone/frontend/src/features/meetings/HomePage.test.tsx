@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { Meeting, Project, User } from "@/api/types";
@@ -7,6 +7,7 @@ import { wk } from "@/api/work";
 import { UserProvider } from "@/app/AuthProvider";
 import { t } from "@/i18n";
 import { fmtLongDate, todayIso } from "@/lib/time";
+import { setViewAs } from "@/app/viewAs";
 import { HomePage } from "./HomePage";
 
 const me: User = { user_id: 1, email: "long@x.vn", full_name: "Trần Hoàng Long", display_name: "Long", nicknames: [], has_voice_sample: true, created_at: "" };
@@ -25,12 +26,12 @@ function meeting(id: string, title: string, date: string, pid: number | null): M
   } as unknown as Meeting;
 }
 
-function setup() {
+function setup(review = false) {
   const today = todayIso();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData([...keys.meetings, 100], {
     items: [meeting("m1", "Sprint 1", "2026-10-01", 7), meeting("m2", "Sprint 2", "2026-11-01", 7), meeting("m3", "Kickoff", "2026-11-20", 8),
-      meeting("m4", "Một mình", "2026-09-01", null), meeting("m5", "Họp tới", today, 8)],
+      meeting("m4", "Một mình", "2026-09-01", null), { ...meeting("m5", "Họp tới", today, 8), ...(review ? { review_state: "in_review" } : {}) }],
     total: 5, limit: 100, offset: 0,
   });
   qc.setQueryData([...wk.projects, false], { items: [project(7, "Library app", "2026-11-01", 3), project(8, "Tết", today, 2)], active: 2, archived: 0 });
@@ -42,11 +43,14 @@ function setup() {
   return today;
 }
 
-test("D20 home: no task or flag cards; projects newest first, the arrow opens meetings, the name opens the project", () => {
+test("D20 home: featured meeting + waiting card, no task cards; projects newest first, the arrow opens meetings", () => {
   setup();
-  const cards = screen.getByRole("region", { name: t.home.myMeetings });
-  expect(within(cards).getAllByText(/./, { selector: ".kpi-label" }).map((x) => x.textContent)).toEqual([t.home.toConfirm, t.home2.processingN]);
-  const box = screen.getByRole("region", { name: new RegExp(t.home3.recentProjects) });
+  const top = screen.getByRole("region", { name: t.home.myMeetings });
+  // nothing needs me (all confirmed): the newest meeting is featured, the waiting count is 0
+  expect(within(top).getByRole("heading", { name: "Họp tới" })).toBeInTheDocument();
+  expect(within(top).getByText(t.fig.waiting)).toBeInTheDocument();
+  expect(within(top).getByText("0")).toBeInTheDocument();
+  const box = screen.getByRole("region", { name: t.fig.projectsSec });
   const names = within(box).getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/projects/")).map((a) => a.getAttribute("href"));
   expect(names).toEqual(["/projects/8", "/projects/7"]); // Tết had the latest meeting
   const arrow = screen.getByRole("button", { name: t.home3.showMeetings("Library app") });
@@ -68,4 +72,18 @@ test("the calendar lists upcoming meetings and the meetings of a picked day", ()
   expect(within(upcoming).queryByText("Kickoff")).toBeNull(); // in the past
   fireEvent.click(screen.getByRole("button", { name: `${fmtLongDate(today)} · ${t.home3.count(1)}` }));
   expect(within(screen.getByRole("region", { name: fmtLongDate(today) })).getByText("Họp tới")).toBeInTheDocument();
+});
+
+test("view as member: no host action on the featured card and no 'needs your review' chip", () => {
+  setup(true);
+  expect(screen.getByRole("link", { name: t.fig.reviewTasks })).toBeInTheDocument(); // as host
+  cleanup();
+  setViewAs("participant");
+  try {
+    setup(true);
+    expect(screen.queryByRole("link", { name: t.fig.reviewTasks })).toBeNull();
+    expect(screen.queryByText(t.fig.needReview)).toBeNull();
+  } finally {
+    setViewAs("host");
+  }
 });

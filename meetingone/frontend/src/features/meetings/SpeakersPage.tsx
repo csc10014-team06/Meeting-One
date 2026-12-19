@@ -13,7 +13,8 @@ import { errorText } from "@/api/errorText";
 
 const OTHER = "__other__";
 // one colour per voice, as in the v2 "Who spoke when" chart
-export const VOICE_COLORS = ["#2d5ba8", "#1f7a4d", "#c93a22", "#1b7a8c", "#a33a7d", "#a35f00", "#5a574f", "#6b4fbb"];
+// Figma brand order: blue, teal, pink, purple, amber, then their deep tones
+export const VOICE_COLORS = ["#3d5afe", "#00bfa6", "#ff3d7f", "#8b5cf6", "#ffb300", "#2a3fc4", "#00796a", "#c2185b"];
 
 /** v2 "Who spoke when": one row per voice, a bar wherever that voice speaks. */
 export function SpeakerTimeline({ speakers, segments, durationMs }: { speakers: Speaker[]; segments: Segment[]; durationMs: number }) {
@@ -128,7 +129,7 @@ export function SpeakersPage() {
 
   return (
     <>
-      <MeetingHead m={m} heading={t.speakers.title} lead={t.speakers.lead(list.length)} />
+      <MeetingHead m={m} step={2} heading={t.speakers.title} lead={t.speakers.lead(list.length)} />
       {m.my_role !== "host" && <Banner kind="info">{t.speakers.hostOnly}</Banner>}
       {canConfirm && (
         <div className={`banner ${recognised === list.length && list.length ? "ok" : "info"} rematch-bar`} role="status">

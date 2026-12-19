@@ -10,6 +10,7 @@ import { SummaryTab, TasksTab } from "./DetailTabs";
 import { ExportDialog } from "./ExportDialog";
 import { DeleteMeetingDialog, canDeleteMeeting } from "./DeleteMeeting";
 import { AskPanel } from "@/features/ask/AskPanel";
+import { ExportBanner } from "./TrelloExport";
 
 /** 06 · Details (Summary | Tasks | Transcript) and 09 · Finalized meeting (read-only state). */
 export function MeetingPage() {
@@ -30,13 +31,12 @@ export function MeetingPage() {
   if (isProcessing(m.status) && m.status !== "summarizing") return <Navigate to={`/meetings/${id}/processing`} replace />;
   if (m.status === "failed") return <Navigate to={`/meetings/${id}/processing`} replace />;
 
-  // v3 order (Figma 06-08): Summary, Tasks, Transcript, Ask
+  // v3 order (Figma Meeting Detail): Summary, Tasks, Transcript; Ask is the side panel
   const done = m.status === "done";
   const tabs = [
     ...(done ? [{ value: "summary", label: t.meeting.tabs.summary }] : []),
     ...(done ? [{ value: "tasks", label: t.meeting.tabs.tasks, count: m.task_counts ? (m.task_counts.total ?? 0) - (m.task_counts.rejected ?? 0) : undefined }] : []),
     { value: "transcript", label: t.meeting.tabs.transcript },
-    ...(hasTranscript ? [{ value: "ask", label: t.meeting.tabs.ask }] : []),
   ];
   const wanted = params.get("tab");
   const tab = tabs.some((x) => x.value === wanted) ? wanted! : tabs[0].value;
@@ -66,6 +66,9 @@ export function MeetingPage() {
       <DeleteMeetingDialog m={m} open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)} />
       {/* the host already has the "Review" button in the header; the banner tells participants why tasks are hidden */}
       {m.review_state === "in_review" && m.my_role !== "host" && <Banner kind="info">{t.meeting.inReviewBanner}</Banner>}
+      <ExportBanner m={m} />
+      <div className={hasTranscript ? "md-grid" : undefined}>
+      <div className="md-main">
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>
         {done && <TabPanel value="summary"><SummaryTab m={m} /></TabPanel>}
         {done && <TabPanel value="tasks"><TasksTab m={m} transcript={transcript.data} /></TabPanel>}
@@ -75,8 +78,11 @@ export function MeetingPage() {
                                                  focusSegmentId={focusSegmentId}
                                                  editable={m.my_role === "host" && m.review_state !== "confirmed" && (m.status === "done" || m.status === "awaiting_speakers")} /> : null}
         </TabPanel>
-        {hasTranscript && <TabPanel value="ask"><AskPanel meetingId={id} transcript={transcript.data} /></TabPanel>}
       </Tabs>
+      </div>
+      {/* Figma: "Ask the meeting" sits beside the tabs instead of being one of them */}
+      {hasTranscript && <aside className="md-side" aria-label={t.meeting.tabs.ask}><AskPanel meetingId={id} transcript={transcript.data} /></aside>}
+      </div>
     </>
   );
 }

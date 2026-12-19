@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import { useAsk } from "@/api/ask";
 import type { AskAnswer, Transcript } from "@/api/types";
 import { useOpenSegment } from "@/features/meetings/segmentLink";
-import { Button, Card, ErrorBox, Spinner } from "@/ui";
+import { Card, ErrorBox, Icon } from "@/ui";
 import { t } from "@/i18n";
 
 type Exchange = { question: string; result: AskAnswer };
@@ -48,42 +48,51 @@ export function AskPanel({ meetingId, transcript }: { meetingId: string; transcr
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); }
   };
 
+  // Figma "Hỏi cuộc họp": a chat column — oldest exchange first, the question as a dark bubble on the right, the
+  // answer (with its cited lines as ▸ time pills) on the left, the input pill at the bottom.
+  const ordered = [...exchanges].reverse();
   return (
     <Card className="panel ask-panel">
-      <h2>{t.ask.title}</h2>
-      <p className="hint">{t.ask.empty}</p>
-      <form onSubmit={onSubmit} className="flex flex-col gap-2">
-        <textarea className="input" rows={3} maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={onKeyDown} placeholder={t.ask.placeholder} aria-label={t.ask.placeholder} />
-        <div className="flex items-center justify-between gap-3">
-          <span className="hint" aria-live="polite">{t.ask.charCount(question.length)}</span>
-          <Button type="submit" size="sm" busy={ask.isPending} disabled={!question.trim() || question.length > 500}>{t.ask.submit}</Button>
-        </div>
-      </form>
-      {ask.isPending && <Spinner label={t.ask.asking} />}
-      {ask.isError && <ErrorBox error={askError(ask.error)} onRetry={() => submit(lastQuestion)} />}
-      {exchanges.length > 0 && <section className="ask-history" aria-label={t.ask.recent}>
-        <h3>{t.ask.recent}</h3>
-        {exchanges.map(({ question: asked, result }, i) => (
+      <h2><span className="ask-mark" aria-hidden="true" />{t.ask.title}</h2>
+      <section className="ask-history" aria-label={t.ask.recent} aria-live="polite">
+        {!exchanges.length && !ask.isPending && <p className="hint">{t.ask.empty}</p>}
+        {ordered.map(({ question: asked, result }, i) => (
           <article className="ask-exchange" key={`${i}-${asked}`}>
             <p className="ask-question">{asked}</p>
-            {result.found ? <p className="ask-answer">{result.answer}</p> : (
-              <div className="ask-not-found"><b>{t.ask.notFound}</b><p>{t.ask.rephrase}</p></div>
-            )}
-            {result.citations.length > 0 && <div className="ask-citations">
-              {result.citations.map((citation, j) => {
-                const speaker = citation.speaker_name ?? speakerNames[citation.speaker_id] ?? t.ask.unknownSpeaker;
-                return <button type="button" className="ask-citation" key={`${citation.segment_id}-${j}`}
-                  onClick={() => openSegment({ meetingId, segmentId: citation.segment_id, startMs: citation.start_ms,
-                    endMs: citation.end_ms, speaker, quote: citation.quote })}>
-                  <span className="ask-citation-meta">{t.ask.citation(speaker, citationClock(citation.start_ms))}</span>
-                  <span>“{citation.quote}”</span>
-                </button>;
-              })}
-            </div>}
+            <div className="ask-bubble">
+              {result.found ? <p className="ask-answer">{result.answer}</p> : (
+                <div className="ask-not-found"><b>{t.ask.notFound}</b><p>{t.ask.rephrase}</p></div>
+              )}
+              {result.citations.length > 0 && <div className="ask-citations">
+                {result.citations.map((citation, j) => {
+                  const speaker = citation.speaker_name ?? speakerNames[citation.speaker_id] ?? t.ask.unknownSpeaker;
+                  return <button type="button" className="ask-citation" key={`${citation.segment_id}-${j}`} title={`${t.ask.citation(speaker, citationClock(citation.start_ms))}: “${citation.quote}”`}
+                    onClick={() => openSegment({ meetingId, segmentId: citation.segment_id, startMs: citation.start_ms,
+                      endMs: citation.end_ms, speaker, quote: citation.quote })}>
+                    <span className="ask-citation-meta" aria-hidden="true">▸ {citationClock(citation.start_ms)}</span>
+                    <span className="sr-only">{t.ask.citation(speaker, citationClock(citation.start_ms))} “{citation.quote}”</span>
+                  </button>;
+                })}
+              </div>}
+            </div>
           </article>
         ))}
-      </section>}
+        {ask.isPending && (
+          <article className="ask-exchange">
+            <p className="ask-question">{lastQuestion}</p>
+            <div className="ask-bubble ask-typing"><span className="dots" aria-hidden="true"><i /><i /><i /></span> {t.ask.asking}</div>
+          </article>
+        )}
+        {ask.isError && <ErrorBox error={askError(ask.error)} onRetry={() => submit(lastQuestion)} />}
+      </section>
+      <form onSubmit={onSubmit} className="ask-form">
+        <textarea rows={1} maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={onKeyDown} placeholder={t.ask.placeholder} aria-label={t.ask.placeholder} />
+        <button type="submit" className="ask-send" aria-label={t.ask.submit} disabled={ask.isPending || !question.trim() || question.length > 500}>
+          <Icon name="arrow-up" size={18} />
+        </button>
+      </form>
+      <p className="hint ask-note">{t.fig.askNote} <span aria-live="polite">{question.length > 400 ? t.ask.charCount(question.length) : ""}</span></p>
     </Card>
   );
 }

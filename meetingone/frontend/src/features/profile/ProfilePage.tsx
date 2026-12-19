@@ -33,7 +33,7 @@ function SamplePlay() {
   };
   return (
     <Button variant="outline" size="sm" onClick={toggle}>
-      {playing ? <PauseIcon size={10} color="#1c1b18" /> : <PlayIcon size={9} color="#1c1b18" />} {playing ? t.player.pause : t.player.play}
+      {playing ? <PauseIcon size={10} color="#121317" /> : <PlayIcon size={9} color="#121317" />} {playing ? t.player.pause : t.player.play}
     </Button>
   );
 }

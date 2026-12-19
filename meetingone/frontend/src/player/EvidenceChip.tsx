@@ -12,8 +12,9 @@ export function EvidenceChip({ meetingId, ev, speaker, compact }: { meetingId: s
   const play = () => playSegment({ meetingId, segmentId: ev.segment_id, startMs: start, endMs: ev.end_ms, speaker, quote: ev.quote });
   if (compact) {
     return (
-      <button type="button" className="ev-chip" onClick={play} title={t.tasks.playEvidence}>
-        <PlayIcon size={8} color="#2d5ba8" /> {fmtClock(start)}
+      <button type="button" className={`ev-chip ${active ? "active" : ""}`} onClick={play} title={`${t.tasks.playEvidence}: “${ev.quote}”`} aria-pressed={active}>
+        <PlayIcon size={8} color="currentColor" /> <strong>{fmtClock(start)}</strong>
+        {ev.quote && <span className="q">“{ev.quote}”</span>}
       </button>
     );
   }

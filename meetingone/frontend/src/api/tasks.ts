@@ -98,3 +98,16 @@ export function localBlockers(tasks: Task[]) {
       .map((t) => t.task_id),
   };
 }
+
+/** D20: send the approved tasks that are not in Trello yet (host only). The server answers with the meeting, its
+ *  `export_state` back to `pending`; 409 says why a retry is not possible (off, already running, nothing to send). */
+export function useRetryExport(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<Meeting>(`/meetings/${id}/export/trello/retry`, { method: "POST" }),
+    onSuccess: (m) => {
+      if (m && typeof m === "object" && "meeting_id" in m) qc.setQueryData(keys.meeting(id), m);
+      qc.invalidateQueries({ queryKey: keys.meeting(id), exact: true });
+    },
+  });
+}

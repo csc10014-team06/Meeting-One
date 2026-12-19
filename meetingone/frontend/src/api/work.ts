@@ -58,11 +58,7 @@ export function useFlags() {
   return useQuery({ queryKey: wk.flags, queryFn: () => api<FlagsResponse>("/flags") });
 }
 
-export type Resolve =
-  | { action: "keep"; reply?: string | null }
-  | { action: "edit"; title?: string; deadline?: string | null; reply?: string | null }
-  | { action: "reassign"; user_id: number; reply?: string | null }
-  | { action: "remove"; reply?: string | null };
+export type Resolve = { reply?: string | null };
 
 export function useResolveFlag() {
   const refresh = useRefreshWork();

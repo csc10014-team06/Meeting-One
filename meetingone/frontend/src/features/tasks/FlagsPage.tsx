@@ -7,6 +7,7 @@ import { fmtAgo, fmtDeadline } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
 import { Avatar, Button, Chip, Empty, ErrorBox, Menu, Modal, Select, Spinner, useToast } from "@/ui";
 import { t } from "@/i18n";
+import { TrelloLink } from "@/features/meetings/TrelloExport";
 import { errorText } from "@/api/errorText";
 
 type Mode = "keep" | "edit" | "reassign" | "remove";
@@ -29,15 +30,7 @@ function ResolveDialog({ f, mode, preset, onClose }: { f: FlagItem; mode: Mode; 
   const people = reassignOptions(m.data?.participants ?? [], f)
     .map((p) => ({ value: String(p.user_id), label: p.full_name || p.display_name }));
   const submit = () => {
-    let body: Resolve;
-    if (mode === "edit") {
-      if (!title.trim()) return setErr(t.review.errTitle);
-      if (deadline && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(deadline)) return setErr(t.review.errDeadline);
-      body = { action: "edit", title: title.trim(), deadline: deadline || null, reply: reply.trim() || null };
-    } else if (mode === "reassign") {
-      if (!who) return setErr(t.flags.giveTo);
-      body = { action: "reassign", user_id: Number(who), reply: reply.trim() || null };
-    } else body = { action: mode, reply: reply.trim() || null };
+    const body: Resolve = { reply: reply.trim() || null };
     resolve.mutate({ flagId: f.flag_id, body }, {
       onSuccess: () => {
         const name = people.find((p) => p.value === who)?.label ?? "";
@@ -126,6 +119,7 @@ function FlagCard({ f, onAct }: { f: FlagItem; onAct: (mode: Mode, preset?: numb
           { label: t.flags.reassign, onSelect: () => onAct("reassign") },
           { label: t.flags.remove, danger: true, onSelect: () => onAct("remove") },
         ]} />
+        <TrelloLink url={tk.trello_url} title={tk.title} />
       </div>
     </article>
   );

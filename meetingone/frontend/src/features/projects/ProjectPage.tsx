@@ -1,21 +1,24 @@
 import { useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useUserSearch } from "@/api/auth";
 import { useServerFlags } from "@/api/meetings";
 import { ApiError } from "@/api/client";
 import { useMeetings, useSetMeetingProject } from "@/api/meetings";
-import type { Meeting, MyTask, ProjectOverview } from "@/api/types";
+import { planPhase, useNowVN, usePlans } from "@/api/plans";
+import type { Meeting, MeetingPlan, MyTask, ProjectOverview } from "@/api/types";
 import { useProjectMember, useProjectOverview } from "@/api/work";
 import { useUser } from "@/app/AuthProvider";
 import { asViewed, useViewAs } from "@/app/viewAs";
 import { fmtDate, fmtShort } from "@/lib/time";
 import { EvidenceChip } from "@/player/EvidenceChip";
-import { Avatar, Button, Chip, DuePill, Empty, ErrorBox, Icon, Input, Modal, Pill, Spinner, useToast } from "@/ui";
+import { Avatar, Badge, Button, Chip, DuePill, Empty, ErrorBox, Icon, Input, Menu, Modal, Pill, Spinner, useToast } from "@/ui";
+import { initials } from "@/ui/Avatar";
+import { projectTone } from "@/features/meetings/HomePage";
 import { t } from "@/i18n";
 import { meetingLink, statusInfo } from "@/features/meetings/common";
 import { attachError } from "@/features/meetings/guestNames";
-import { AssigneeList, FlagPill } from "@/features/tasks/AssigneeStatus";
-import { Avatars } from "./ProjectsPage";
+import { AssigneeList } from "@/features/tasks/AssigneeStatus";
+import { TrelloLink, TrelloLinkBanner } from "@/features/meetings/TrelloExport";
 import { ProjectForm } from "./ProjectForm";
 import { errorText } from "@/api/errorText";
 
@@ -110,49 +113,112 @@ export function MeetingList({ items, detach }: { items: Meeting[]; detach?: bool
   );
 }
 
-function Overview({ d }: { d: ProjectOverview }) {
-  const st = d.project.stats;
+/** Figma "Dòng thời gian" row: a date tile (month + day), title, "date · host · tasks", the status chip. */
+function TimelineRow({ m }: { m: Meeting }) {
+  const [label, tone] = statusInfo(m);
+  const n = (m.task_counts?.total ?? 0) - (m.task_counts?.rejected ?? 0);
+  const d = m.meeting_date;
   return (
-    <>
-      <div className="two-col">
-        <div className="col-stack">
-          <section className="card box">
-            <h2>{t.project.taskCount}</h2>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-              <span className="big-num">{st.tasks}</span>
-              <span style={{ color: "var(--ink-400)", fontWeight: 600 }}>{t.projects.meetingsTasks(st.meetings, st.tasks)}</span>
-            </div>
-            {st.flagged > 0 && <div className="chips" style={{ marginTop: 10 }}><Pill tone="danger">{t.projects.flags(st.flagged)}</Pill></div>}
-            <p className="hint" style={{ marginTop: 10 }}>{t.project.taskHint}</p>
-          </section>
-          <section className="card box">
-            <h2>{t.project.byMember}</h2>
-            {d.by_member.map((x) => (
-              <div key={x.user_id} className="member-row">
-                <Avatar name={x.display_name} id={x.user_id} src={x.avatar_url} size={26} />
-                <span>{x.full_name || x.display_name}</span>
-                <span>{x.flagged > 0 && <FlagPill />}</span>
-                <span className="r">{t.project.tasksN(x.total)}</span>
-              </div>
-            ))}
-          </section>
-        </div>
-        <section className="card box">
-          <h2>{t.project.summary}</h2>
-          <span className="hint">{t.project.summaryHint}</span>
+    <Link className="tl-item" to={meetingLink(m)}>
+      <span className="dt"><small>{d ? t.fig.monthShort(Number(d.slice(5, 7))) : ""}</small><b>{d ? d.slice(8, 10) : "–"}</b></span>
+      <span className="tl-t">
+        <b>{meetingName(m)}</b>
+        <small>{fmtDate(d)} · {t.project.hostShort(m.host?.display_name ?? "?")} · {m.review_state === "in_review" ? t.project.waiting(n) : t.project.tasksN(n)}</small>
+      </span>
+      <Badge tone={tone}>{label}</Badge>
+    </Link>
+  );
+}
+
+/** A planned meeting in the project timeline: time tile today (dark) or date tile, "when · host", "Upcoming" / "Live". */
+function PlanTimelineRow({ p, now }: { p: MeetingPlan; now: string }) {
+  const live = planPhase(p, now) === "live";
+  const today = p.starts_at.slice(0, 10) === now.slice(0, 10);
+  return (
+    <Link className="tl-item" to={`/plans/${p.plan_id}`}>
+      {today ? <span className="dt time">{p.starts_at.slice(11, 16)}</span>
+        : <span className="dt"><small>{t.fig.monthShort(Number(p.starts_at.slice(5, 7)))}</small><b>{p.starts_at.slice(8, 10)}</b></span>}
+      <span className="tl-t">
+        <b>{p.title}</b>
+        <small>{fmtDate(p.starts_at)}, {p.starts_at.slice(11, 16)}–{p.ends_at.slice(11, 16)} · {p.my_role === "organizer" ? t.plans.youHost : t.plans.hosts(p.organizer?.display_name ?? "?")}</small>
+      </span>
+      <span className={`pill ${live ? "p-info" : "p-neutral"} tl-pill`}>{live ? t.plans.live : t.plans.upcomingBadge}</span>
+    </Link>
+  );
+}
+
+/** Figma "Project Detail / Owner": timeline of meetings and tasks per member on the left; the meeting summaries and
+ *  the members on the right. */
+function Overview({ d, onMembers }: { d: ProjectOverview; onMembers: () => void }) {
+  const st = d.project.stats;
+  const now = useNowVN();
+  const plans = usePlans({ from: now.slice(0, 10), project_id: d.project.project_id });
+  const upcoming = (plans.data?.items ?? []).filter((x) => planPhase(x, now) !== "ended").slice(0, 4);
+  return (
+    <div className="pd-grid">
+      <div className="col-stack">
+        <section className="card pd-card" aria-labelledby="pd-tl">
+          <h2 id="pd-tl" className="sec-label">{t.fig.timeline}</h2>
+          {upcoming.length > 0 && (
+            <>
+              <h3 className="pd-sub">{t.plans.upcoming}</h3>
+              <div className="tl-list">{upcoming.map((x) => <PlanTimelineRow key={x.plan_id} p={x} now={now} />)}</div>
+            </>
+          )}
+          {d.meetings.length ? (
+            <>
+              <h3 className="pd-sub">{t.fig.pastMeetings}</h3>
+              <div className="tl-list">{d.meetings.slice(0, 6).map((m) => <TimelineRow key={m.meeting_id} m={m} />)}</div>
+            </>
+          ) : !upcoming.length && <Empty title={t.project.noMeetings}>{t.project.noMeetingsSub}</Empty>}
+        </section>
+        <section className="card pd-card" aria-labelledby="pd-bm">
+          <h2 id="pd-bm" className="sec-label">{t.fig.tasksByMember}</h2>
+          <table className="pd-table">
+            <thead><tr><th>{t.project.colMember}</th><th className="num">{t.fig.colTotal}</th><th className="num">{t.fig.colFlags}</th></tr></thead>
+            <tbody>
+              {d.by_member.map((x) => (
+                <tr key={x.user_id}>
+                  <td><span className="who-cell"><Avatar name={x.display_name} id={x.user_id} src={x.avatar_url} size={24} /> {x.display_name}</span></td>
+                  <td className="num">{x.total}</td>
+                  <td className="num">{x.flagged > 0 ? <span className="num-chip">{x.flagged}</span> : 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="hint">{t.projects.meetingsTasks(st.meetings, st.tasks)} · {t.project.taskHint}</p>
+        </section>
+      </div>
+      <div className="col-stack">
+        <section className="card pd-card" aria-labelledby="pd-sum">
+          <h2 id="pd-sum" className="sec-label">{t.project.summary}</h2>
           {d.summaries.length ? d.summaries.map((s) => (
-            <div key={s.meeting_id}>
-              <div className="kicker">{(s.title || s.meeting_id).toUpperCase()} · {fmtShort(s.meeting_date)}</div>
-              <ul style={{ margin: "4px 0 0", paddingLeft: 18, lineHeight: 1.6 }}>
+            <div key={s.meeting_id} className="pd-summary">
+              <div className="kicker">{s.title || s.meeting_id} · {fmtShort(s.meeting_date)}</div>
+              <ul>
                 {s.summary.split(/(?<=\.)\s+/).map((p) => p.trim()).filter(Boolean).slice(0, 5).map((p, i) => <li key={i}>{p}</li>)}
               </ul>
               <Link className="link-btn" to={`/meetings/${s.meeting_id}?tab=summary`}>{t.meeting.tabs.summary} →</Link>
             </div>
           )) : <p className="hint">{t.project.noSummary}</p>}
         </section>
+        <section className="card pd-card" aria-labelledby="pd-mem">
+          <div className="sec-head">
+            <h2 id="pd-mem" className="sec-label">{t.project.tabs.members(d.project.members.length)}</h2>
+            <button type="button" className="link-btn" onClick={onMembers}>{t.fig.manage}</button>
+          </div>
+          <ul className="pd-members">
+            {d.project.members.map((m) => (
+              <li key={m.user_id}>
+                <Avatar name={m.display_name} id={m.user_id} src={m.avatar_url} size={32} />
+                <b>{m.display_name}</b>
+                <small>{m.role === "owner" ? t.project.owner : t.project.member}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
-      <section className="card box"><h2>{t.project.meetings}</h2><MeetingList items={d.meetings.slice(0, 4)} /></section>
-    </>
+    </div>
   );
 }
 
@@ -192,7 +258,12 @@ function Tasks({ d, owner, meId }: { d: ProjectOverview; owner: boolean; meId: n
                   </td>
                   <td><AssigneeList rows={x.assignees} flags={x.flags} /></td>
                   <td><DuePill deadline={x.deadline} /></td>
-                  <td style={{ textAlign: "right" }}>{isFlagged(x) && (owner || x.meeting.host?.user_id === meId) && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <span className="tm-act">
+                      <TrelloLink url={x.trello_url} title={x.title} />
+                      {isFlagged(x) && (owner || x.meeting.host?.user_id === meId) && <Link className="btn btn-soft btn-sm" to="/flags">{t.project.resolve}</Link>}
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -267,6 +338,7 @@ export function ProjectPage() {
   const [params, setParams] = useSearchParams();
   const tab = (["overview", "meetings", "tasks", "members"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as Tab;
   const q = useProjectOverview(pid);
+  const nav = useNavigate();
   const view = useViewAs();
   const [settings, setSettings] = useState(false);
   const [attach, setAttach] = useState(false);
@@ -280,25 +352,40 @@ export function ProjectPage() {
     ["tasks", t.project.tabs.tasks(d.tasks.length)], ["members", t.project.tabs.members(p.members.length)]];
   return (
     <>
-      <div><div className="crumbs"><Link to="/projects">{t.projects.title}</Link> / {p.name}</div></div>
-      <header className="page-head" style={{ marginTop: -12 }}>
-        <div>
-          <h1 className="page-title">{p.name}</h1>
-          <p>{p.description ?? ""}{p.start_date ? ` · ${fmtShort(p.start_date)} – ${fmtShort(p.end_date)}` : ""}{p.archived ? ` · ${t.projects.archivedPill}` : ""}</p>
+      <div className="crumbs"><Link to="/projects">{t.projects.title}</Link><Icon name="chevron-right" size={14} />{p.name}</div>
+      <header className="pd-head">
+        <span className={`hp-av tone-${projectTone(p.project_id)}`} aria-hidden="true">{initials(p.name)}</span>
+        <div className="pd-title">
+          <div className="pd-title-row">
+            <h1 className="page-title">{p.name}</h1>
+            <span className={`pill ${owner ? "p-danger" : "p-neutral"}`}>{owner ? t.project.owner : t.project.member}</span>
+            {p.archived && <span className="pill p-neutral">{t.projects.archivedPill}</span>}
+          </div>
+          <div className="pd-meta">
+            <span className="prow-avs">{p.members.slice(0, 7).map((m) => <Avatar key={m.user_id} name={m.display_name} id={m.user_id} src={m.avatar_url} size={32} />)}</span>
+            <span>{t.fig.people(p.members.length)} · {t.fig.meetingsN(d.meetings.length)}{p.start_date ? ` · ${fmtShort(p.start_date)} – ${fmtShort(p.end_date)}` : ""}</span>
+          </div>
+          {p.description && <p className="pd-desc">{p.description}</p>}
         </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <Avatars people={p.members} size={28} />
-          {owner && <Button variant="outline" onClick={() => setSettings(true)}><Icon name="settings" size={16} /> {t.project.settings}</Button>}
-          {!p.archived && <Link className="btn btn-dark" to={`/meetings/new?project=${p.project_id}`}><Icon name="plus" size={16} /> {t.project.newMeeting}</Link>}
+        <div className="pd-actions">
+          <a className="btn btn-outline btn-sm" href="https://trello.com" target="_blank" rel="noopener noreferrer">
+            {t.trello.openBoard} <Icon name="external" size={14} />
+          </a>
+          {!p.archived && <Link className="btn btn-dark" to={`/plans/new?project=${p.project_id}`}><Icon name="plus" size={18} /> {t.plans.scheduleForProject}</Link>}
+          <Menu label={t.v3.more} items={[
+            !p.archived && { label: t.fig.upload, onSelect: () => nav(`/meetings/new?project=${p.project_id}`) },
+            owner && { label: t.project.settings, onSelect: () => setSettings(true) },
+          ]} />
         </div>
       </header>
+      {!me.trello_username && <TrelloLinkBanner text={t.trello.linkBannerProject} />}
       <nav className="tabs" aria-label={t.project.sections}>
         {tabs.map(([k, l]) => (
           <button key={k} type="button" className={`tab ${tab === k ? "active" : ""}`} aria-current={tab === k ? "page" : undefined}
                   onClick={() => setParams(k === "overview" ? {} : { tab: k }, { replace: true })}>{l}</button>
         ))}
       </nav>
-      {tab === "overview" && <Overview d={d} />}
+      {tab === "overview" && <Overview d={d} onMembers={() => setParams({ tab: "members" }, { replace: true })} />}
       {tab === "meetings" && (
         <section className="card box">
           <div className="box-head">

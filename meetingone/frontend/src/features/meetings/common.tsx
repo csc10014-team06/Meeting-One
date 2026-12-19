@@ -15,14 +15,15 @@ export function meetingLink(m: Pick<Meeting, "meeting_id" | "status" | "review_s
   return `${base}/processing`;
 }
 
-export function statusInfo(m: Pick<Meeting, "status" | "review_state">): [string, Tone] {
+export function statusInfo(m: Pick<Meeting, "status" | "review_state"> & { export_state?: Meeting["export_state"] }): [string, Tone] {
   if (m.status === "failed") return [t.status.failed, "danger"];
   if (m.status === "awaiting_speakers") return [t.status.awaiting_speakers, "warning"];
-  if (m.status === "done") return m.review_state === "confirmed" ? [t.status.confirmed, "success"] : [t.status.in_review, "info"];
+  if (m.status === "done" && m.review_state === "confirmed") return m.export_state === "done" ? [t.trello.exported, "success"] : [t.status.confirmed, "success"];
+  if (m.status === "done") return [t.status.in_review, "info"];
   return [t.status[m.status] ?? m.status, "info"];
 }
 
-export function StatusPill({ m }: { m: Pick<Meeting, "status" | "review_state"> }) {
+export function StatusPill({ m }: { m: Pick<Meeting, "status" | "review_state" | "export_state"> }) {
   const [label, tone] = statusInfo(m);
   return <Badge tone={tone}>{label}</Badge>;
 }
@@ -32,8 +33,8 @@ export const isProcessing = (status: string) => PROCESSING.includes(status);
 /** Meeting header (v2): breadcrumb, title, "date · host · length · status", project and guests (D16), participants on the right.
  *  With `heading` it is a step page (processing, speakers, review): the page name is the title, the meeting name
  *  moves into the breadcrumb, and `lead` explains the step. */
-export function MeetingHead({ m, right, heading, lead, crumb }: {
-  m: Meeting; right?: React.ReactNode; heading?: React.ReactNode; lead?: React.ReactNode; crumb?: React.ReactNode;
+export function MeetingHead({ m, right, heading, lead, crumb, step }: {
+  m: Meeting; right?: React.ReactNode; heading?: React.ReactNode; lead?: React.ReactNode; crumb?: React.ReactNode; step?: 1 | 2 | 3;
 }) {
   const name = m.title || m.audio?.file_name || m.meeting_id;
   const host = m.host?.display_name ?? m.participants.find((p) => p.role === "host")?.display_name;
@@ -41,7 +42,12 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
     <>
     <header className="m-head">
       <div className="m-head-main">
-        <div className="crumbs"><Link to="/">{t.nav.home}</Link> / {crumb ?? (heading ? name : t.meeting.crumb)}</div>
+        <div className="crumbs">
+          {m.project
+            ? <><Link to="/projects">{t.projects.title}</Link><Icon name="chevron-right" size={14} /><Link to={`/projects/${m.project.project_id}`}>{m.project.name}</Link></>
+            : <Link to="/meetings">{t.fig.meetings}</Link>}
+          {(crumb ?? heading) && <><Icon name="chevron-right" size={14} />{crumb ?? name}</>}
+        </div>
         {heading ? <h1 className="page-title">{heading}</h1> : <h1>{name}</h1>}
         {heading ? lead && <p className="lead">{lead}</p> : (
           <div className="m-meta">
@@ -52,6 +58,7 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
             {m.is_demo && <span className="demo-label">{t.common.demoLabel}</span>}
           </div>
         )}
+        {step !== undefined && <FlowSteps current={step} />}
         <MeetingPeople m={m} />
       </div>
       <div className="m-head-side">
@@ -77,7 +84,8 @@ export function MeetingHead({ m, right, heading, lead, crumb }: {
 
 /** Sidebar: my active projects (v3 "pinned projects": a coloured dot per project). The list scrolls inside the
  *  fixed left column. */
-const DOTS = ["info", "success", "warning", "danger", "neutral"];
+// same order as the project tones (HomePage PROJECT_TONES): blue, teal, pink, purple, yellow
+const DOTS = ["info", "success", "danger", "purple", "warning"];
 export function SidebarProjects() {
   const q = useProjects(false);
   const items = q.data?.items ?? [];
@@ -85,11 +93,26 @@ export function SidebarProjects() {
   return (
     <div className="recent">
       <div className="section-label">{t.nav2.projectsLabel}</div>
-      {items.map((p, i) => (
+      {items.map((p) => (
         <NavLink key={p.project_id} to={`/projects/${p.project_id}`} title={p.name}>
-          <i className={`sdot d-${DOTS[i % DOTS.length]}`} aria-hidden="true" />{p.name}
+          <i className={`sdot d-${DOTS[(((p.project_id - 1) % DOTS.length) + DOTS.length) % DOTS.length]}`} aria-hidden="true" />{p.name}
         </NavLink>
       ))}
     </div>
+  );
+}
+
+/** Figma "Các bước xử lý cuộc họp": Upload — Processing — Name speakers — Review — Trello. Done steps are dark with a
+ *  check, the current one is the gradient dot with its number, the rest are outlined. */
+export function FlowSteps({ current }: { current: 0 | 1 | 2 | 3 | 4 }) {
+  const steps = [t.fig.stepUpload, t.fig.stepProcess, t.fig.stepNames, t.fig.stepReview, t.fig.stepExport];
+  return (
+    <ol className="flow-steps" aria-label={t.fig.stepsLabel}>
+      {steps.map((label, i) => (
+        <li key={label} className={i < current ? "done" : i === current ? "cur" : ""} aria-current={i === current ? "step" : undefined}>
+          <i aria-hidden="true">{i < current ? <Icon name="check" size={12} /> : i + 1}</i>{label}
+        </li>
+      ))}
+    </ol>
   );
 }

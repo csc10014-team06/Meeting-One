@@ -1,15 +1,21 @@
+/* Figma "MeetingOne · Redesign Tinh Gọn (v3)": cool neutrals, ink #121317, a four-colour brand gradient
+   (blue · teal · amber · pink) used only for the logo, the "next meeting" card and AI accents. */
 :root {
-  --bg-canvas: #f5f2ea; --bg-surface: #ffffff; --bg-sunken: #efebe1; --bg-subtle: #f8f6f0;
-  --border-default: #e2ddd0; --border-subtle: #ece8dd;
-  --ink-900: #1c1b18; --ink-700: #3a3833; --ink-600: #5a574f; --ink-400: #76726a;
-  --rec: #e8462a; --rec-strong: #c93a22; --rec-tint: #fbe3dc;
-  --highlight: #ffe873; --highlight-soft: #fff4c2;
-  --info: #2d5ba8; --info-tint: #e4ecf8;
-  --warning: #a35f00; --warning-tint: #fcefd6; --warning-line: #e9c48a;
-  --danger: #b3261e; --danger-tint: #fbe5e2;
-  --success: #1f7a4d; --success-tint: #e4f2e9;
+  --bg-canvas: #faf9f9; --bg-surface: #ffffff; --bg-sunken: #eef0f4; --bg-subtle: #f2f4f8; --bg-soft-btn: #dde3ea;
+  --border-default: #e1e6ee; --border-subtle: #edf0f4; --border-strong: #d5dce6; --border-input: #cbd0da;
+  --ink-900: #121317; --ink-800: #2f3034; --ink-700: #45474d; --ink-600: #565963; --ink-500: #6b7280; --ink-400: #8a8d94;
+  --rec: #ff3d7f; --rec-strong: #c2185b; --rec-tint: #ffedf3;
+  --highlight: #ffe9a8; --highlight-soft: #fff3d6;
+  --info: #2a3fc4; --info-tint: #e8ecff;
+  --warning: #6b4e00; --warning-tint: #fff3d6; --warning-line: #ffb300;
+  --danger: #b42318; --danger-tint: #fdecec;
+  --success: #156b32; --success-tint: #e3f4e8;
+  --nav-active: #d3e3fd; --nav-active-ink: #0b2a6b;
+  --brand-blue: #3d5afe; --brand-teal: #00bfa6; --brand-amber: #ffb300; --brand-pink: #ff3d7f; --brand-purple: #8b5cf6; --brand-green: #6aa832;
+  --brand-gradient: linear-gradient(90deg, #3d5afe 0%, #00bfa6 40%, #ffb300 70%, #ff3d7f 100%);
+  --shadow-float: 0 12px 32px rgba(18, 19, 23, .14);
   --font-ui: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Literata", Georgia, "Times New Roman", serif;
+  --font-display: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 }
 * { box-sizing: border-box; }
