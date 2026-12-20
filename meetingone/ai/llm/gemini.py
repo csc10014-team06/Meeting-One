@@ -58,6 +58,15 @@ def generate_json(system: str, user: str, schema: dict, api_key: str, model: str
             last = f"no answer within {timeout} s"
             _log(last + "; retrying")
             continue
+        except requests.exceptions.ConnectionError as e:
+            # Includes SSLError (e.g. SSLEOFError UNEXPECTED_EOF_WHILE_READING seen during a 503 overload).
+            # It fails fast, so back off like a 5xx before retrying; after the last attempt it becomes GeminiError.
+            last = f"connection error: {type(e).__name__}: {str(e)[:300]}"
+            if n + 1 < retries:
+                wait = 2 ** (n + 2)
+                _log(f"{last}; waiting {wait} s before retrying")
+                time.sleep(wait)
+            continue
         if r.status_code == 200:
             raw = r.json()
             u = raw.get("usageMetadata") or {}

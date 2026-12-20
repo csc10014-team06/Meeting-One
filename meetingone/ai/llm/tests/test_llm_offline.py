@@ -288,3 +288,61 @@ def test_deepinfra_errors(monkeypatch):
         gemini.parse_answer({"choices": [{"finish_reason": "length", "message": {"content": "{"}}]})
     with pytest.raises(gemini.GeminiError, match="not valid JSON"):
         gemini.parse_answer({"choices": [{"finish_reason": "stop", "message": {"content": "hello"}}]})
+
+
+# ---- connection / TLS errors (SSLError seen for real during a Gemini 503 overload) ----
+def _ssl_eof():
+    import requests
+    return requests.exceptions.SSLError("SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol')")
+
+
+def test_ssl_error_is_retried_with_backoff(monkeypatch, capsys):
+    import requests
+    calls, sleeps = [], []
+
+    def post(url, headers, json, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise _ssl_eof()
+        return R(200, ok_body({"summary": "s", "tasks": []}))
+
+    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(gemini.time, "sleep", sleeps.append)
+    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-3.8-flash")
+    assert ans["summary"] == "s" and len(calls) == 2 and sleeps == [4]
+    assert "connection error: SSLError" in capsys.readouterr().err
+
+
+def test_connection_error_on_every_attempt_becomes_gemini_error(monkeypatch):
+    import requests
+    calls, sleeps = [], []
+
+    def post(url, headers, json, timeout):
+        calls.append(1)
+        raise _ssl_eof()
+
+    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(gemini.time, "sleep", sleeps.append)
+    with pytest.raises(gemini.GeminiError, match="connection error: SSLError"):
+        gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, "KEY", "gemini-3.8-flash", retries=3)
+    assert len(calls) == 3 and sleeps == [4, 8]  # no sleep after the last attempt
+
+
+def test_connection_error_ends_as_pipeline_llm_failed(monkeypatch):
+    import requests
+    from ai.errors import LLM_FAILED, PipelineError
+    from ai.llm import pipeline
+
+    tried = []
+
+    def post(url, headers, json, timeout):
+        tried.append(url.split("/models/")[1].split(":")[0])
+        raise requests.exceptions.ConnectionError("connection reset")
+
+    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    with pytest.raises(PipelineError) as ei:
+        pipeline.extract_tasks(tr(), api_key="KEY", model="gemini-main", fallback_models=["gemini-backup"], retries=2)
+    assert ei.value.code == LLM_FAILED
+    assert tried == ["gemini-main", "gemini-main", "gemini-backup", "gemini-backup"]  # fallback model is tried too
+    assert all("connection error" in e for e in ei.value.details["errors"])
