@@ -85,8 +85,60 @@ def _real_answer(question: str, transcript: str, settings: Settings) -> dict:
     raise GeminiError(str(last_error or "Gemini request failed"))
 
 
+def _words(text: str) -> list[str]:
+    """Lower-case, accent-free word tokens ("Đồng ý" -> ["dong", "y"])."""
+    return re.findall(r"[a-z0-9]+", _fold(text).replace("đ", "d"))
+
+
+# Function words and the usual paraphrase words of an answer ("X là người phụ trách ..., hạn cuối là ngày ...").
+# They carry no fact, so they are ignored when checking that an answer is backed by its cited lines.
+_GLUE = set(
+    "la cua va duoc da se co khong nguoi phu trach chiu nhiem viec han cuoi ngay thang luc vao trong cuoc hop nhac "
+    "cho voi ve nay do vi nen thi ma cung con hay hoac mot cac nhung nhom ban minh toi ho ai gi nao dung sai chua "
+    "hien dang rang theo tu den sang truoc sau phai can lam thuc nhan giao ra ngoai them nua chi chinh tat ca moi "
+    "deu van roi xong hoan thanh du kien the nhu vay khi neu".split())
+_LINE_PREFIX = re.compile(r"^\s*\[?seg_\d+\]?\s*(\(\d{1,3}:\d{2}\)\s*)?")
+
+
+def _strip_line_prefix(quote: str, seg, speaker_names: dict) -> str:
+    """Models often copy the whole prompt line ("[seg_0004] (00:38) Hân: Mình soạn ...") or wrap the quote in
+    quotation marks. Drop exactly that decoration; the spoken words must still match the segment verbatim."""
+    q = _LINE_PREFIX.sub("", quote).strip().strip('"“”').strip()
+    for name in (speaker_names.get(seg.speaker_id), seg.speaker_id):
+        if name and q.startswith(f"{name}:"):
+            return q[len(name) + 1:].strip()
+    return q
+
+
+def answer_is_grounded(answer: str, cited_segments: list, speaker_names: dict) -> bool:
+    """Server-side check that the answer says what its cited lines say, not only that the citations exist.
+
+    A model talked into writing a poem, role-playing or doing sums can still attach one real quote; the citation then
+    checks out but the answer is not from the meeting. Rules (on accent-free words of the cited lines plus their
+    speakers' names), loose enough for a summary in the model's own words:
+    - every number in the answer appears in them (no invented date);
+    - no clause with three or more fact words shares none of them with the cited lines (a poem line, an added fact
+      such as "email để M.Nhật lo sau", general knowledge);
+    - over the whole answer, at least 40% of the fact words come from the cited lines."""
+    evidence: set[str] = set()
+    for seg in cited_segments:
+        evidence.update(_words(seg.text))
+        evidence.update(_words(speaker_names.get(seg.speaker_id) or ""))
+    if any(w.isdigit() and w not in evidence for w in _words(answer)):
+        return False
+    total = backed = 0
+    for clause in re.split(r"[.!?;:\n]+|,\s", answer):
+        facts = [w for w in _words(clause) if w not in _GLUE]
+        hits = sum(w in evidence for w in facts)
+        if len(facts) >= 3 and hits == 0:
+            return False
+        total, backed = total + len(facts), backed + hits
+    return total == 0 or backed * 5 >= total * 2
+
+
 def validate_citations(result: dict, meeting_id: str, segments: list, speakers: list, min_quote_chars: int = 8) -> dict:
-    """Trust no model-provided IDs or metadata. Retain exact quotes from this meeting only.
+    """Trust no model-provided IDs or metadata. Retain exact quotes from this meeting only, and only an answer
+    backed by the lines it cites (answer_is_grounded).
 
     A quote shorter than min_quote_chars (e.g. "." or "Vy") proves nothing and is dropped, unless it is the whole
     segment text (a short line such as "Đồng ý." is real evidence)."""
@@ -104,6 +156,8 @@ def validate_citations(result: dict, meeting_id: str, segments: list, speakers: 
         if not seg or not isinstance(quote, str):
             continue
         quote = quote.strip()
+        if quote not in seg.text:
+            quote = _strip_line_prefix(quote, seg, speaker_names)
         if not quote or quote not in seg.text or (seg.segment_id, quote) in seen:
             continue
         if len(quote) < min_quote_chars and quote != seg.text.strip():
@@ -114,6 +168,8 @@ def validate_citations(result: dict, meeting_id: str, segments: list, speakers: 
                           "start_ms": seg.start_ms, "end_ms": seg.end_ms})
     answer_text = result.get("answer")
     if not citations or not isinstance(answer_text, str) or not answer_text.strip():
+        return {"found": False, "answer": None, "citations": []}
+    if not answer_is_grounded(answer_text, [by_id[c["segment_id"]] for c in citations], speaker_names):
         return {"found": False, "answer": None, "citations": []}
     return {"found": True, "answer": answer_text.strip(), "citations": citations}
 
