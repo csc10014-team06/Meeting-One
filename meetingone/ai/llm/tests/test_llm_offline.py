@@ -1,4 +1,5 @@
 """Offline tests: no API key, no network. A fake Gemini answers on the agreed sample transcript."""
+import os
 import json
 import sys
 import types
@@ -346,3 +347,117 @@ def test_connection_error_ends_as_pipeline_llm_failed(monkeypatch):
     assert ei.value.code == LLM_FAILED
     assert tried == ["gemini-main", "gemini-main", "gemini-backup", "gemini-backup"]  # fallback model is tried too
     assert all("connection error" in e for e in ei.value.details["errors"])
+
+
+# ---- each key only goes to the provider that issued it; DeepInfra retries connection errors too ----
+GOOGLE_KEY, DI_KEY = "AIzaFAKEgoogle", "di-FAKE-deepinfra"
+
+
+def _cfg(**env):
+    from ai.config import Config
+    keys = ("DEEPINFRA_API_KEY", "LLM_API_KEY", "GEMINI_API_KEY", "LLM_MODEL", "LLM_FALLBACK_MODELS")
+    saved = {k: os.environ.pop(k, None) for k in keys}
+    try:
+        os.environ.update(env)
+        return Config.from_env(None)
+    finally:
+        for k in keys:
+            os.environ.pop(k, None)
+            if saved[k] is not None:
+                os.environ[k] = saved[k]
+
+
+def test_llm_key_for_picks_the_providers_key():
+    c = _cfg(DEEPINFRA_API_KEY=DI_KEY, LLM_API_KEY=GOOGLE_KEY)
+    assert c.llm_key_for("gemini-4-hydrogen") == GOOGLE_KEY
+    assert c.llm_key_for("deepseek-ai/DeepSeek-V4.1-Flash-1017") == DI_KEY
+    assert _cfg(GEMINI_API_KEY=GOOGLE_KEY, LLM_API_KEY=DI_KEY).llm_key_for("gemini-x") == GOOGLE_KEY
+    # older .env: the DeepInfra key in LLM_API_KEY still works for DeepSeek
+    assert _cfg(LLM_API_KEY=DI_KEY).llm_key_for("deepseek-ai/DeepSeek-V4.1-Flash-1017") == DI_KEY
+    # a Google key is never sent to DeepInfra
+    assert _cfg(LLM_API_KEY=GOOGLE_KEY).llm_key_for("deepseek-ai/DeepSeek-V4.1-Flash-1017") == ""
+
+
+def test_extract_tasks_sends_each_model_its_own_key(monkeypatch):
+    import requests
+    from ai.llm import pipeline
+    sent = []
+
+    def post(url, headers, json, timeout):
+        key = headers.get("x-goog-api-key") or headers.get("Authorization", "").removeprefix("Bearer ")
+        sent.append(("google" if "googleapis" in url else "deepinfra", key))
+        if "deepinfra" in url:
+            return R(503, {"error": "busy"})
+        return R(200, ok_body({"summary": "s", "tasks": []}))
+
+    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    monkeypatch.setattr("ai.llm.deepinfra.time.sleep", lambda s: None)
+    c = _cfg(DEEPINFRA_API_KEY=DI_KEY, LLM_API_KEY=GOOGLE_KEY)
+    _, info = pipeline.extract_tasks(tr(), api_key=c.llm_api_key, key_for=c.llm_key_for,
+                                     model="deepseek-ai/DeepSeek-V4.1-Flash-1017", fallback_models=["gemini-backup"],
+                                     retries=2)
+    assert info["model"] == "gemini-backup"
+    assert sent == [("deepinfra", DI_KEY), ("deepinfra", DI_KEY), ("google", GOOGLE_KEY)]
+
+
+def test_model_without_a_usable_key_is_skipped_not_sent_a_foreign_key(monkeypatch):
+    import requests
+    from ai.errors import INTERNAL_ERROR, PipelineError
+    from ai.llm import pipeline
+    sent = []
+
+    def post(url, headers, json, timeout):
+        sent.append(url)
+        return R(200, ok_body({"summary": "s", "tasks": []}))
+
+    monkeypatch.setattr(requests, "post", post)
+    c = _cfg(LLM_API_KEY=GOOGLE_KEY)                       # no DEEPINFRA_API_KEY
+    _, info = pipeline.extract_tasks(tr(), api_key=c.llm_api_key, key_for=c.llm_key_for,
+                                     model="deepseek-ai/DeepSeek-V4.1-Flash-1017", fallback_models=["gemini-backup"])
+    assert info["model"] == "gemini-backup" and all("googleapis" in u for u in sent)
+    with pytest.raises(PipelineError) as ei:
+        pipeline.extract_tasks(tr(), api_key=c.llm_api_key, key_for=c.llm_key_for,
+                               model="deepseek-ai/DeepSeek-V4.1-Flash-1017")
+    assert ei.value.code == INTERNAL_ERROR and "no LLM API key" in str(ei.value)   # nothing was sent
+
+
+def test_deepinfra_connection_errors_are_retried_then_become_gemini_error(monkeypatch):
+    import requests
+    calls, sleeps = [], []
+
+    def post(url, headers, json, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise requests.exceptions.ConnectionError("connection reset by peer")
+        if len(calls) == 2:
+            raise requests.exceptions.ChunkedEncodingError("Response ended prematurely")
+        return R(200, {"choices": [{"finish_reason": "stop", "message": {"content": '{"summary": "s", "tasks": []}'}}]})
+
+    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr("ai.llm.deepinfra.time.sleep", sleeps.append)
+    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, DI_KEY, "deepseek-ai/DeepSeek-V4.1-Flash-1017")
+    assert ans["summary"] == "s" and len(calls) == 3 and sleeps == [4, 8]
+
+    calls.clear(), sleeps.clear()
+    monkeypatch.setattr(requests, "post", lambda *a, **k: (_ for _ in ()).throw(requests.exceptions.SSLError("EOF")))
+    with pytest.raises(gemini.GeminiError, match="connection error: SSLError"):
+        gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, DI_KEY, "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+                             retries=3)
+    assert sleeps == [4, 8]
+
+
+def test_gemini_retries_a_body_cut_mid_transfer(monkeypatch):
+    import requests
+    calls = []
+
+    def post(url, headers, json, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise requests.exceptions.ChunkedEncodingError("Connection broken: IncompleteRead")
+        return R(200, ok_body({"summary": "s", "tasks": []}))
+
+    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    ans, _ = gemini.generate_json("sys", "user", prompt.RESPONSE_SCHEMA, GOOGLE_KEY, "gemini-3.8-flash")
+    assert ans["summary"] == "s" and len(calls) == 2

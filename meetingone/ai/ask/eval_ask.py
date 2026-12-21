@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 
 from ai.ask.answer import answer
@@ -50,16 +49,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=None)
     args = parser.parse_args(argv)
     cfg = Config.from_env(ROOT / ".env")
-    key = cfg.llm_api_key or os.environ.get("LLM_API_KEY", "")
+    model = args.model or cfg.llm_model
+    key = cfg.llm_key_for(model)
     if not key:
-        parser.error("set LLM_API_KEY in meetingone/.env before running the live evaluation")
+        parser.error(f"no API key for {model}: set DEEPINFRA_API_KEY (DeepInfra models) or GEMINI_API_KEY / "
+                     "LLM_API_KEY (gemini-*) in meetingone/.env before running the live evaluation")
     transcript = json.loads(SAMPLE.read_text(encoding="utf-8"))
     speakers = [type("Speaker", (), item)() for item in transcript["speakers"]]
     meeting_id = transcript["meeting_id"]
     segments = [type("Segment", (), {**item, "meeting_id": meeting_id})() for item in transcript["segments"]]
     min_quote = Settings.ask_min_quote_chars  # the server default
     formatted = format_transcript(segments, speakers)
-    model = args.model or cfg.llm_model
     results = []
     for question, expected in CASES:
         raw = answer(question, formatted, key, model, timeout=cfg.llm_timeout,

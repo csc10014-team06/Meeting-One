@@ -53,7 +53,7 @@ def main(argv=None) -> int:
     out = Path(a.out)
     mid = tr["meeting_id"]
     try:
-        doc, info = extract_tasks(tr, api_key=cfg.llm_api_key, model=a.model or cfg.llm_model,
+        doc, info = extract_tasks(tr, api_key=cfg.llm_api_key, key_for=cfg.llm_key_for, model=a.model or cfg.llm_model,
                                   fallback_models=a.fallback_model or cfg.llm_fallback_models,
                                   meeting_date=a.meeting_date, thinking=a.thinking or cfg.llm_thinking,
                                   timeout=a.timeout, retries=a.retries, workdir=out, reuse_raw=a.reuse_raw)

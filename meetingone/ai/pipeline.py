@@ -204,7 +204,7 @@ def extract_tasks(transcript: dict, *, meeting_date: str | None = None, config: 
     cfg = config or Config.from_env()
     prog = _progress or _Progress(on_progress, _RANGES_EXTRACT)
     prog("summarizing", 0.0, f"summary + tasks with {cfg.llm_model}")
-    doc, info = _extract(transcript, api_key=cfg.llm_api_key, model=cfg.llm_model,
+    doc, info = _extract(transcript, api_key=cfg.llm_api_key, key_for=cfg.llm_key_for, model=cfg.llm_model,
                          fallback_models=cfg.llm_fallback_models, meeting_date=_date(meeting_date) if meeting_date else None,
                          thinking=cfg.llm_thinking, timeout=cfg.llm_timeout, retries=cfg.llm_retries,
                          workdir=workdir, reuse_raw=reuse_raw, participants=participants)
