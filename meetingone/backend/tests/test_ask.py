@@ -128,7 +128,7 @@ def test_real_answer_uses_the_short_ask_budget(monkeypatch):
     from ai.llm.gemini import GeminiError
     from backend.settings import Settings
     cfg = SimpleNamespace(llm_api_key="k", llm_model="m1", llm_fallback_models=["m2"], llm_timeout=300,
-                          llm_retries=6, llm_thinking=None)
+                          llm_retries=6, llm_thinking=None, llm_key_for=lambda model: "k")
     monkeypatch.setattr(ask_service.Config, "from_env", staticmethod(lambda *_: cfg))
     calls = []
 
@@ -144,3 +144,34 @@ def test_real_answer_uses_the_short_ask_budget(monkeypatch):
     with pytest.raises(GeminiError):
         ask_service._real_answer("q", "t", replace(settings, ask_timeout_s=0))
     assert calls == [("m1", 1, 2)]                       # time budget spent: no fallback model
+
+
+def test_real_answer_sends_each_model_its_providers_key(monkeypatch):
+    from dataclasses import replace
+
+    from ai.config import Config
+    from ai.llm.gemini import GeminiError
+    from backend.settings import Settings
+    cfg = Config(llm_api_key="AIzaFAKEgoogle", deepinfra_api_key="di-FAKE", llm_model="deepseek-ai/DeepSeek-V4.1-Flash-1017",
+                 llm_fallback_models=["gemini-backup"])
+    monkeypatch.setattr(ask_service.Config, "from_env", staticmethod(lambda *_: cfg))
+    calls = []
+
+    def fake(question, transcript, key, model, **kw):
+        calls.append((model, key))
+        if model.startswith("deepseek"):
+            raise GeminiError("busy")
+        return {"found": False, "answer": None, "citations": []}
+    monkeypatch.setattr("ai.ask.answer.answer", fake)
+    ask_service._real_answer("q", "t", replace(Settings(), ask_timeout_s=60))
+    assert calls == [("deepseek-ai/DeepSeek-V4.1-Flash-1017", "di-FAKE"), ("gemini-backup", "AIzaFAKEgoogle")]
+
+    calls.clear()
+    cfg.deepinfra_api_key = ""                               # DeepSeek has no usable key: skipped, never sent the Google key
+    ask_service._real_answer("q", "t", replace(Settings(), ask_timeout_s=60))
+    assert calls == [("gemini-backup", "AIzaFAKEgoogle")]
+    cfg.llm_fallback_models = []
+    with pytest.raises(GeminiError, match="no LLM API key"):
+        ask_service._real_answer("q", "t", replace(Settings(), ask_timeout_s=60))
+    assert calls == [("gemini-backup", "AIzaFAKEgoogle")]
+

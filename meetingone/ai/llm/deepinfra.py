@@ -62,6 +62,15 @@ def generate_json(system: str, user: str, schema: dict, api_key: str, model: str
             last = f"no answer within {timeout} s"
             _log(last + "; retrying")
             continue
+        except (requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError) as e:
+            # Connection reset / TLS EOF / body cut mid-transfer (seen under overload). Fails fast, so back off like a
+            # 5xx before retrying; after the last attempt it becomes GeminiError (fallback model, then llm_failed).
+            last = f"connection error: {type(e).__name__}: {str(e)[:300]}"
+            if n + 1 < retries:
+                wait = 2 ** (n + 2)
+                _log(f"{last}; waiting {wait} s before retrying")
+                time.sleep(wait)
+            continue
         if r.status_code == 200:
             raw = r.json()
             u = raw.get("usage") or {}

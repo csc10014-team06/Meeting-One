@@ -6,6 +6,7 @@ import datetime
 import json
 import time
 from pathlib import Path
+from typing import Callable
 
 from ..errors import INTERNAL_ERROR, INVALID_REQUEST, LLM_FAILED, PipelineError
 from . import extract, gemini, prompt
@@ -14,8 +15,10 @@ from . import extract, gemini, prompt
 def extract_tasks(transcript: dict, *, api_key: str, model: str, fallback_models: list[str] | None = None,
                   meeting_date: str | None = None, thinking: str | None = None, timeout: int = 300, retries: int = 6,
                   workdir: str | Path | None = None, reuse_raw: bool = False,
-                  participants: list[dict] | None = None) -> tuple[dict, dict]:
-    """-> (tasks document, info). info: model used, issues (every repair/rejection of the model's answer), token usage,
+                  participants: list[dict] | None = None,
+                  key_for: Callable[[str], str] | None = None) -> tuple[dict, dict]:
+    """key_for(model) -> that model's API key (Config.llm_key_for); without it api_key is used for every model.
+    -> (tasks document, info). info: model used, issues (every repair/rejection of the model's answer), token usage,
     seconds. meeting_date overrides the transcript's (relative dates like 'thứ Năm' are resolved from it).
     workdir (optional) receives prompt.txt and the raw answer (reuse_raw=True re-uses it)."""
     try:
@@ -44,13 +47,18 @@ def extract_tasks(transcript: dict, *, api_key: str, model: str, fallback_models
             raw = json.loads(raw_path.read_text(encoding="utf-8"))
             answer = gemini.parse_answer(raw)
         else:
-            if not api_key:
-                raise PipelineError(INTERNAL_ERROR, "LLM_API_KEY (or GEMINI_API_KEY) is not set")
             models = [model] + list(fallback_models or [])
+            keys = {m: (key_for(m) if key_for else api_key) for m in models}
+            if not any(keys.values()):
+                raise PipelineError(INTERNAL_ERROR, "no LLM API key for the configured models "
+                                                    "(DEEPINFRA_API_KEY / LLM_API_KEY / GEMINI_API_KEY)")
             errors = []
             for m in models:
+                if not keys[m]:
+                    errors.append(f"{m}: no API key for this model's provider")
+                    continue
                 try:
-                    answer, raw = gemini.generate_json(prompt.SYSTEM, user, prompt.RESPONSE_SCHEMA, api_key, m,
+                    answer, raw = gemini.generate_json(prompt.SYSTEM, user, prompt.RESPONSE_SCHEMA, keys[m], m,
                                                        timeout=timeout, thinking=thinking, retries=retries)
                     model = m
                     break

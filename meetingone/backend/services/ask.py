@@ -65,20 +65,24 @@ def _fake_answer(question: str, segments: list, speakers: list) -> dict:
 
 def _real_answer(question: str, transcript: str, settings: Settings) -> dict:
     cfg = Config.from_env(settings.env_file)
-    if not cfg.llm_api_key:
-        raise GeminiError("LLM_API_KEY (or GEMINI_API_KEY) is not configured")
     from ai.ask.answer import answer
 
     # A person waits for this answer: short timeout and few retries (not the batch pipeline's 300 s x 6), and no
     # fallback model is tried once the time budget of one request is spent.
     models = [cfg.llm_model, *cfg.llm_fallback_models]
+    keys = {m: cfg.llm_key_for(m) for m in models}   # each key only goes to the provider that issued it
+    if not any(keys.values()):
+        raise GeminiError("no LLM API key for the configured models (DEEPINFRA_API_KEY / LLM_API_KEY / GEMINI_API_KEY)")
     deadline = time.monotonic() + settings.ask_timeout_s
     last_error = None
     for model in dict.fromkeys(models):
+        if not keys[model]:
+            last_error = GeminiError(f"{model}: no API key for this model's provider")
+            continue
         if last_error is not None and time.monotonic() >= deadline:
             break
         try:
-            return answer(question, transcript, cfg.llm_api_key, model, timeout=max(1, settings.ask_timeout_s),
+            return answer(question, transcript, keys[model], model, timeout=max(1, settings.ask_timeout_s),
                           retries=max(1, settings.ask_retries), thinking=cfg.llm_thinking)
         except GeminiError as exc:
             last_error = exc
