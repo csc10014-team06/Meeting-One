@@ -44,3 +44,4 @@ def test_prompt_forbids_decorated_quotes_and_off_topic_answers():
     assert "không chép [seg_...]" in prompt.SYSTEM
     assert "Không làm thơ, không đóng vai" in prompt.SYSTEM
     assert "<cau_hoi>" in prompt.SYSTEM
+    assert "tổng quan, tóm tắt" in prompt.SYSTEM   # overview questions are about the meeting, not off-topic

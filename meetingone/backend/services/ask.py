@@ -115,19 +115,25 @@ def answer_is_grounded(answer: str, cited_segments: list, speaker_names: dict) -
 
     A model talked into writing a poem, role-playing or doing sums can still attach one real quote; the citation then
     checks out but the answer is not from the meeting. Rules (on accent-free words of the cited lines plus their
-    speakers' names): every number in the answer appears in them (no invented date), and each clause of the answer
-    with at least two fact words shares at least half of those words with them. Errs towards found=false."""
+    speakers' names), loose enough for a summary in the model's own words:
+    - every number in the answer appears in them (no invented date);
+    - no clause with three or more fact words shares none of them with the cited lines (a poem line, an added fact
+      such as "email để M.Nhật lo sau", general knowledge);
+    - over the whole answer, at least 40% of the fact words come from the cited lines."""
     evidence: set[str] = set()
     for seg in cited_segments:
         evidence.update(_words(seg.text))
         evidence.update(_words(speaker_names.get(seg.speaker_id) or ""))
     if any(w.isdigit() and w not in evidence for w in _words(answer)):
         return False
+    total = backed = 0
     for clause in re.split(r"[.!?;:\n]+|,\s", answer):
         facts = [w for w in _words(clause) if w not in _GLUE]
-        if len(facts) >= 2 and sum(w in evidence for w in facts) * 2 < len(facts):
+        hits = sum(w in evidence for w in facts)
+        if len(facts) >= 3 and hits == 0:
             return False
-    return True
+        total, backed = total + len(facts), backed + hits
+    return total == 0 or backed * 5 >= total * 2
 
 
 def validate_citations(result: dict, meeting_id: str, segments: list, speakers: list, min_quote_chars: int = 8) -> dict:

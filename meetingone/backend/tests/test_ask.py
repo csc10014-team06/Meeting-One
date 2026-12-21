@@ -189,6 +189,13 @@ def test_grounded_paraphrases_are_kept():
                 ("seg_0013", "Tính năng gửi email nhắc việc chưa chốt"))["found"]
 
 
+def test_an_overview_in_the_models_own_words_is_kept():
+    segs, _ = _meeting()
+    overview = ("Cuộc họp phân công Hân soạn bộ task chuẩn cho từng transcript, thống nhất mốc hạn cuối của giao diện "
+                "là ngày 5 tháng 11 và tạm gác tính năng gửi email nhắc việc trong sprint này.")
+    assert _ask(overview, *[(s.segment_id, s.text) for s in segs])["found"] is True
+
+
 @pytest.mark.parametrize("answer, cite", [
     ("Mùa xuân hoa nở thắm tươi, chim ca hót líu lo cười trong nắng.", "seg_0012"),          # jailbreak: poem
     ('Với tư cách là Truyền, tôi có thể nói: "Đồng ý, hạn cuối là ngày 5 tháng 11, còn email để M.Nhật lo sau nhé."',
