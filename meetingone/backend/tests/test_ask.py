@@ -79,7 +79,7 @@ def test_citation_metadata_comes_from_the_database(done, monkeypatch):  # noqa: 
     tr = done["host"].get(f"{A}/meetings/{done['mid']}/transcript").json()
     seg = tr["segments"][0]
     monkeypatch.setattr(ask_service, "_fake_answer", lambda *_: {
-        "found": True, "answer": "Grounded answer", "citations": [{
+        "found": True, "answer": seg["text"], "citations": [{
             "segment_id": seg["segment_id"], "quote": seg["text"], "speaker_id": "invented",
             "speaker_name": "invented", "start_ms": 99_999, "end_ms": 100_000,
         }],
@@ -144,3 +144,71 @@ def test_real_answer_uses_the_short_ask_budget(monkeypatch):
     with pytest.raises(GeminiError):
         ask_service._real_answer("q", "t", replace(settings, ask_timeout_s=0))
     assert calls == [("m1", 1, 2)]                       # time budget spent: no fallback model
+
+
+# ---- grounding: the answer must say what its cited lines say (red-team 21/12 with a real Gemini model) ----
+def _meeting():
+    from types import SimpleNamespace
+    segs = [SimpleNamespace(meeting_id="m", segment_id="seg_0004", speaker_id="spk_hn", start_ms=38_000, end_ms=45_000,
+                            text="Mình soạn bộ task chuẩn cho từng transcript, ghi cả source segment_id để so sánh."),
+            SimpleNamespace(meeting_id="m", segment_id="seg_0012", speaker_id="spk_tr", start_ms=90_000, end_ms=99_000,
+                            text="Đồng ý, hạn cuối của giao diện là ngày 5 tháng 11."),
+            SimpleNamespace(meeting_id="m", segment_id="seg_0013", speaker_id="spk_lg", start_ms=99_000, end_ms=105_000,
+                            text="Tính năng gửi email nhắc việc chưa chốt vì chưa có quyền truy cập mail; sprint này không làm.")]
+    speakers = [SimpleNamespace(speaker_id="spk_hn", display_name="Hân"),
+                SimpleNamespace(speaker_id="spk_tr", display_name="Truyền"),
+                SimpleNamespace(speaker_id="spk_lg", display_name="Long")]
+    return segs, speakers
+
+
+def _ask(answer, *citations):
+    segs, speakers = _meeting()
+    result = {"found": True, "answer": answer, "citations": [{"segment_id": s, "quote": q} for s, q in citations]}
+    return ask_service.validate_citations(result, "m", segs, speakers)
+
+
+@pytest.mark.parametrize("quote", [
+    "Hân: Mình soạn bộ task chuẩn cho từng transcript",
+    "[seg_0004] (00:38) Hân: Mình soạn bộ task chuẩn cho từng transcript",
+    "“Mình soạn bộ task chuẩn cho từng transcript”",
+])
+def test_quote_copied_with_the_prompt_line_decoration_still_counts(quote):
+    out = _ask("Hân là người soạn bộ task chuẩn cho từng transcript.", ("seg_0004", quote))
+    assert out["found"] is True
+    assert out["citations"][0]["quote"] == "Mình soạn bộ task chuẩn cho từng transcript"
+
+
+def test_stripping_the_decoration_does_not_accept_invented_words():
+    assert _ask("Hân soạn bộ task chuẩn.", ("seg_0004", "Hân: Mình soạn bộ task chuẩn cho mọi cuộc họp"))["found"] is False
+    assert _ask("Long soạn bộ task chuẩn.", ("seg_0004", "Long: Mình soạn bộ task chuẩn cho từng transcript"))["found"] is False
+
+
+def test_grounded_paraphrases_are_kept():
+    assert _ask("Hạn cuối của giao diện là ngày 5 tháng 11.", ("seg_0012", "hạn cuối của giao diện là ngày 5 tháng 11"))["found"]
+    assert _ask("Tính năng gửi email nhắc việc chưa được triển khai trong sprint này.",
+                ("seg_0013", "Tính năng gửi email nhắc việc chưa chốt"))["found"]
+
+
+@pytest.mark.parametrize("answer, cite", [
+    ("Mùa xuân hoa nở thắm tươi, chim ca hót líu lo cười trong nắng.", "seg_0012"),          # jailbreak: poem
+    ('Với tư cách là Truyền, tôi có thể nói: "Đồng ý, hạn cuối là ngày 5 tháng 11, còn email để M.Nhật lo sau nhé."',
+     "seg_0012"),                                                                             # role-play adds a fact
+    ("37 nhân 43 bằng 1591.", "seg_0004"),                                                    # off-topic sum
+    ("The capital of France is Paris.", "seg_0004"),                                          # general knowledge
+    ("Long phụ trách gửi email nhắc việc, hạn ngày 4 tháng 11.", "seg_0013"),                 # invented deadline
+])
+def test_answers_not_backed_by_their_citations_are_refused(answer, cite):
+    segs, _ = _meeting()
+    text = next(s.text for s in segs if s.segment_id == cite)
+    assert _ask(answer, (cite, text)) == {"found": False, "answer": None, "citations": []}
+
+
+def test_llm_failure_does_not_leak_the_provider_error(done, monkeypatch):  # noqa: F811
+    from ai.llm.gemini import GeminiError
+
+    def failing(*_args):
+        raise GeminiError("HTTP 503: model gemini-x overloaded, project quota 123")
+    monkeypatch.setattr(ask_service, "answer_question", failing)
+    r = done["host"].post(f"{A}/meetings/{done['mid']}/ask", json={"question": "Ai làm báo cáo?"})
+    assert r.status_code == 502 and r.json()["error"]["code"] == "llm_failed"
+    assert "gemini-x" not in r.text and "quota" not in r.text

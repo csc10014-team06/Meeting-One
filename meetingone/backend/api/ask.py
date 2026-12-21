@@ -1,6 +1,8 @@
 """Ask one meeting a question and return only server-verified transcript citations."""
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
@@ -14,6 +16,7 @@ from .deps import MeetingAccess, access, db, settings
 from .errors import ApiError
 
 router = APIRouter(tags=["Ask"])
+log = logging.getLogger("meetingone.ask")
 
 
 class AskRequest(BaseModel):
@@ -44,4 +47,6 @@ def ask_meeting(body: AskRequest, a: MeetingAccess = Depends(access), s: Session
         return ask_service.answer_question(body.question, a.meeting.meeting_id, segments,
                                            repo.speakers(s, a.meeting.meeting_id), cfg)
     except GeminiError as exc:
-        raise ApiError(502, "llm_failed", "the AI could not answer right now", {"reason": str(exc)[:500]}) from exc
+        # The provider's error text (model names, quota details) stays in the server log, not in the response.
+        log.warning("ask failed for meeting %s: %s", a.meeting.meeting_id, str(exc)[:500])
+        raise ApiError(502, "llm_failed", "the AI could not answer right now") from exc
