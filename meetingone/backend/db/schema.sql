@@ -48,7 +48,7 @@ CREATE TABLE speakers (
 );
 
 -- Transcript segments (transcript "segments"). One row per segment so that evidence can REFERENCE it:
--- a task can never point to a segment that does not exist (CLAUDE.md rule 4).
+-- a task can never point to a segment that does not exist.
 CREATE TABLE segments (
     meeting_id   TEXT NOT NULL REFERENCES meetings (meeting_id) ON DELETE CASCADE,
     segment_id   TEXT NOT NULL CHECK (segment_id GLOB 'seg_[0-9][0-9][0-9][0-9]*'),  -- stable, never renumbered

@@ -1,7 +1,7 @@
 """Meeting minutes (biên bản) as one short Markdown document: title and date, the summary as bullet points, then the
 tasks grouped by person, each with its deadline. Nothing else (no options, no transcript, no evidence, no status).
 
-Rules (CLAUDE.md): unknown assignee/deadline is shown as unknown, never guessed; `confidence` is not exported (it is
+Rules: unknown assignee/deadline is shown as unknown, never guessed; `confidence` is not exported (it is
 display-only); rejected tasks are left out; a meeting the host has not confirmed carries an "AI draft" banner (D02),
 demo/simulated content a demo banner (D07). Text from users and the LLM is untrusted: it is escaped so it cannot add
 Markdown structure (headings, list items, links) or raw HTML.

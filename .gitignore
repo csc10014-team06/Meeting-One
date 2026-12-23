@@ -1,4 +1,4 @@
-# Claude Code: the shared setup (.claude/ and CLAUDE.local.md) is committed.
+# Claude Code: the shared setup (.claude/settings.json and hooks) is committed.
 # Only machine-local or generated files stay ignored.
 .claude/settings.local.json
 .claude/handoff/

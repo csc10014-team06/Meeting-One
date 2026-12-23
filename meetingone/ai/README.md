@@ -109,7 +109,7 @@ Things to know:
 | `HTTP 429` (rate limit) | lower `ASR_WORKERS` (DeepInfra) or wait (Gemini free tier) |
 | `git pull`: divergent branches | you have local commits: `git pull --rebase origin <branch>` (check what they are first) |
 
-## 5. Rules that must not break (from CLAUDE.md)
+## 5. Rules that must not break
 - AI output is a **draft**; `confidence` is display only (never auto-approve).
 - Every task has evidence `{segment_id, quote}`; the pipeline already rejects quotes that are not exact.
 - **Never commit** `.env`, audio, voice samples or anything in `*/out*/` (all git-ignored).

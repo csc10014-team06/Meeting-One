@@ -115,4 +115,4 @@ Server sập (link không mở được): báo người giữ máy host; ngườ
 - **Không commit** `.env`, API key, hoặc audio có giọng thật của nhóm.
 - Thời gian trong JSON luôn là **mili giây**.
 - AI chỉ tạo **bản nháp**; `confidence` chỉ để tham khảo.
-- Chi tiết: `CLAUDE.md` và `docs/decisions.md`.
+- Chi tiết: `docs/decisions.md`.
