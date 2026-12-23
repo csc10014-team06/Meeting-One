@@ -26,7 +26,7 @@ from .db.session import Database, upgrade
 from .services import storage
 from .settings import Settings
 
-# Team handles used in file names (CLAUDE.md "Roles"): handle -> e-mail name of the account. A bare "nhat" stays
+# Team handles used in file names: handle -> e-mail name of the account. A bare "nhat" stays
 # ambiguous; "nhat_npm" / "nhat_dm" are not.
 TEAM_HANDLES = {"long_th": "long", "nhat_npm": "nnhat", "nhat_dm": "mnhat", "truyen_lp": "truyen", "han_htg": "han",
                 "dieu_sp": "dieu", "vy_th": "vy"}

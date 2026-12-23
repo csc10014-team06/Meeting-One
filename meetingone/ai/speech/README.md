@@ -6,8 +6,8 @@ ASR + diarization experiments (owner: N.Nhật). This folder holds a **test harn
 meeting audio -> who spoke when -> what they said -> who they are -> `transcript.json` in the agreed format
 (`docs/schemas/transcript.schema.json`, format_version 1.0.0; fields are not renamed).
 
-> **Voice-profile naming is a TEST.** `CLAUDE.md` lists voice registration / identifying people by voice as *out of MVP
-> scope*. Voice samples are **biometric data**: never commit them (see below).
+> **Voice-profile naming is a TEST.** Voice samples need explicit consent and are only used to name speakers
+> (`docs/decisions.md`, D11). They are **biometric data**: never commit them (see below).
 
 ## Pipeline
 1. **Working copy**: 16 kHz mono WAV in `--out` (same ffmpeg settings as `scripts/convert-audio.sh`); the original is never modified.

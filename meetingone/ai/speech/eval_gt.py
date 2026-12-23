@@ -24,7 +24,7 @@ from pathlib import Path
 from scipy.optimize import linear_sum_assignment
 import numpy as np
 
-# usernames in the scripts -> display_name (CLAUDE.md roles)
+# usernames in the scripts -> display_name
 USERNAMES = {"long_th": "Long", "nhat_npm": "N.Nhật", "truyen_lp": "Truyền", "nhat_dm": "M.Nhật",
              "han_htg": "Hân", "dieu_sp": "Diệu", "vy_th": "Vy"}
 _ROW = re.compile(r"^(SEG_\d+)\s+([A-Za-z_.]+)\s*(.*)$")
