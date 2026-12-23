@@ -1,18 +1,15 @@
+![MeetingOne: Meeting done, tasks clear.](meetingone/docs/images/banner.png)
+
 # MeetingOne
 
-[![CI](https://github.com/csc10014-team06/Meeting-One/actions/workflows/ci.yml/badge.svg)](https://github.com/csc10014-team06/Meeting-One/actions/workflows/ci.yml)
+A React + FastAPI + SQLite web app that turns meeting recordings into a transcript, a summary and a task list, then
+sends the approved tasks to Trello. It is built for Vietnamese meetings, with an interface in Vietnamese and English.
 
-MeetingOne turns a meeting recording into a transcript, a summary and a task list, then sends the approved tasks to
-Trello. Each task the AI finds links to the sentence it came from, so the host can listen to it before approving.
-The app is built for Vietnamese meetings; its interface is in Vietnamese and English.
+The AI only writes drafts. Every task it finds links to the sentence it came from, so the host can listen to the
+recording and correct the task before confirming.
 
-Course project CS252, team 6.
-
-## Demo
-
-[![Watch the MeetingOne demo on YouTube](https://img.youtube.com/vi/sSGzDTFFX7o/maxresdefault.jpg)](https://www.youtube.com/watch?v=sSGzDTFFX7o)
-
-[Watch the demo on YouTube](https://www.youtube.com/watch?v=sSGzDTFFX7o) (4:40, in English).
+To run the app on your computer, see [Quick start](#quick-start). For the design of the AI part, read the
+[AI pipeline guide](meetingone/docs/ai-pipeline.md).
 
 ## How it works
 
@@ -29,28 +26,22 @@ flowchart TD
     I --> J[Host fixes the card in Trello<br/>and resolves the flag]
 ```
 
-The times link to that part of the demo video.
-
-1. **Set up your profile** ([1:00](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=60s)). Record a voice sample of about
-   30 seconds so the app can recognise you, and link your Trello username so cards can be assigned to you.
-2. **Create a project and schedule a meeting** ([1:12](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=72s)). Attendees get
-   an e-mail invitation and a reminder one hour before the start. The Google Meet link can be created by the app or
-   pasted in.
-3. **Upload the recording** ([1:50](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=110s)). WAV, MP3, M4A or WebM, up to
-   200 MB. For a scheduled meeting, the project and attendees are already filled in. The host must tick that everyone
-   agreed to be recorded.
-4. **Checkpoint 1: name the speakers** ([2:17](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=137s)). The app suggests a
-   name for each voice from the voice samples. The host plays a clip, corrects any mistake and confirms.
-5. **Checkpoint 2: review the tasks** ([2:43](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=163s)). The AI drafts the
-   summary and the tasks. Clicking a task's timestamp plays the original sentence. The host edits, removes or adds
-   tasks, then confirms.
-6. **Export** ([3:13](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=193s)). Each approved task becomes a card on the
-   project's Trello board, with its assignee, deadline and quotes. A meeting that belongs to no project is not sent to
-   Trello. The minutes can be saved as PDF or Markdown.
-7. **Ask and search** ([3:43](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=223s)). Ask a question about one meeting and
-   get an answer that links to the transcript, or search the transcripts of all your meetings.
-8. **Flag a wrong task** ([3:59](https://www.youtube.com/watch?v=sSGzDTFFX7o&t=239s)). A member reports the problem from
-   "My tasks". The host fixes the card in Trello and resolves the flag.
+1. **Set up your profile.** Record a voice sample of about 30 seconds so the app can recognise you, and link your Trello
+   username so cards can be assigned to you.
+2. **Create a project and schedule a meeting.** Attendees get an e-mail invitation and a reminder one hour before the
+   start. The Google Meet link can be created by the app or pasted in.
+3. **Upload the recording.** WAV, MP3, M4A or WebM, up to 200 MB. For a scheduled meeting, the project and attendees are
+   already filled in. The host must tick that everyone agreed to be recorded.
+4. **Checkpoint 1: name the speakers.** The app suggests a name for each voice from the voice samples. The host plays a
+   clip, corrects any mistake and confirms.
+5. **Checkpoint 2: review the tasks.** The AI drafts the summary and the tasks. Clicking a task's timestamp plays the
+   original sentence. The host edits, removes or adds tasks, then confirms.
+6. **Export.** Each approved task becomes a card on the project's Trello board, with its assignee, deadline and quotes.
+   A meeting that belongs to no project is not sent to Trello. The minutes can be saved as PDF or Markdown.
+7. **Ask and search.** Ask a question about one meeting and get an answer that links to the transcript, or search the
+   transcripts of all your meetings.
+8. **Flag a wrong task.** A member reports the problem from "My tasks". The host fixes the card in Trello and resolves
+   the flag.
 
 ### What the AI may and may not do
 
